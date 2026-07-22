@@ -1,0 +1,204 @@
+import { useState, useEffect } from 'react'
+import { Toaster } from 'react-hot-toast'
+import { motion, AnimatePresence } from 'framer-motion'
+import CommandPalette from './components/ui/CommandPalette'
+import LiveActivity from './components/ui/LiveActivity'
+import PageTransition from './components/layout/PageTransition'
+import HolographicHUD from './components/ui/HolographicHUD'
+import { BrowserRouter, Routes, Route, useLocation, Outlet, Navigate } from 'react-router-dom'
+import { ThemeProvider } from './hooks/useTheme'
+import Layout from './components/layout/Layout'
+import Hero from './components/sections/Hero'
+import Features from './components/sections/Features'
+import HowItWorks from './components/sections/HowItWorks'
+import ProductDemo from './components/sections/ProductDemo'
+import Pricing from './components/sections/Pricing'
+import Testimonials from './components/sections/Testimonials'
+import FAQ from './components/sections/FAQ'
+import PaymentModal from './components/PaymentModal'
+import StaticPage from './components/pages/StaticPage'
+import Login from './components/pages/Login'
+import Register from './components/pages/Register'
+import Dashboard from './components/pages/Dashboard'
+import AdminLayout from './components/admin/AdminLayout'
+import AdminUsers from './components/admin/AdminUsers'
+import AdminFinancials from './components/admin/AdminFinancials'
+import AdminSettings from './components/admin/AdminSettings'
+import AttendancePortal from './components/portal/AttendancePortal'
+import { useSoundEffect } from './hooks/useSoundEffect'
+
+// Scroll to top on route change
+function ScrollToTop() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname])
+  return null
+}
+
+function HomePage({ handleSelectPlan }) {
+  const { hash } = useLocation()
+
+  useEffect(() => {
+    if (hash) {
+      const element = document.getElementById(hash.replace('#', ''))
+      if (element) {
+        setTimeout(() => {
+          element.scrollIntoView({ behavior: 'smooth' })
+        }, 100)
+      }
+    }
+  }, [hash])
+
+  return (
+    <>
+      <div id="hero"><Hero /></div>
+      <div id="features"><Features /></div>
+      <div id="how-it-works"><HowItWorks /></div>
+      <div id="demo"><ProductDemo /></div>
+      <div id="pricing"><Pricing onSelectPlan={handleSelectPlan} /></div>
+      <div id="testimonials"><Testimonials /></div>
+      <div id="faq"><FAQ /></div>
+    </>
+  )
+}
+
+function AppContent() {
+  const location = useLocation()
+  const [paymentModal, setPaymentModal] = useState({
+    isOpen: false,
+    planName: '',
+    price: 0,
+    billing: 'monthly',
+    isTrial: false
+  })
+
+  const { playSound } = useSoundEffect();
+  
+  useEffect(() => {
+    const handleGlobalClick = (e) => {
+      const target = e.target.closest('button, a, [role="button"]');
+      if (!target) return;
+
+      const manualSound = target.getAttribute('data-haptic');
+      if (manualSound) {
+        playSound(manualSound);
+        return;
+      }
+
+      const text = target.textContent?.toLowerCase() || '';
+      const isNav = target.tagName === 'A' || target.closest('nav');
+      const isDestructive = text.includes('logout') || text.includes('delete') || text.includes('remove');
+      const isSuccess = text.includes('save') || text.includes('success') || text.includes('checkout') || text.includes('pay');
+
+      if (isDestructive) {
+        playSound('warning');
+      } else if (isSuccess) {
+        playSound('success');
+      } else if (isNav) {
+        playSound('nav');
+      } else {
+        playSound('click');
+      }
+      
+    };
+    window.addEventListener('click', handleGlobalClick);
+    return () => window.removeEventListener('click', handleGlobalClick);
+  }, [playSound]);
+
+  const handleSelectPlan = (plan, price, billing, isTrial = false) => {
+    setPaymentModal({
+      isOpen: true,
+      planName: plan,
+      price,
+      billing,
+      isTrial
+    })
+  }
+
+  const handleClosePayment = () => {
+    setPaymentModal(prev => ({ ...prev, isOpen: false }))
+  }
+
+  const isPortal = location.pathname.startsWith('/portal')
+
+  return (
+    <>
+      <ScrollToTop />
+      {!isPortal && <CommandPalette />}
+      {!isPortal && <LiveActivity />}
+      <Toaster 
+        position="bottom-right"
+        toastOptions={{
+          className: 'glass-card text-theme-primary font-outfit border-white/10',
+          style: {
+            background: 'var(--bg-card)',
+            color: 'var(--text-primary)',
+            backdropFilter: 'blur(16px)',
+          },
+        }}
+      />
+      <Routes>
+          <Route path="/portal/*" element={<AttendancePortal />} />
+          <Route element={
+            <Layout handleSelectPlan={handleSelectPlan}>
+              <Outlet />
+              <PaymentModal
+                isOpen={paymentModal.isOpen}
+                onClose={handleClosePayment}
+                planName={paymentModal.planName}
+                price={paymentModal.price}
+                billing={paymentModal.billing}
+                isTrial={paymentModal.isTrial}
+              />
+            </Layout>
+          }>
+            <Route path="/" element={<HomePage handleSelectPlan={handleSelectPlan} />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/privacy" element={<StaticPage title="Privacy Policy" />} />
+            <Route path="/terms" element={<StaticPage title="Terms of Service" />} />
+            <Route path="/cookies" element={<StaticPage title="Cookie Policy" />} />
+            <Route path="/about" element={<StaticPage title="About Us" />} />
+            <Route path="/contact" element={<StaticPage title="Contact Us" />} />
+            <Route path="/careers" element={<StaticPage title="Careers" />} />
+            <Route path="/blog" element={<StaticPage title="Blog" />} />
+            <Route path="/docs" element={<StaticPage title="Documentation" />} />
+            <Route path="/help" element={<StaticPage title="Help Center" />} />
+            <Route path="/api-reference" element={<StaticPage title="API Reference" />} />
+            <Route path="/status" element={<StaticPage title="Status Page" />} />
+            <Route path="/partners" element={<StaticPage title="Partners" />} />
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route index element={<AdminFinancials />} />
+              <Route path="overview" element={<AdminFinancials />} />
+              <Route path="users" element={<AdminUsers />} />
+              <Route path="settings" element={<AdminSettings />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+    </>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <BrowserRouter>
+        <AppWithLocation />
+      </BrowserRouter>
+    </ThemeProvider>
+  )
+}
+
+function AppWithLocation() {
+  const location = useLocation();
+  const isPortal = location.pathname.startsWith('/portal');
+  return (
+    <>
+      {!isPortal && <HolographicHUD />}
+      <AppContent />
+    </>
+  );
+}

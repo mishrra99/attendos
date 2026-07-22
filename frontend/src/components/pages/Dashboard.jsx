@@ -1,0 +1,508 @@
+import { motion, AnimatePresence } from 'framer-motion';
+import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { User, CreditCard, Calendar, TrendingUp, Zap, Clock, ShieldCheck, X, Mail, Lock, Settings, FileText, CheckCircle2, Copy, ExternalLink, Eye, EyeOff } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import Skeleton from '../ui/Skeleton';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import { useSoundEffect } from '../../hooks/useSoundEffect';
+
+export default function Dashboard() {
+  const [currentUser, setCurrentUser] = useState(null);
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [showPortalPass, setShowPortalPass] = useState(false);
+  
+  const { playSound } = useSoundEffect();
+  
+  const [stats, setStats] = useState({
+    subscription: { planName: 'No Active Plan', status: 'none', endDate: null },
+    totalSpent: 0,
+    chartData: [],
+    portal: { url: '', email: '', password: '' }
+  });
+  
+  const [profileForm, setProfileForm] = useState({ name: '', email: '', password: '' });
+  const [scheduleForm, setScheduleForm] = useState({ frequency: 'weekly', format: 'pdf' });
+  
+  const navigate = useNavigate();
+
+  const fetchStats = async () => {
+    try {
+      const res = await fetch('/api/user/stats', {
+        headers: { 
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        }
+      });
+      const data = await res.json();
+      if (data.success) {
+        setStats(data.data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch stats:', err);
+    } finally {
+      setIsInitialLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const userStr = localStorage.getItem('user');
+    if (!userStr) {
+      navigate('/login');
+    } else {
+      const parsedUser = JSON.parse(userStr);
+      setCurrentUser(parsedUser);
+      setProfileForm({ name: parsedUser.name, email: parsedUser.email, password: '' });
+      fetchStats();
+    }
+  }, [navigate]);
+
+  const handlePortalAutoLogin = async (e) => {
+    e.preventDefault();
+    const loginToast = toast.loading('Authenticating portal session...');
+    try {
+      const res = await fetch('/api/auth/admin-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: stats.portal.email,
+          password: stats.portal.password
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        localStorage.setItem('ams_token', data.token);
+        localStorage.setItem('ams_user', JSON.stringify(data.user));
+        toast.success('Portal access granted!', { id: loginToast });
+        playSound('success');
+        window.open('/portal', '_blank');
+      } else {
+        toast.error(data.msg || 'Portal login failed', { id: loginToast });
+      }
+    } catch (err) {
+      toast.error('Network error during portal access', { id: loginToast });
+    }
+  };
+
+  if (isInitialLoading || !currentUser) return (
+    <div className="section-padding container-narrow mx-auto min-h-screen pt-32 pb-20 space-y-12">
+      <div className="flex flex-col md:flex-row justify-between gap-6">
+        <div>
+          <Skeleton className="h-6 w-48 mb-4" />
+          <Skeleton className="h-12 w-64 mb-2" />
+          <Skeleton className="h-4 w-80" />
+        </div>
+        <div className="flex gap-4">
+          <Skeleton className="h-12 w-32 rounded-xl" />
+          <Skeleton className="h-12 w-32 rounded-xl" />
+        </div>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+        {[1, 2, 3].map(i => (
+          <Skeleton key={i} className="h-48 w-full" />
+        ))}
+      </div>
+      <Skeleton className="h-[400px] w-full" />
+    </div>
+  );
+
+  const handleUpdateProfile = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      const res = await fetch('/api/user/profile', {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        },
+        body: JSON.stringify(profileForm),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success('Profile updated successfully');
+        const updatedUser = { 
+          ...(currentUser || {}), 
+          ...(data.data?.user || {}) 
+        };
+        // Ensure we don't save 'undefined' into localStorage
+        if (updatedUser && updatedUser.id) {
+          localStorage.setItem('user', JSON.stringify(updatedUser));
+          setCurrentUser(updatedUser);
+        }
+        setShowProfileModal(false);
+        playSound('success');
+      } else {
+        toast.error(data.message || 'Update failed');
+      }
+    } catch (err) {
+      toast.error('Network error.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleScheduleReport = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      const res = await fetch('/api/user/schedule', {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        },
+        body: JSON.stringify(scheduleForm),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success(data.message);
+        setShowScheduleModal(false);
+        playSound('success');
+      } else {
+        toast.error(data.message || 'Scheduling failed');
+      }
+    } catch (err) {
+      toast.error('Network error.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const downloadReport = () => {
+    const reportToast = toast.loading('Generating premium invoice...');
+    
+    try {
+      const doc = new jsPDF();
+      
+      doc.setFontSize(22);
+      doc.setTextColor(99, 102, 241); 
+      doc.text('AttendOS Billing Receipt', 14, 22);
+      
+      doc.setFontSize(10);
+      doc.setTextColor(100);
+      doc.text(`Generated on: ${new Date().toLocaleString()}`, 14, 30);
+      doc.text(`Invoice ID: INV-${Math.floor(Math.random() * 900000) + 100000}`, 14, 35);
+
+      doc.setFontSize(12);
+      doc.setTextColor(0);
+      doc.text('Bill To:', 14, 50);
+      doc.setFontSize(10);
+      doc.text(`Name: ${currentUser.name}`, 14, 56);
+      doc.text(`Email: ${currentUser.email}`, 14, 61);
+      
+      doc.setFontSize(12);
+      doc.text('Current Subscription:', 120, 50);
+      doc.setFontSize(10);
+      doc.text(`Plan: ${stats.subscription.planName}`, 120, 56);
+      doc.text(`Status: ${stats.subscription.status.toUpperCase()}`, 120, 61);
+      
+      const actualPayments = stats.chartData.filter(d => d.amount > 0);
+      if (actualPayments.length > 0) {
+        autoTable(doc, {
+          startY: 75,
+          head: [['Date (Month)', 'Revenue Contribution', 'Status']],
+          body: actualPayments.map(d => [d.name, `INR ${d.amount}`, 'Paid']),
+          headStyles: { fillColor: [99, 102, 241] },
+          alternateRowStyles: { fillColor: [248, 250, 252] },
+        });
+      } else {
+        doc.setFontSize(10);
+        doc.setTextColor(150);
+        doc.text('No transaction history found for this period.', 14, 80);
+      }
+
+      const finalY = actualPayments.length > 0 ? doc.lastAutoTable.finalY + 10 : 90;
+      doc.setFontSize(14);
+      doc.setTextColor(0);
+      doc.text(`Total Lifetime Spend: INR ${stats.totalSpent}`, 14, finalY);
+
+      doc.setFontSize(8);
+      doc.setTextColor(150);
+      doc.text('This is a computer generated receipt. Thank you for using AttendOS.', 14, finalY + 20);
+
+      doc.save(`AttendOS_Invoice_${currentUser.name.replace(/\s+/g, '_')}.pdf`);
+      toast.success('Invoice downloaded!', { id: reportToast });
+      playSound('success');
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to generate PDF', { id: reportToast });
+    }
+  };
+
+  const copyToClipboard = (text, label) => {
+    navigator.clipboard.writeText(text);
+    toast.success(`${label} copied!`, { icon: '📋' });
+    playSound('click');
+  };
+
+  const recoilProps = {
+    whileTap: { scale: 0.95, rotate: -1.5 },
+    transition: { type: "spring", stiffness: 400, damping: 10 }
+  };
+
+  const daysLeft = stats?.subscription?.endDate 
+    ? Math.max(0, Math.ceil((new Date(stats.subscription.endDate) - new Date()) / (1000 * 60 * 60 * 24)))
+    : 0;
+
+  if (!currentUser) return null;
+
+  return (
+    <div className="section-padding container-narrow mx-auto min-h-screen pt-32 pb-20">
+      <div className="mb-12 flex flex-col md:flex-row md:items-end justify-between gap-6">
+        <div>
+          <motion.div 
+            initial={{ opacity: 0, x: -20 }}
+            animate={{ opacity: 1, x: 0 }}
+            className="flex items-center gap-3 mb-4 text-indigo-400 font-medium tracking-wide uppercase text-sm"
+          >
+            <ShieldCheck size={18} />
+            Company Workspace
+          </motion.div>
+          <h1 className="font-outfit text-4xl sm:text-5xl font-bold text-theme-primary">
+            Welcome, <span className="gradient-text">{currentUser.name || 'User'}</span>
+          </h1>
+          <p className="text-theme-secondary mt-2 text-lg">Manage your subscription and track your organization's growth.</p>
+        </div>
+        
+        <div className="flex flex-wrap gap-4">
+          <motion.button {...recoilProps} onClick={downloadReport} className="px-6 py-3 rounded-xl border border-white/10 text-theme-primary hover:bg-white/5 transition-all font-medium flex items-center gap-2">
+            <FileText size={18} />
+            Download
+          </motion.button>
+          <motion.button {...recoilProps} onClick={() => setShowScheduleModal(true)} className="btn-secondary flex items-center gap-2">
+            <Calendar size={18} />
+            Schedule
+          </motion.button>
+          <motion.button 
+            {...recoilProps}
+            onClick={() => { localStorage.clear(); navigate('/'); window.location.reload(); }}
+            className="px-6 py-3 rounded-xl border border-red-500/20 text-red-400 hover:bg-red-500/10 transition-all font-medium"
+          >
+            Sign Out
+          </motion.button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 mb-10 auto-rows-min">
+        <motion.div layout className="md:col-span-5 glass-card p-8 group hover:border-indigo-500/30 transition-all">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 flex items-center justify-center text-indigo-400">
+              <Zap size={24} />
+            </div>
+            <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${
+              stats?.subscription?.status === 'active' || stats?.subscription?.status === 'trial' 
+              ? 'bg-green-500/10 text-green-400' 
+              : stats?.subscription?.status === 'none'
+              ? 'bg-slate-500/10 text-slate-400'
+              : 'bg-red-500/10 text-red-400'
+            }`}>
+              {stats?.subscription?.status === 'none' ? 'NA' : (stats?.subscription?.status || 'NA')}
+            </span>
+          </div>
+          <p className="text-theme-tertiary text-sm font-semibold uppercase tracking-widest mb-1">Current Plan</p>
+          <h3 className="text-3xl font-bold text-theme-primary font-outfit">{stats?.subscription?.planName || 'No Active Plan'}</h3>
+          <p className="text-theme-secondary text-sm mt-6 flex items-center gap-1.5 p-3 rounded-xl bg-white/5 border border-white/5">
+            <Clock size={16} />
+            {stats?.subscription?.endDate ? (daysLeft > 0 ? `Subscription expires in exactly ${daysLeft} days` : 'Renew now to maintain access') : 'No active subscription detected'}
+          </p>
+        </motion.div>
+
+        <motion.div layout className="md:col-span-3 glass-card p-8 group hover:border-emerald-500/30 transition-all flex flex-col justify-between">
+          <div>
+            <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 flex items-center justify-center text-emerald-400 mb-4">
+              <CreditCard size={24} />
+            </div>
+            <p className="text-theme-tertiary text-xs font-semibold uppercase tracking-widest mb-1">Total Lifetime Spend</p>
+            <h3 className="text-2xl font-bold text-theme-primary font-outfit">₹{stats.totalSpent.toLocaleString()}</h3>
+          </div>
+          <p className="text-emerald-400 text-[10px] font-bold uppercase tracking-tighter mt-4 flex items-center gap-1">
+            <TrendingUp size={12} /> Live Billing
+          </p>
+        </motion.div>
+
+        <motion.div layout className="md:col-span-4 glass-card p-8 group hover:border-amber-500/30 transition-all flex flex-col">
+          <div className="flex items-center justify-between mb-4">
+            <div className="w-12 h-12 rounded-2xl bg-amber-500/10 flex items-center justify-center text-amber-400">
+              <User size={24} />
+            </div>
+          </div>
+          <p className="text-theme-tertiary text-xs font-semibold uppercase tracking-widest mb-1">Authenticated Email</p>
+          <h3 className="text-lg font-bold text-theme-primary font-outfit truncate">{currentUser.email}</h3>
+          <motion.button 
+            {...recoilProps}
+            onClick={() => setShowProfileModal(true)}
+            className="w-fit px-4 py-2 bg-indigo-500/10 text-indigo-400 text-xs font-bold rounded-lg hover:bg-indigo-500/20 mt-6 flex items-center gap-1.5 transition-all"
+          >
+            <Settings size={14} />
+            Manage Account
+          </motion.button>
+        </motion.div>
+      </div>
+
+      {stats.portal.email && (
+      <motion.div 
+        layout
+        initial={{ opacity: 0, y: 30 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="glass-card p-8 mb-6 border-indigo-500/10 hover:border-indigo-500/30 transition-all"
+      >
+        <div className="flex flex-col lg:flex-row gap-8 items-center text-center lg:text-left">
+          <div className="flex-1">
+            <h3 className="text-2xl font-bold text-theme-primary font-outfit mb-2 flex items-center justify-center lg:justify-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-500/10 flex items-center justify-center">
+                <ShieldCheck className="text-indigo-400" size={20} />
+              </div>
+              Attendance Portal Access
+            </h3>
+            <p className="text-theme-secondary text-sm mb-6">Secured credentials for the MSsquare organization portal.</p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bg-white/5 p-4 rounded-2xl border border-white/5 flex items-center justify-between group">
+                <div className="text-left overflow-hidden">
+                  <span className="text-[10px] uppercase text-theme-tertiary font-bold block mb-1">Portal User</span>
+                  <span className="text-theme-primary font-mono text-sm block truncate">{stats.portal.email}</span>
+                </div>
+                <motion.button {...recoilProps} onClick={() => copyToClipboard(stats.portal.email, 'Email')} className="p-2 hover:bg-indigo-500/10 rounded-lg text-theme-tertiary hover:text-indigo-400 transition-all">
+                  <Copy size={16} />
+                </motion.button>
+              </div>
+
+              <div className="bg-white/5 p-4 rounded-2xl border border-white/5 flex items-center justify-between group">
+                <div className="text-left overflow-hidden">
+                  <span className="text-[10px] uppercase text-theme-tertiary font-bold block mb-1">Portal Pass</span>
+                  <span className="text-theme-primary font-mono text-sm block">
+                    {showPortalPass ? stats.portal.password : '••••••••••••'}
+                  </span>
+                </div>
+                <div className="flex gap-1">
+                  <motion.button {...recoilProps} onClick={() => setShowPortalPass(!showPortalPass)} className="p-2 hover:bg-white/10 rounded-lg text-theme-tertiary hover:text-indigo-400 transition-all">
+                    {showPortalPass ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </motion.button>
+                  <motion.button {...recoilProps} onClick={() => copyToClipboard(stats.portal.password, 'Password')} className="p-2 hover:bg-indigo-500/10 rounded-lg text-theme-tertiary hover:text-indigo-400 transition-all">
+                    <Copy size={16} />
+                  </motion.button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <motion.button 
+            {...recoilProps}
+            onClick={handlePortalAutoLogin}
+            className="w-full lg:w-48 py-5 px-6 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold flex flex-col items-center gap-2 transition-all shadow-xl shadow-indigo-600/20"
+          >
+            <Zap size={24} />
+            Launch Portal
+          </motion.button>
+        </div>
+      </motion.div>
+      )}
+
+      <div className="glass-card p-8 md:p-12 mb-10 relative overflow-hidden">
+        <h3 className="text-xl font-bold text-theme-primary mb-8 font-outfit flex items-center gap-2">
+          Payment Analytics
+          <span className="text-xs font-normal text-theme-tertiary">(Last 6 Months)</span>
+        </h3>
+        <div className="h-[350px] w-full min-w-0">
+          {stats.chartData.length > 0 ? (
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+              <AreaChart data={stats.chartData}>
+                <defs>
+                  <linearGradient id="colorAmt" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3}/>
+                    <stop offset="95%" stopColor="#6366f1" stopOpacity={0}/>
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" vertical={false} />
+                <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} />
+                <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} tickFormatter={(value) => `₹${value}`} />
+                <Tooltip 
+                  contentStyle={{ backgroundColor: 'rgba(15, 23, 42, 0.9)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '12px' }}
+                  itemStyle={{ color: '#fff' }}
+                />
+                <Area type="monotone" dataKey="amount" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorAmt)" />
+              </AreaChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="h-full flex items-center justify-center text-theme-tertiary">
+              No payment history found. Start your subscription to see analytics.
+            </div>
+          )}
+        </div>
+      </div>
+
+      {createPortal(
+        <AnimatePresence>
+          {showProfileModal && (
+            <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowProfileModal(false)} className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" />
+              <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9, y: 20 }} className="glass-card max-w-md w-full p-8 sm:p-10 relative z-[100000] border-white/10 overflow-hidden" >
+                <div className="absolute inset-0 opacity-10 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-indigo-400 via-transparent to-transparent pointer-events-none" />
+                <button onClick={() => setShowProfileModal(false)} className="absolute top-6 right-6 text-theme-tertiary hover:text-theme-primary transition-colors z-10" > <X size={20} /> </button>
+                
+                <div className="relative z-10">
+                  <h3 className="text-2xl font-bold text-theme-primary font-outfit mb-2">Edit Profile</h3>
+                  <p className="text-theme-secondary text-sm mb-6">Update your account details and password.</p>
+                  <form onSubmit={handleUpdateProfile} className="space-y-5">
+                    <div>
+                      <label className="text-xs font-semibold text-theme-tertiary uppercase tracking-wider mb-2 block">Full Name</label>
+                      <div className="relative">
+                        <User className="absolute left-4 top-1/2 -translate-y-1/2 text-theme-tertiary" size={18} />
+                        <input type="text" required className="w-full pl-12 pr-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:ring-2 ring-indigo-500 outline-none transition-all text-theme-primary" value={profileForm.name} onChange={e => setProfileForm({...profileForm, name: e.target.value})} />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-theme-tertiary uppercase tracking-wider mb-2 block">Email Address</label>
+                      <div className="relative">
+                        <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-theme-tertiary" size={18} />
+                        <input type="email" required className="w-full pl-12 pr-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:ring-2 ring-indigo-500 outline-none transition-all text-theme-primary" value={profileForm.email} onChange={e => setProfileForm({...profileForm, email: e.target.value})} />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-theme-tertiary uppercase tracking-wider mb-2 block">New Password</label>
+                      <div className="relative">
+                        <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-theme-tertiary" size={18} />
+                        <input type="password" placeholder="Leave blank to keep current" className="w-full pl-12 pr-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:ring-2 ring-indigo-500 outline-none transition-all text-theme-primary placeholder-white/20" value={profileForm.password} onChange={e => setProfileForm({...profileForm, password: e.target.value})} />
+                      </div>
+                    </div>
+                    <button type="submit" disabled={loading} className="btn-primary w-full py-4 mt-2 font-bold group flex justify-center items-center gap-2" {...recoilProps}>
+                      {loading ? 'Saving...' : 'Save Changes'}
+                    </button>
+                  </form>
+                </div>
+              </motion.div>
+            </div>
+          )}
+
+          {showScheduleModal && (
+            <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowScheduleModal(false)} className="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" />
+              <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.9, y: 20 }} className="glass-card max-w-md w-full p-8 sm:p-10 relative z-[100000] border-white/10" >
+                <button onClick={() => setShowScheduleModal(false)} className="absolute top-6 right-6 text-theme-tertiary hover:text-theme-primary transition-colors z-10" > <X size={20} /> </button>
+                <h3 className="text-2xl font-bold text-theme-primary font-outfit mb-6">Schedule Report</h3>
+                <form onSubmit={handleScheduleReport} className="space-y-6">
+                  <div>
+                    <label className="text-xs font-semibold text-theme-tertiary uppercase tracking-wider mb-4 block">Frequency</label>
+                    <div className="grid grid-cols-2 gap-3">
+                      {['daily', 'weekly'].map(freq => (
+                        <button key={freq} type="button" onClick={() => setScheduleForm({...scheduleForm, frequency: freq})} className={`py-3 rounded-xl border text-sm font-semibold capitalize transition-all ${scheduleForm.frequency === freq ? 'border-indigo-500 bg-indigo-500/10 text-indigo-400' : 'border-white/10 bg-white/5 text-theme-tertiary hover:bg-white/10'}`} >{freq}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <motion.button {...recoilProps} type="submit" disabled={loading} className="btn-primary w-full py-4 flex items-center justify-center gap-2 group">{loading ? 'Processing...' : 'Confirm Schedule'}</motion.button>
+                </form>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
+    </div>
+  );
+}

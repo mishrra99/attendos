@@ -1,0 +1,792 @@
+import express from 'express';
+import cors from 'cors';
+import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
+import pg from 'pg';
+const { Pool } = pg;
+import dotenv from 'dotenv';
+dotenv.config();
+
+const app = express();
+app.use(cors({
+  origin: "*",
+  methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization"]
+}));
+app.use(express.json({ limit: '5mb' }));
+
+// ─── COMPANY WiFi RESTRICTION ─────────────────────────────────────────────────
+const ALLOWED_IPS = process.env.ALLOWED_IPS
+  ? process.env.ALLOWED_IPS.split(',').map(s => s.trim())
+  : [];
+
+const wifiGuard = (req, res, next) => {
+  if (ALLOWED_IPS.length === 0) return next();
+  const clientIP = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '')
+    .replace('::ffff:', '').split(',')[0].trim();
+  if (ALLOWED_IPS.includes(clientIP)) return next();
+  return res.status(403).json({ msg: 'ACCESS_DENIED', reason: 'Only accessible from company network.' });
+};
+app.use('/api', wifiGuard);
+
+// ─── POSTGRESQL CONNECTION ────────────────────────────────────────────────────
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  ssl: { rejectUnauthorized: false }
+});
+
+const query = (text, params) => pool.query(text, params);
+
+// ─── HELPERS ─────────────────────────────────────────────────────────────────
+const JWT_SECRET  = process.env.JWT_SECRET || 'supersecretkey123';
+const getTodayStr = () => { const n = new Date(); const ist = new Date(n.getTime() + (5.5*60*60*1000)); return ist.toISOString().split('T')[0]; };
+const getTimeStr  = () => { const n = new Date(); const ist = new Date(n.getTime() + (5.5*60*60*1000)); return `${String(ist.getUTCHours()).padStart(2,'0')}:${String(ist.getUTCMinutes()).padStart(2,'0')}`; };
+const getAttendanceStatus = (t) => {
+  const [h, m] = t.split(':').map(Number);
+  const mins = h * 60 + m;
+  if (mins < 600) return 'TooEarly';
+  if (mins <= 610) return 'Present';
+  if (mins <= 630) return 'Late';
+  if (mins >= 840 && mins <= 850) return 'HalfDay';
+  return 'Blocked';
+};
+const uid         = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
+const makeAvatar  = (name) => name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0,2);
+
+// ─── CREATE TABLES ────────────────────────────────────────────────────────────
+const initDB = async () => {
+  await query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id          TEXT,
+      name        TEXT NOT NULL,
+      email       TEXT UNIQUE,
+      phone       TEXT,
+      password    TEXT NOT NULL,
+      role        TEXT DEFAULT 'employee',
+      department  TEXT,
+      avatar      TEXT,
+      photo       TEXT,
+      status      TEXT DEFAULT 'active',
+      "tenantId"  TEXT NOT NULL,
+      "createdAt" TEXT DEFAULT CURRENT_DATE,
+      PRIMARY KEY (id, "tenantId")
+    )
+  `);
+
+  await query(`
+    CREATE TABLE IF NOT EXISTS attendance (
+      id              TEXT PRIMARY KEY,
+      "employeeId"    TEXT NOT NULL,
+      "employeeName"  TEXT NOT NULL,
+      department      TEXT,
+      date            TEXT NOT NULL,
+      "checkIn"       TEXT,
+      "checkOut"      TEXT,
+      status          TEXT DEFAULT 'Absent',
+      "markedByAdmin" BOOLEAN DEFAULT false,
+      "tenantId"      TEXT NOT NULL,
+      UNIQUE("employeeId", date, "tenantId")
+    )
+  `);
+
+  await query(`
+    CREATE TABLE IF NOT EXISTS leaves (
+      id              TEXT PRIMARY KEY,
+      "employeeId"    TEXT NOT NULL,
+      "employeeName"  TEXT NOT NULL,
+      title           TEXT NOT NULL,
+      "startDate"     TEXT NOT NULL,
+      "endDate"       TEXT,
+      reason          TEXT,
+      status          TEXT DEFAULT 'Pending',
+      "submittedAt"   TEXT,
+      "tenantId"      TEXT NOT NULL
+    )
+  `);
+
+  await query(`
+    CREATE TABLE IF NOT EXISTS portal_users (
+      id          TEXT,
+      name        TEXT NOT NULL,
+      email       TEXT UNIQUE,
+      phone       TEXT,
+      password    TEXT NOT NULL,
+      role        TEXT DEFAULT 'employee',
+      department  TEXT,
+      avatar      TEXT,
+      photo       TEXT,
+      status      TEXT DEFAULT 'active',
+      "tenantId"  TEXT NOT NULL,
+      "createdAt" TEXT DEFAULT CURRENT_DATE,
+      "deviceId"  TEXT,
+      "plainPassword" TEXT,
+      "companyName" TEXT,
+      "companyLogo" TEXT,
+      PRIMARY KEY (id, "tenantId")
+    )
+  `);
+await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "deviceId" TEXT`);
+await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "tenantId" TEXT`);
+await query(`ALTER TABLE portal_users ADD COLUMN IF NOT EXISTS "tenantId" TEXT`);
+await query(`ALTER TABLE attendance ADD COLUMN IF NOT EXISTS "tenantId" TEXT`);
+await query(`ALTER TABLE leaves ADD COLUMN IF NOT EXISTS "tenantId" TEXT`);
+await query(`ALTER TABLE attendance ADD COLUMN IF NOT EXISTS "isHalfDay" BOOLEAN DEFAULT false`);
+await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "plainPassword" TEXT`);
+await query(`ALTER TABLE portal_users ADD COLUMN IF NOT EXISTS "plainPassword" TEXT`);
+await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "companyName" TEXT`);
+await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "companyLogo" TEXT`);
+await query(`ALTER TABLE portal_users ADD COLUMN IF NOT EXISTS "companyName" TEXT`);
+await query(`ALTER TABLE portal_users ADD COLUMN IF NOT EXISTS "companyLogo" TEXT`);
+await query(`ALTER TABLE attendance ADD COLUMN IF NOT EXISTS "lunchOut" TEXT`);
+await query(`ALTER TABLE attendance ADD COLUMN IF NOT EXISTS "lunchIn" TEXT`);
+await query(`ALTER TABLE attendance ADD COLUMN IF NOT EXISTS "lunchLate" BOOLEAN DEFAULT false`);
+
+await query(`UPDATE users SET "tenantId" = 'system-test' WHERE "tenantId" IS NULL`);
+await query(`UPDATE attendance SET "tenantId" = 'system-test' WHERE "tenantId" IS NULL`);
+await query(`UPDATE leaves SET "tenantId" = 'system-test' WHERE "tenantId" IS NULL`);
+
+await query(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_pkey CASCADE`);
+await query(`ALTER TABLE users ADD PRIMARY KEY (id, "tenantId")`);
+await query(`ALTER TABLE attendance DROP CONSTRAINT IF EXISTS attendance_employeeId_date_key`);
+await query(`ALTER TABLE attendance DROP CONSTRAINT IF EXISTS attendance_tenant_unique`);
+await query(`ALTER TABLE attendance ADD CONSTRAINT attendance_tenant_unique UNIQUE ("employeeId", date, "tenantId")`);
+
+  console.log('✅ Tables ready');
+  await seedUsers();
+};
+
+// ─── ABSENT AUTO MARK ────────────────────────────────────────────────────────
+const checkAndMarkAbsent = async () => {
+  try {
+    const ist = new Date(new Date().getTime() + (5.5*60*60*1000));
+    const h = ist.getUTCHours(), m = ist.getUTCMinutes();
+    const mins = h * 60 + m;
+    if (mins < 630) return;
+    const todayStr = ist.toISOString().split('T')[0];
+
+    //Sunday check
+    const dayOfWeek = new Date(todayStr + 'T00:00:00').getDay(); // 0 = Sunday
+    if (dayOfWeek === 0) {
+      const emps = await query(`SELECT id, name, department, "tenantId" FROM users WHERE role='employee' AND status='active'`);
+      for (const emp of emps.rows) {
+        const rec = await query(`SELECT id FROM attendance WHERE "employeeId"=$1 AND date=$2 AND "tenantId"=$3`, [emp.id, todayStr, emp.tenantId]);
+        if (rec.rows.length === 0) {
+          await query(
+            `INSERT INTO attendance (id,"employeeId","employeeName",department,date,status,"tenantId") VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT ("employeeId", date, "tenantId") DO NOTHING`,
+            [uid(), emp.id, emp.name, emp.department, todayStr, 'Vacation', emp.tenantId]
+          );
+        }
+      }
+      console.log(`✅ Sunday — Vacation marked for ${todayStr}`);
+      return; 
+    }
+    // Get all active employees
+    const emps = await query(`SELECT id, name, department, "tenantId" FROM users WHERE role='employee' AND status='active'`);
+    for (const emp of emps.rows) {
+      // Check if attendance record exists for today
+      const rec = await query(`SELECT id FROM attendance WHERE "employeeId"=$1 AND date=$2 AND "tenantId"=$3`, [emp.id, todayStr, emp.tenantId]);
+     if (rec.rows.length === 0) {
+  // Check if employee has approved leave for today
+  const leaveRec = await query(
+    `SELECT id FROM leaves WHERE "employeeId"=$1 AND status='Approved' AND "startDate"<=$2 AND "endDate">=$2 AND "tenantId"=$3`,
+    [emp.id, todayStr, emp.tenantId]
+  );
+ const status = leaveRec.rows.length > 0 ? 'On Leave' : 'Absent';
+const id = uid();
+await query(
+  `INSERT INTO attendance (id,"employeeId","employeeName",department,date,status,"tenantId") VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT ("employeeId", date, "tenantId") DO NOTHING`,
+  [id, emp.id, emp.name, emp.department, todayStr, status, emp.tenantId]
+);
+}
+    }
+    console.log(`✅ Absent auto-mark done for ${todayStr}`);
+  } catch(e) { console.log('Absent auto-mark err:', e.message); }
+};
+
+
+// ─── HALF DAY AUTO MARK ───────────────────────────────────────────────────────
+const checkAndMarkHalfDay = async () => {
+  try {
+    const ist = new Date(new Date().getTime() + (5.5*60*60*1000));
+    const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+    if (mins < 830) return; // only run after 2:10 PM IST
+    const todayStr = ist.toISOString().split('T')[0];
+    const r = await query(
+      `UPDATE attendance SET status='Half Day' WHERE date=$1 AND "lunchIn" IS NULL AND status IN ('Present','Late') RETURNING id`,
+      [todayStr]
+    );
+    if (r.rowCount > 0) console.log(`Half Day marked for ${r.rowCount} employees`);
+  } catch(e) { console.log('Half day check err:', e.message); }
+};
+
+// ─── SEED USERS ───────────────────────────────────────────────────────────────
+const seedUsers = async () => {
+  const r = await query('SELECT COUNT(*) as c FROM users');
+  if (parseInt(r.rows[0].c) === 0) {
+    const users = [
+      { id:'ADM001', name:'Taylor Admin',  email:'admin@techcorp.io', phone:'9999999999', password: bcrypt.hashSync('admin123',10), role:'admin',    department:'HR',          avatar:'TA', status:'active', tenantId:'system-test' },
+      { id:'EMP001', name:'Alex Morgan',   email:'alex@techcorp.io',  phone:'9876543210', password: bcrypt.hashSync('pass123',10),  role:'employee', department:'Engineering', avatar:'AM', status:'active', tenantId:'system-test' },
+    ];
+    for (const u of users) {
+      await query(
+        'INSERT INTO users (id,name,email,phone,password,role,department,avatar,status,"tenantId") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING',
+        [u.id, u.name, u.email, u.phone, u.password, u.role, u.department, u.avatar, u.status, u.tenantId]
+      );
+    }
+    console.log('✅ Default users seeded');
+  }
+};
+
+// ─── AUTH MIDDLEWARE ──────────────────────────────────────────────────────────
+const auth = (req, res, next) => {
+  const token = req.header('Authorization')?.replace('Bearer ', '');
+  if (!token) return res.status(401).json({ msg: 'No token' });
+  try { 
+    req.user = jwt.verify(token, JWT_SECRET); 
+    if (!req.user.tenantId) {
+      // Logic for older tokens or edge cases
+      return res.status(401).json({ msg: 'Invalid token context (tenantId missing)' });
+    }
+    next(); 
+  }
+  catch { res.status(401).json({ msg: 'Invalid token' }); }
+};
+
+const adminOnly = (req, res, next) => {
+  if (req.user.role !== 'admin') return res.status(403).json({ msg: 'Admin only' });
+  next();
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// AUTH ROUTES
+// ═══════════════════════════════════════════════════════════════════════════════
+
+// Employee login
+app.post('/api/auth/employee-login', async (req, res) => {
+    try {
+      const { id, password, deviceId, tenantId } = req.body;
+      let r;
+      
+      // 1. Get all potential users matching this ID
+      let potentialUsers = [];
+      if (tenantId) {
+        // If tenantId is provided (from branding), use it
+        const u1 = await query('SELECT * FROM users WHERE id=$1 AND role=$2 AND "tenantId"=$3', [id, 'employee', tenantId]);
+        const u2 = await query('SELECT * FROM portal_users WHERE id=$1 AND role=$2 AND "tenantId"=$3', [id, 'employee', tenantId]);
+        potentialUsers = [...u1.rows, ...u2.rows];
+      } else {
+        // If no tenantId, search everywhere
+        const u1 = await query('SELECT * FROM users WHERE id=$1 AND role=$2', [id, 'employee']);
+        const u2 = await query('SELECT * FROM portal_users WHERE id=$1 AND role=$2', [id, 'employee']);
+        potentialUsers = [...u1.rows, ...u2.rows];
+      }
+
+      if (potentialUsers.length === 0) return res.status(400).json({ msg: 'Invalid Employee ID or password' });
+
+      // 2. Find the user where the password matches
+      let user = null;
+      for (const u of potentialUsers) {
+        if (bcrypt.compareSync(password, u.password)) {
+          user = u;
+          break;
+        }
+      }
+
+      if (!user) return res.status(400).json({ msg: 'Invalid Employee ID or password' });
+      
+      if (user.status === 'fired') return res.status(403).json({ msg: 'FIRED', reason: 'You have been removed from the company. Please contact HR.' });
+
+      // Device check
+      if (user.deviceId && deviceId && user.deviceId !== deviceId) {
+        return res.status(403).json({ msg: 'DEVICE_BLOCKED', reason: 'This account is registered on another device. Contact admin to reset.' });
+      }
+
+      // Save device if first time or after reset
+      if (!user.deviceId && deviceId) {
+        await query('UPDATE users SET "deviceId"=$1 WHERE id=$2 AND "tenantId"=$3', [deviceId, user.id, user.tenantId]);
+        await query('UPDATE portal_users SET "deviceId"=$1 WHERE id=$2 AND "tenantId"=$3', [deviceId, user.id, user.tenantId]);
+      }
+
+      const token = jwt.sign({ id: user.id, role: user.role, tenantId: user.tenantId }, JWT_SECRET, { expiresIn: '8h' });
+      const { password: _, ...safeUser } = user;
+      res.json({ token, user: safeUser });
+    } catch (e) { res.status(500).json({ msg: e.message }); }
+  });
+
+// Admin login
+app.post('/api/auth/admin-login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    const r = await query('SELECT * FROM users WHERE email=$1 AND role=$2', [email, 'admin']);
+    const user = r.rows[0];
+    if (!user || !bcrypt.compareSync(password, user.password)) return res.status(400).json({ msg: 'Invalid email or password' });
+    const token = jwt.sign({ id: user.id, role: user.role, tenantId: user.tenantId }, JWT_SECRET, { expiresIn: '8h' });
+    const { password: _, ...safeUser } = user;
+    res.json({ token, user: safeUser });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// Change password
+app.put('/api/auth/change-password', auth, adminOnly, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!newPassword || newPassword.length < 6) return res.status(400).json({ msg: 'Min 6 characters' });
+    const r = await query('SELECT * FROM users WHERE id=$1 AND "tenantId"=$2', [req.user.id, req.user.tenantId]);
+    if (!bcrypt.compareSync(currentPassword, r.rows[0].password)) return res.status(400).json({ msg: 'Current password is incorrect' });
+    await query('UPDATE users SET password=$1 WHERE id=$2 AND "tenantId"=$3', [bcrypt.hashSync(newPassword, 10), req.user.id, req.user.tenantId]);
+    res.json({ msg: 'Password changed successfully' });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// Change name
+app.put('/api/auth/change-name', auth, adminOnly, async (req, res) => {
+  try {
+    const { newName } = req.body;
+    if (!newName || newName.trim().length < 2) return res.status(400).json({ msg: 'Name must be at least 2 characters.' });
+    const trimmed = newName.trim();
+    const avatar  = makeAvatar(trimmed);
+    await query('UPDATE users SET name=$1, avatar=$2 WHERE id=$3 AND "tenantId"=$4', [trimmed, avatar, req.user.id, req.user.tenantId]);
+    res.json({ msg: 'Name updated successfully.', name: trimmed, avatar });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// Change email
+app.put('/api/auth/change-email', auth, adminOnly, async (req, res) => {
+  try {
+    const { newEmail, password } = req.body;
+    if (!newEmail || !newEmail.includes('@')) return res.status(400).json({ msg: 'Please enter a valid email.' });
+    const r = await query('SELECT * FROM users WHERE id=$1 AND "tenantId"=$2', [req.user.id, req.user.tenantId]);
+    if (!password || !bcrypt.compareSync(password, r.rows[0].password)) return res.status(400).json({ msg: 'Incorrect password.' });
+    const exists = await query('SELECT id FROM users WHERE email=$1 AND id!=$2 AND "tenantId"=$3', [newEmail.trim(), req.user.id, req.user.tenantId]);
+    if (exists.rows.length > 0) return res.status(400).json({ msg: 'Email already in use.' });
+    await query('UPDATE users SET email=$1 WHERE id=$2 AND "tenantId"=$3', [newEmail.trim(), req.user.id, req.user.tenantId]);
+    res.json({ msg: 'Email updated successfully.', email: newEmail.trim() });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// Change photo
+app.put('/api/auth/change-photo', auth, adminOnly, async (req, res) => {
+  try {
+    const { photo } = req.body;
+    if (photo === '' || photo === null || photo === undefined) {
+      await query('UPDATE users SET photo=NULL WHERE id=$1 AND "tenantId"=$2', [req.user.id, req.user.tenantId]);
+      return res.json({ msg: 'Photo removed.', photo: null });
+    }
+    if (typeof photo !== 'string' || !photo.startsWith('data:image/')) return res.status(400).json({ msg: 'Invalid image.' });
+    if (photo.length > 4 * 1024 * 1024) return res.status(400).json({ msg: 'Image too large.' });
+    await query('UPDATE users SET photo=$1 WHERE id=$2 AND "tenantId"=$3', [photo, req.user.id, req.user.tenantId]);
+    res.json({ msg: 'Photo updated.', photo });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+  // Change company branding
+  app.put('/api/auth/company/branding', auth, adminOnly, async (req, res) => {
+    try {
+      const { companyName, companyLogo } = req.body;
+      if (companyLogo && companyLogo.length > 2 * 1024 * 1024) return res.status(400).json({ msg: 'Image too large. Max 2MB.' });
+      await query('UPDATE users SET "companyName"=$1, "companyLogo"=$2 WHERE "tenantId"=$3', [companyName, companyLogo, req.user.tenantId]);
+      await query('UPDATE portal_users SET "companyName"=$1, "companyLogo"=$2 WHERE "tenantId"=$3', [companyName, companyLogo, req.user.tenantId]);
+      res.json({ msg: 'Company branding updated successfully.', companyName, companyLogo });
+    } catch (e) { res.status(500).json({ msg: e.message }); }
+  });
+  
+  // Lookup company branding
+  app.post('/api/auth/company/branding-lookup', async (req, res) => {
+      try {
+        const { id } = req.body;
+        if (!id) return res.status(400).json({ msg: 'ID required' });
+        
+        let tid = null;
+        
+        // Universal Case-Insensitive Search
+        let uRes = id.includes('@') 
+          ? await query('SELECT "tenantId" FROM users WHERE email ILIKE $1', [id])
+          : await query('SELECT "tenantId" FROM users WHERE id ILIKE $1', [id]);
+        
+        if (uRes.rows.length > 0) {
+          tid = uRes.rows[0].tenantId;
+        } else {
+          let puRes = id.includes('@')
+            ? await query('SELECT "tenantId" FROM portal_users WHERE email ILIKE $1', [id])
+            : await query('SELECT "tenantId" FROM portal_users WHERE id ILIKE $1', [id]);
+          if (puRes.rows.length > 0) tid = puRes.rows[0].tenantId;
+        }
+        
+        if (!tid) return res.status(404).json({ msg: 'Company not found' });
+        
+        // Fetch branding from either table
+        let brandRes = await query(
+          'SELECT "companyName", "companyLogo" FROM users WHERE "tenantId"=$1 AND "companyName" IS NOT NULL LIMIT 1',
+          [tid]
+        );
+        
+        if (brandRes.rows.length === 0) {
+          brandRes = await query(
+            'SELECT "companyName", "companyLogo" FROM portal_users WHERE "tenantId"=$1 AND "companyName" IS NOT NULL LIMIT 1',
+            [tid]
+          );
+        }
+        
+        res.json({ 
+          tenantId: tid,
+          companyName: brandRes.rows[0]?.companyName || null, 
+          companyLogo: brandRes.rows[0]?.companyLogo || null 
+        });
+      } catch (e) { res.status(500).json({ msg: e.message }); }
+    });
+    
+    app.delete('/api/auth/company', auth, adminOnly, async (req, res) => {
+    try {
+      const { password } = req.body;
+      const admin = await query('SELECT password FROM users WHERE id=$1 AND "tenantId"=$2', [req.user.id, req.user.tenantId]);
+      if (!admin.rows[0] || !bcrypt.compareSync(password, admin.rows[0].password)) {
+        return res.status(400).json({ msg: 'Incorrect password' });
+      }
+      await query('DELETE FROM attendance WHERE "tenantId"=$1', [req.user.tenantId]);
+      await query('DELETE FROM leaves WHERE "tenantId"=$1', [req.user.tenantId]);
+      await query('DELETE FROM users WHERE "tenantId"=$1', [req.user.tenantId]);
+      res.json({ msg: 'Company deleted successfully' });
+    } catch (e) { res.status(500).json({ msg: e.message }); }
+  });
+
+  // Get all employees
+app.get('/api/auth/employees', auth, async (req, res) => {
+  try {
+ const r = await query('SELECT id,name,email,phone,role,department,avatar,photo,status,"createdAt","plainPassword","deviceId" FROM users WHERE role=$1 AND "tenantId"=$2 ORDER BY "createdAt" DESC', ['employee', req.user.tenantId]);
+    res.json(r.rows);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// Add employee
+app.post('/api/auth/employees', auth, adminOnly, async (req, res) => {
+  try {
+    const { id, name, phone, password, department } = req.body;
+    if (!id || !name || !password) return res.status(400).json({ msg: 'ID, Name & Password required' });
+    const exists = await query('SELECT id FROM users WHERE id=$1 AND "tenantId"=$2', [id, req.user.tenantId]);
+    if (exists.rows.length > 0) return res.status(400).json({ msg: `Employee ID "${id}" already exists` });
+    const hashed = bcrypt.hashSync(password, 10);
+    const avatar = makeAvatar(name);
+    const email  = `${id.toLowerCase()}_${req.user.tenantId}@mssquaretechnologies.com`;
+    await query(
+  'INSERT INTO users (id,name,email,phone,password,"plainPassword",role,department,avatar,status,"tenantId") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+  [id, name, email, phone || '', hashed, password, 'employee', department || 'General', avatar, 'active', req.user.tenantId]
+);
+    const r = await query('SELECT id,name,email,phone,role,department,avatar,photo,status,"createdAt" FROM users WHERE id=$1 AND "tenantId"=$2', [id, req.user.tenantId]);
+    res.json(r.rows[0]);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// Admin change employee password
+app.put('/api/auth/employees/:id/password', auth, adminOnly, async (req, res) => {
+  try {
+    const { password } = req.body;
+    if (!password || password.length < 4) return res.status(400).json({ msg: 'Min 4 characters' });
+    const hashed = await bcrypt.hash(password, 10);
+    await query('UPDATE users SET password=$1, "plainPassword"=$2 WHERE id=$3 AND "tenantId"=$4', [hashed, password, req.params.id, req.user.tenantId]);
+    res.json({ msg: 'Password updated' });
+  } catch(e) { res.status(500).json({ msg: e.message }); }
+});
+
+// Admin reset device
+app.put('/api/auth/employees/:id/reset-device', auth, adminOnly, async (req, res) => {
+    try {
+      await query('UPDATE users SET "deviceId"=NULL WHERE id=$1 AND "tenantId"=$2', [req.params.id, req.user.tenantId]);
+      await query('UPDATE portal_users SET "deviceId"=NULL WHERE id=$1 AND "tenantId"=$2', [req.params.id, req.user.tenantId]);
+      res.json({ msg: 'Device reset successfully. Employee can now login from any device.' });
+    } catch(e) { res.status(500).json({ msg: e.message }); }
+});
+
+// Fire employee
+app.put('/api/auth/employees/:id/fire', auth, adminOnly, async (req, res) => {
+  try {
+    const r = await query('SELECT * FROM users WHERE id=$1 AND role=$2 AND "tenantId"=$3', [req.params.id, 'employee', req.user.tenantId]);
+    if (r.rows.length === 0) return res.status(404).json({ msg: 'Employee not found' });
+    await query("UPDATE users SET status='fired' WHERE id=$1 AND \"tenantId\"=$2", [req.params.id, req.user.tenantId]);
+    res.json({ msg: 'Employee removed successfully', id: req.params.id });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// Reactivate employee
+app.put('/api/auth/employees/:id/reactivate', auth, adminOnly, async (req, res) => {
+  try {
+    await query("UPDATE users SET status='active' WHERE id=$1 AND \"tenantId\"=$2", [req.params.id, req.user.tenantId]);
+    res.json({ msg: 'Employee reactivated', id: req.params.id });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// Reset device lock
+app.put('/api/auth/employees/:id/reset-device', auth, adminOnly, async (req, res) => {
+  try {
+    await query('UPDATE users SET "deviceId" = NULL WHERE id=$1 AND "tenantId"=$2', [req.params.id, req.user.tenantId]);
+    await query('UPDATE portal_users SET "deviceId" = NULL WHERE id=$1 AND "tenantId"=$2', [req.params.id, req.user.tenantId]);
+    res.json({ msg: 'Device reset successfully' });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// Employee change own photo
+app.put('/api/auth/employee/photo', auth, async (req, res) => {
+  try {
+    const { photo } = req.body;
+    if (photo === '' || photo === null || photo === undefined) {
+      await query('UPDATE users SET photo=NULL WHERE id=$1 AND "tenantId"=$2', [req.user.id, req.user.tenantId]);
+      return res.json({ msg: 'Photo removed.', photo: null });
+    }
+    if (typeof photo !== 'string' || !photo.startsWith('data:image/')) 
+      return res.status(400).json({ msg: 'Invalid image.' });
+    if (photo.length > 2 * 1024 * 1024) 
+      return res.status(400).json({ msg: 'Image too large. Max 2MB.' });
+    await query('UPDATE users SET photo=$1 WHERE id=$2 AND "tenantId"=$3', [photo, req.user.id, req.user.tenantId]);
+    res.json({ msg: 'Photo updated.', photo });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// Delete employee
+app.delete('/api/auth/employees/:id', auth, adminOnly, async (req, res) => {
+  try {
+    const empId = req.params.id;
+    await query('DELETE FROM attendance WHERE "employeeId"=$1 AND "tenantId"=$2', [empId, req.user.tenantId]);
+    await query('DELETE FROM leaves WHERE "employeeId"=$1 AND "tenantId"=$2', [empId, req.user.tenantId]);
+    await query('DELETE FROM users WHERE id=$1 AND role=$2 AND "tenantId"=$3', [empId, 'employee', req.user.tenantId]);
+    res.json({ msg: 'Employee and all records deleted permanently' });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ATTENDANCE ROUTES
+// ═══════════════════════════════════════════════════════════════════════════════
+
+app.get('/api/attendance', auth, async (req, res) => {
+  try {
+    const r = await query('SELECT * FROM attendance WHERE "tenantId"=$1 ORDER BY date DESC', [req.user.tenantId]);
+    res.json(r.rows.map(row => ({ ...row, markedByAdmin: !!row.markedByAdmin })));
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+app.get('/api/attendance/my', auth, async (req, res) => {
+  try {
+    const r = await query('SELECT * FROM attendance WHERE "employeeId"=$1 AND "tenantId"=$2 ORDER BY date DESC', [req.user.id, req.user.tenantId]);
+    res.json(r.rows.map(row => ({ ...row, markedByAdmin: !!row.markedByAdmin })));
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+app.post('/api/attendance/checkin', auth, async (req, res) => {
+  try {
+    const today  = getTodayStr();
+   const exists = await query('SELECT * FROM attendance WHERE "employeeId"=$1 AND date=$2 AND "tenantId"=$3', [req.user.id, today, req.user.tenantId]);
+if (exists.rows.length > 0) {
+  // Agar auto-marked Absent hai aur checkIn nahi hai toh allow karo
+  if (exists.rows[0].status === 'Absent' && !exists.rows[0].checkIn) {
+    // Delete karo aur fresh checkin karne do
+    await query('DELETE FROM attendance WHERE "employeeId"=$1 AND date=$2 AND "tenantId"=$3', [req.user.id, today, req.user.tenantId]);
+  } else {
+    return res.status(400).json({ msg: 'Already checked in today' });
+  }
+}
+    const time   = getTimeStr();
+    const status = getAttendanceStatus(time);
+    if (status === 'TooEarly') {
+  return res.status(400).json({ msg: 'TOO_EARLY', reason: 'Check-in starts at 10:00 AM only.' });
+}
+if (status === 'HalfDay') {
+  const id = uid();
+  await query(
+    'INSERT INTO attendance (id,"employeeId","employeeName",department,date,"checkIn",status,"tenantId") VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+    [id, req.user.id, req.body.employeeName, req.body.department, today, time, 'Half Day', req.user.tenantId]
+  );
+  const r = await query('SELECT * FROM attendance WHERE id=$1 AND "tenantId"=$2', [id, req.user.tenantId]);
+  return res.json({ ...r.rows[0], isHalfDayCheckin: true });
+}
+if (status === 'Blocked') {
+  const id = uid();
+  await query(
+    'INSERT INTO attendance (id,"employeeId","employeeName",department,date,"checkIn",status,"tenantId") VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+    [id, req.user.id, req.body.employeeName, req.body.department, today, time, 'Half Day', req.user.tenantId]
+  );
+  const r = await query('SELECT * FROM attendance WHERE id=$1 AND "tenantId"=$2', [id, req.user.tenantId]);
+  return res.json({ ...r.rows[0], isHalfDayCheckin: true });
+}
+const id = uid();
+await query(
+  'INSERT INTO attendance (id,"employeeId","employeeName",department,date,"checkIn",status,"tenantId") VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+  [id, req.user.id, req.body.employeeName, req.body.department, today, time, status, req.user.tenantId]
+);
+const r = await query('SELECT * FROM attendance WHERE id=$1 AND "tenantId"=$2', [id, req.user.tenantId]);
+res.json(r.rows[0]);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+
+
+
+
+app.put('/api/attendance/checkout', auth, async (req, res) => {
+  try {
+    const today = getTodayStr();
+    const time  = getTimeStr();
+    const [h, m] = time.split(':').map(Number);
+    const mins = h * 60 + m;
+    // Agar checkout 1:00 PM pe ya pehle ho toh Half Day mark karo
+    const rec = await query('SELECT * FROM attendance WHERE "employeeId"=$1 AND date=$2 AND "tenantId"=$3', [req.user.id, today, req.user.tenantId]);
+    if (rec.rows.length === 0) return res.status(404).json({ msg: 'No check-in found for today' });
+    let newStatus = rec.rows[0].status;
+    if (mins >= 780 && mins <= 840 && (rec.rows[0].status === 'Present' || rec.rows[0].status === 'Late')) {
+      newStatus = 'Half Day';
+    }
+    const r = await query(
+      'UPDATE attendance SET "checkOut"=$1, status=$2 WHERE "employeeId"=$3 AND date=$4 AND "tenantId"=$5 RETURNING *',
+      [time, newStatus, req.user.id, today, req.user.tenantId]
+    );
+    res.json({ ...r.rows[0], earlyCheckout: newStatus === 'Half Day' });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+app.put('/api/attendance/:id', auth, adminOnly, async (req, res) => {
+  try {
+    const { checkIn, checkOut, status } = req.body;
+    const r = await query(
+      'UPDATE attendance SET "checkIn"=$1,"checkOut"=$2,status=$3,"markedByAdmin"=true WHERE id=$4 AND "tenantId"=$5 RETURNING *',
+      [checkIn, checkOut, status, req.params.id, req.user.tenantId]
+    );
+    res.json(r.rows[0]);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+
+// Lunch checkout
+app.post('/api/attendance/lunch-out', auth, async (req, res) => {
+  try {
+    const today = getTodayStr();
+    const rec = await query('SELECT * FROM attendance WHERE "employeeId"=$1 AND date=$2 AND "tenantId"=$3', [req.user.id, today, req.user.tenantId]);
+    if (rec.rows.length === 0) return res.status(400).json({ msg: 'No check-in found for today' });
+    if (rec.rows[0].lunchOut) return res.status(400).json({ msg: 'Lunch checkout already done' });
+    if (!rec.rows[0].checkIn) return res.status(400).json({ msg: 'Please check in first' });
+    const time = getTimeStr();
+    const r = await query('UPDATE attendance SET "lunchOut"=$1 WHERE "employeeId"=$2 AND date=$3 AND "tenantId"=$4 RETURNING *', [time, req.user.id, today, req.user.tenantId]);
+    res.json(r.rows[0]);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// Lunch checkin
+app.post('/api/attendance/lunch-in', auth, async (req, res) => {
+  try {
+    // Time restriction: only from 1:00 PM IST
+    const nowIST = new Date(new Date().getTime() + 5.5*60*60*1000);
+    const totalMins = nowIST.getUTCHours() * 60 + nowIST.getUTCMinutes();
+    if (totalMins < 780) return res.status(400).json({ msg: 'LUNCH_TOO_EARLY' }); // before 1:00 PM
+    if (totalMins > 850) return res.status(400).json({ msg: 'LUNCH_TOO_LATE' });   // after 2:10 PM
+
+    const today = getTodayStr();
+
+    const rec = await query('SELECT * FROM attendance WHERE "employeeId"=$1 AND date=$2 AND "tenantId"=$3', [req.user.id, today, req.user.tenantId]);
+    if (rec.rows.length === 0) return res.status(400).json({ msg: 'No attendance found for today' });
+    if (rec.rows[0].lunchIn) return res.status(400).json({ msg: 'Lunch check-in already done' });
+    const time = getTimeStr();
+    const [h, m] = time.split(':').map(Number);
+    const lunchLate = (h * 60 + m) > (14 * 60 + 10); // after 2:10 PM
+    // Revert Half Day if it was auto-marked before employee returned
+    await query(
+      `UPDATE attendance SET status=CASE WHEN "checkIn" <= '10:10' THEN 'Present' ELSE 'Late' END WHERE id=$1 AND status='Half Day' AND "tenantId"=$2`,
+      [rec.rows[0].id, req.user.tenantId]
+    );
+
+    const r = await query(
+      'UPDATE attendance SET "lunchIn"=$1, "lunchLate"=$2 WHERE "employeeId"=$3 AND date=$4 AND "tenantId"=$5 RETURNING *',
+      [time, lunchLate, req.user.id, today, req.user.tenantId]
+    );
+    res.json({ ...r.rows[0], lunchLateWarning: lunchLate });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+
+// Delete single attendance record
+app.delete('/api/attendance/:id', auth, adminOnly, async (req, res) => {
+  try {
+    await query('DELETE FROM attendance WHERE id=$1 AND "tenantId"=$2', [req.params.id, req.user.tenantId]);
+    res.json({ msg: 'Record deleted' });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// LEAVE ROUTES
+// ═══════════════════════════════════════════════════════════════════════════════
+
+app.get('/api/leave', auth, async (req, res) => {
+  try {
+    const r = await query('SELECT * FROM leaves WHERE "tenantId"=$1 ORDER BY "submittedAt" DESC', [req.user.tenantId]);
+    res.json(r.rows);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+app.get('/api/leave/my', auth, async (req, res) => {
+  try {
+    const r = await query('SELECT * FROM leaves WHERE "employeeId"=$1 AND "tenantId"=$2 ORDER BY "submittedAt" DESC', [req.user.id, req.user.tenantId]);
+    res.json(r.rows);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+app.post('/api/leave', auth, async (req, res) => {
+  try {
+    const { employeeName, title, startDate, endDate, reason } = req.body;
+    const id = uid();
+    await query(
+      'INSERT INTO leaves (id,"employeeId","employeeName",title,"startDate","endDate",reason,status,"submittedAt","tenantId") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+      [id, req.user.id, employeeName, title, startDate, endDate || startDate, reason, 'Pending', getTodayStr(), req.user.tenantId]
+    );
+    const r = await query('SELECT * FROM leaves WHERE id=$1 AND "tenantId"=$2', [id, req.user.tenantId]);
+    res.json(r.rows[0]);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+app.put('/api/leave/:id', auth, adminOnly, async (req, res) => {
+  try {
+    const r = await query('UPDATE leaves SET status=$1 WHERE id=$2 AND "tenantId"=$3 RETURNING *', [req.body.status, req.params.id, req.user.tenantId]);
+    const leave = r.rows[0];
+
+    if (req.body.status === 'Approved') {
+  // Sirf aaj ka din insert karo agar leave range mein hai
+  const ist = new Date(new Date().getTime() + (5.5*60*60*1000));
+  const todayStr = ist.toISOString().split('T')[0];
+  const startStr = leave.startDate;
+  const endStr   = leave.endDate || leave.startDate;
+
+  // Sirf agar aaj leave range mein hai tabhi insert karo
+  if (todayStr >= startStr && todayStr <= endStr) {
+    const emp = await query('SELECT name, department FROM users WHERE id=$1 AND "tenantId"=$2', [leave.employeeId, req.user.tenantId]);
+    const exists = await query('SELECT id, status FROM attendance WHERE "employeeId"=$1 AND date=$2 AND "tenantId"=$3', [leave.employeeId, todayStr, req.user.tenantId]);
+    if (exists.rows.length > 0) {
+      if (exists.rows[0].status === 'Absent') {
+        await query('UPDATE attendance SET status=$1 WHERE "employeeId"=$2 AND date=$3 AND "tenantId"=$4', ['On Leave', leave.employeeId, todayStr, req.user.tenantId]);
+      }
+    } else {
+      const id = uid();
+      await query(
+        'INSERT INTO attendance (id,"employeeId","employeeName",department,date,status,"tenantId") VALUES ($1,$2,$3,$4,$5,$6,$7)',
+        [id, leave.employeeId, emp.rows[0].name, emp.rows[0].department, todayStr, 'On Leave', req.user.tenantId]
+      );
+    }
+  }
+}
+
+    if (req.body.status === 'Rejected') {
+      // Revert On Leave back to Absent
+      const leave2 = await query('SELECT * FROM leaves WHERE id=$1 AND "tenantId"=$2', [req.params.id, req.user.tenantId]);
+      const l = leave2.rows[0];
+      const start = new Date((l.startDate) + 'T00:00:00');
+      const end   = new Date((l.endDate || l.startDate) + 'T00:00:00');
+      for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
+        const dateStr = d.toISOString().split('T')[0];
+        await query(
+          'UPDATE attendance SET status=$1 WHERE "employeeId"=$2 AND date=$3 AND status=$4 AND "tenantId"=$5',
+          ['Absent', leave.employeeId, dateStr, 'On Leave', req.user.tenantId]
+        );
+      }
+    }
+
+    res.json(leave);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+
+export const initPortalDB = initDB;
+export { checkAndMarkAbsent, checkAndMarkHalfDay };
+export default app;
