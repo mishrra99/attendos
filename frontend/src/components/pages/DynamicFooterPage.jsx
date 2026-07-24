@@ -5,7 +5,7 @@ import {
   CheckCircle2, Server, Cpu, Lock, Users, Code, BookOpen, Search, 
   Copy, Check, ExternalLink, Briefcase, Heart, AlertTriangle, Send,
   Building, ChevronRight, HelpCircle, Terminal, RefreshCw, MessageSquare,
-  ThumbsUp, ThumbsDown, Calendar, Layers, Activity, Eye, Download, X
+  ThumbsUp, ThumbsDown, Calendar, Layers, Activity, Eye, Download, X, Plus
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
