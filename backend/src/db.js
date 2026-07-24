@@ -155,7 +155,7 @@ AttendOS complies with European General Data Protection Regulation (GDPR) standa
     if (integrationCount === 0) {
       await IntegrationItem.bulkCreate([
         { name: 'Slack Bot', slug: 'slack', description: 'Instant shift check-in notifications in Slack channels.', category: 'Communication', status: 'Available' },
-        { name: 'WhatsApp Business', slug: 'whatsapp', description: 'Automated leave requests and attendance alerts on WhatsApp.', category: 'Notifications', status: 'Available' },
+        { name: 'WhatsApp Business API', slug: 'whatsapp', description: 'Automated leave requests and attendance alerts on WhatsApp.', category: 'Notifications', status: 'Available' },
         { name: 'Razorpay Payroll', slug: 'razorpay', description: 'Automated monthly working hours sync for salary processing.', category: 'Payroll', status: 'Available' },
         { name: 'Zapier & Webhooks', slug: 'zapier', description: 'Connect attendance triggers to 5,000+ cloud apps.', category: 'Automation', status: 'Available' },
       ]);
@@ -170,6 +170,84 @@ AttendOS complies with European General Data Protection Regulation (GDPR) standa
         { version: 'v2.3.0', title: 'Financial Intelligence & Hardware Binding', category: 'Security', highlights: ['Gantt Timeline Revenue analytics', 'Hardware Lock Terminal Fingerprinting', 'Auto Subscription Expiry'], content: 'Introduced Gantt-like financial analytics and terminal hardware security.' },
       ]);
       console.log('✅ Initial Changelog seeded.');
+    }
+
+    // 6. Job Listings Seeding (Careers)
+    const jobCount = await JobListing.count();
+    if (jobCount === 0) {
+      await JobListing.bulkCreate([
+        { title: 'Senior Full-Stack Engineer (React & Node.js)', department: 'Engineering', location: 'Remote', jobType: 'Full-Time', description: 'Build high-performance real-time workforce telemetry pipelines and mobile drawer interfaces.', status: 'Open' },
+        { title: 'AI Computer Vision Specialist (PyTorch / ONNX)', department: 'AI Lab', location: 'Remote', jobType: 'Full-Time', description: 'Optimize face recognition inference models to achieve <300ms match latency.', status: 'Open' },
+        { title: 'Product Marketing Manager', department: 'Growth', location: 'Hybrid / Remote', jobType: 'Full-Time', description: 'Lead product positioning, enterprise campaigns, and customer success stories.', status: 'Open' },
+        { title: 'Enterprise Customer Success Specialist', department: 'Operations', location: 'Remote', jobType: 'Full-Time', description: 'Manage tier-1 enterprise accounts, onboarding workflows, and technical support.', status: 'Open' },
+      ]);
+      console.log('✅ Initial Job Listings seeded.');
+    }
+
+    // 7. Blog Posts Seeding
+    const blogCount = await BlogPost.count();
+    if (blogCount === 0) {
+      await BlogPost.bulkCreate([
+        { title: 'How AI Face Recognition Replaces Legacy Punch Cards', slug: 'ai-face-recognition-guide', categoryName: 'AI & Vision', excerpt: 'Discover how computer vision models reduce buddy punching and cut attendance processing time by 90%.', content: 'Legacy punch cards and biometric fingerprint scanners suffer from hardware wear and buddy punching. AttendOS uses non-reversible mathematical face embeddings to verify identities in under 300 milliseconds.', status: 'published', publishDate: new Date() },
+        { title: 'Scaling Attendance Telemetry Pipelines for 100,000+ Workers', slug: 'scaling-attendance-telemetry', categoryName: 'Engineering', excerpt: 'An engineering deep dive into real-time PostgreSQL database indexing and WebSocket updates.', content: 'Handling peak shift check-ins requires sub-second database indexing and efficient WebSocket connection pooling. Learn how AttendOS scales backend routes seamlessly.', status: 'published', publishDate: new Date() },
+        { title: 'Hardware Binding Security: Protecting Admin Terminals', slug: 'hardware-binding-security', categoryName: 'Security', excerpt: 'Why hardware-verified terminal fingerprinting is critical for enterprise access control.', content: 'Hardware binding binds an admin session to specific hardware fingerprints, preventing unauthorized password decryption across untrusted devices.', status: 'published', publishDate: new Date() },
+      ]);
+      console.log('✅ Initial Blog Posts seeded.');
+    }
+
+    // 8. Help Articles Seeding
+    const helpCount = await HelpArticle.count();
+    if (helpCount === 0) {
+      await HelpArticle.bulkCreate([
+        { title: 'How do I setup AI Face Recognition for check-ins?', slug: 'setup-ai-face-recognition', categoryName: 'Getting Started', content: 'Navigate to Admin Portal > Employee Enrollment. Click "Add Face Profile" and capture 3 camera angles for the employee.', helpfulVotes: 42, unhelpfulVotes: 1, isPublished: true },
+        { title: 'What happens if an employee changes their phone or device?', slug: 'reset-device-binding', categoryName: 'Troubleshooting', content: 'Admins can click "Reset Device Binding" in the Admin Portal under User Management to allow the employee to log in on their new device.', helpfulVotes: 28, unhelpfulVotes: 0, isPublished: true },
+        { title: 'How does the Starter vs Pro plan limit work?', slug: 'plan-limits-explained', categoryName: 'Billing', content: 'Starter plan supports up to 25 active employees. Pro plan supports up to 200 employees with full AI face recognition.', helpfulVotes: 35, unhelpfulVotes: 2, isPublished: true },
+        { title: 'How to export monthly attendance logs for payroll processing?', slug: 'export-payroll-reports', categoryName: 'Reports', content: 'Navigate to Attendance Portal > Export Reports to generate CSV or PDF summary sheets formatted for Razorpay and HRMS.', helpfulVotes: 51, unhelpfulVotes: 1, isPublished: true },
+      ]);
+      console.log('✅ Initial Help Articles seeded.');
+    }
+
+    // 9. API Reference Seeding
+    const apiDocCount = await ApiEndpointDoc.count();
+    if (apiDocCount === 0) {
+      await ApiEndpointDoc.bulkCreate([
+        { method: 'POST', path: '/api/portal/attendance/checkin', title: 'Employee Check-in API', category: 'Attendance', description: 'Records employee check-in timestamp and attendance status.', sampleCurl: 'curl -X POST https://attendos.io/api/portal/attendance/checkin \\\n  -H "Authorization: Bearer <JWT_TOKEN>" \\\n  -H "Content-Type: application/json" \\\n  -d \'{"employeeName": "Sarah Chen", "department": "Engineering"}\'', displayOrder: 1 },
+        { method: 'GET', path: '/api/portal/attendance', title: 'Fetch Attendance Logs', category: 'Attendance', description: 'Retrieves complete attendance records for the tenant workspace.', sampleCurl: 'curl -X GET https://attendos.io/api/portal/attendance \\\n  -H "Authorization: Bearer <JWT_TOKEN>"', displayOrder: 2 },
+        { method: 'POST', path: '/api/portal/auth/employee-login', title: 'Employee Authentication', category: 'Auth', description: 'Authenticates employee credentials and returns session JWT token.', sampleCurl: 'curl -X POST https://attendos.io/api/portal/auth/employee-login \\\n  -H "Content-Type: application/json" \\\n  -d \'{"id": "EMP101", "password": "password123"}\'', displayOrder: 3 },
+      ]);
+      console.log('✅ Initial API Docs seeded.');
+    }
+
+    // 10. Partners Seeding
+    const partnerCount = await PartnerItem.count();
+    if (partnerCount === 0) {
+      await PartnerItem.bulkCreate([
+        { name: 'Slack Technologies', category: 'Communication', description: 'Instant shift check-in notifications and daily attendance summaries.', partnerLevel: 'Premier' },
+        { name: 'Razorpay Payroll', category: 'Financial', description: 'Automated monthly working hours and attendance data sync.', partnerLevel: 'Strategic' },
+        { name: 'Matrix Biometrics', category: 'Hardware', description: 'Direct TCP/IP hardware integration for physical biometric Readers.', partnerLevel: 'Certified' },
+        { name: 'Zoho HRMS', category: 'Enterprise', description: 'Enterprise employee roster synchronization and leave management.', partnerLevel: 'Certified' },
+      ]);
+      console.log('✅ Initial Partners seeded.');
+    }
+
+    // 11. Community Posts Seeding
+    const communityCount = await CommunityPost.count();
+    if (communityCount === 0) {
+      await CommunityPost.bulkCreate([
+        { authorName: 'Alex Rivera', authorAvatar: 'AR', title: 'Best practices for setting up facial recognition in low-light environments', content: 'We recently deployed AttendOS in a warehouse environment with dynamic lighting. Adding a soft LED ring light near the tablet check-in station increased match accuracy to 99.8%.', category: 'Hardware & Setup', likesCount: 24, commentsCount: 5, status: 'active' },
+        { authorName: 'Priya Sharma', authorAvatar: 'PS', title: 'Automating monthly payroll exports with Razorpay webhooks', content: 'Here is how we configured automatic monthly CSV reports to sync directly into our accounting software every 1st of the month.', category: 'Payroll & Integrations', likesCount: 18, commentsCount: 3, status: 'active' },
+      ]);
+      console.log('✅ Initial Community Posts seeded.');
+    }
+
+    // 12. Press Assets Seeding
+    const pressCount = await PressAsset.count();
+    if (pressCount === 0) {
+      await PressAsset.bulkCreate([
+        { title: 'AttendOS Primary Brand Assets Pack', assetType: 'Logo', format: 'PNG, SVG, EPS', fileSize: '4.2 MB', description: 'High-resolution logo marks in light, dark, and vector formats.' },
+        { title: 'Brand Guidelines & Typography Spec', assetType: 'Guideline', format: 'PDF Document', fileSize: '1.8 MB', description: 'Official hex colors (#6366F1, #0F172A) and font specs (Outfit, Inter).' },
+      ]);
+      console.log('✅ Initial Press Assets seeded.');
     }
 
   } catch (err) {
