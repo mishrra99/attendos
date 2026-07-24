@@ -40,6 +40,12 @@ const User = sequelize.define('User', {
   hardwareResetPassword: {
     type: DataTypes.STRING,
     allowNull: true
+  },
+  // Permanent trial tracking — never reset, never trusts frontend
+  trialUsed: {
+    type: DataTypes.BOOLEAN,
+    defaultValue: false,
+    allowNull: false
   }
 }, {
   hooks: {

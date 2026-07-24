@@ -3,6 +3,7 @@ import { authMiddleware } from '../middleware/auth.js'
 import { User, Payment, Subscription } from '../db.js'
 import { Op } from 'sequelize'
 import { sendEmail } from '../utils/mailer.js'
+import { healSubscriptionCredentials } from './payment.js'
 
 const router = Router()
 
@@ -11,14 +12,18 @@ router.get('/stats', authMiddleware, async (req, res) => {
   const userId = req.user.id
 
   try {
+    // 0. Auto-heal any misaligned portal credentials on subscription
+    await healSubscriptionCredentials(userId)
+
     // 1. Get current subscription
     const subscription = await Subscription.findOne({
       where: { userId },
       order: [['createdAt', 'DESC']]
     })
 
-    // 2. Get total spent (Sum of payments)
-    const totalSpent = await Payment.sum('amount', { where: { userId } }) || 0
+    // 2. Get total spent (Sum of payments) — amounts stored in paise, convert to INR
+    const totalSpentPaise = await Payment.sum('amount', { where: { userId } }) || 0
+    const totalSpent = Math.round(totalSpentPaise / 100)
 
     // 3. Get monthly payments for chart (last 6 months)
     const sixMonthsAgo = new Date()
@@ -32,7 +37,6 @@ router.get('/stats', authMiddleware, async (req, res) => {
         }
       },
       order: [['createdAt', 'ASC']]
-      // Note: In production you might want to use sequelize.fn('MONTH', ...) for better grouping
     })
 
     // Grouping by month for chart
@@ -49,7 +53,8 @@ router.get('/stats', authMiddleware, async (req, res) => {
     payments.forEach(p => {
       const monthName = months[new Date(p.createdAt).getMonth()]
       if (groupedData[monthName] !== undefined) {
-        groupedData[monthName] += p.amount
+        // Convert from paise to INR for display
+        groupedData[monthName] += Math.round((p.amount || 0) / 100)
       }
     })
 
@@ -58,12 +63,35 @@ router.get('/stats', authMiddleware, async (req, res) => {
       .map(([name, amount]) => ({ name, amount }))
       .reverse()
 
+    // Auto-expire check
+    let subData = null
+    if (subscription) {
+      if (['active', 'trial'].includes(subscription.status) && subscription.expiryDate && new Date(subscription.expiryDate) <= new Date()) {
+        await subscription.update({ status: 'expired' })
+        subscription.status = 'expired'
+      }
+      subData = {
+        planName: subscription.planName || 'No Active Plan',
+        planType: subscription.planType || null,
+        billingCycle: subscription.billingCycle || 'monthly',
+        status: subscription.status || 'none',
+        expiryDate: subscription.expiryDate || null,
+        activationDate: subscription.activationDate || null,
+        employeeLimit: subscription.employeeLimit ?? -1,
+        features: subscription.features || {},
+      }
+    }
+
+    // Get trialUsed status for the user
+    const user = await User.findByPk(userId, { attributes: ['trialUsed'] })
+
     res.json({
       success: true,
       data: {
-        subscription: subscription || { planName: 'No Active Plan', status: 'none', endDate: null },
+        subscription: subData || { planName: 'No Active Plan', planType: null, status: 'none', expiryDate: null },
         totalSpent,
         chartData,
+        trialUsed: user?.trialUsed || false,
         portal: {
           url: '/portal',
           email: subscription?.portalEmail || '',

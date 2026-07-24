@@ -23,17 +23,19 @@ const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
 
 export default function AdminFinancials() {
   const [data, setData] = useState(null);
+  const [subStats, setSubStats] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const fetchFinancials = async () => {
     try {
-      const res = await fetch('/api/admin/payments/analytics', {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-      });
-      const json = await res.json();
-      if (json.success) {
-        setData(json.data);
-      }
+      const headers = { 'Authorization': `Bearer ${localStorage.getItem('token')}` };
+      const [analyticsRes, subStatsRes] = await Promise.all([
+        fetch('/api/admin/payments/analytics', { headers }),
+        fetch('/api/admin/subscriptions/stats', { headers }),
+      ]);
+      const [json, subJson] = await Promise.all([analyticsRes.json(), subStatsRes.json()]);
+      if (json.success) setData(json.data);
+      if (subJson.success) setSubStats(subJson.data);
     } catch (err) {
       toast.error('Failed to load financial data');
     } finally {
@@ -90,6 +92,27 @@ export default function AdminFinancials() {
           </div>
         </div>
       </div>
+
+      {/* Subscription Lifecycle Stats */}
+      {subStats && (
+        <div className="glass-card p-6 border-indigo-500/10">
+          <h4 className="text-sm font-bold text-theme-tertiary uppercase tracking-widest mb-5">Subscription Lifecycle</h4>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+            {[
+              { label: 'Active', value: subStats.active, color: 'text-emerald-400', bg: 'bg-emerald-500/10' },
+              { label: 'Trial', value: subStats.trial, color: 'text-indigo-400', bg: 'bg-indigo-500/10' },
+              { label: 'Expired', value: subStats.expired, color: 'text-red-400', bg: 'bg-red-500/10' },
+              { label: 'Cancelled', value: subStats.cancelled, color: 'text-slate-400', bg: 'bg-slate-500/10' },
+              { label: 'Trials Used', value: subStats.trialUsed, color: 'text-amber-400', bg: 'bg-amber-500/10' },
+            ].map((s, i) => (
+              <div key={i} className={`rounded-xl p-4 ${s.bg} flex flex-col gap-1`}>
+                <span className={`text-2xl font-bold font-outfit ${s.color}`}>{s.value ?? 0}</span>
+                <span className="text-xs font-semibold text-theme-tertiary uppercase tracking-wider">{s.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Hero Stats */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6">

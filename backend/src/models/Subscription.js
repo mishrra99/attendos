@@ -11,30 +11,73 @@ const Subscription = sequelize.define('Subscription', {
     type: DataTypes.UUID,
     allowNull: false
   },
+  // Canonical plan identifier
+  planType: {
+    type: DataTypes.ENUM('free_trial', 'starter', 'pro', 'enterprise'),
+    allowNull: false,
+    defaultValue: 'free_trial'
+  },
+  // Display name (e.g. "Free Trial", "Starter", "Pro", "Enterprise")
   planName: {
     type: DataTypes.STRING,
     allowNull: false
   },
-  status: {
-    type: DataTypes.ENUM('active', 'expired', 'trial'),
+  billingCycle: {
+    type: DataTypes.ENUM('monthly', 'yearly', 'trial'),
     defaultValue: 'trial'
   },
-  startDate: {
+  status: {
+    type: DataTypes.ENUM('active', 'expired', 'cancelled', 'trial', 'pending_payment'),
+    defaultValue: 'trial'
+  },
+  // Timestamps
+  purchaseDate: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
+  activationDate: {
     type: DataTypes.DATE,
     defaultValue: DataTypes.NOW
   },
-  endDate: {
+  expiryDate: {
     type: DataTypes.DATE,
     allowNull: false
   },
-  razorpaySubscriptionId: {
-    type: DataTypes.STRING
+  lastPaymentDate: {
+    type: DataTypes.DATE,
+    allowNull: true
   },
+  renewalDate: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
+  // Plan limits
+  employeeLimit: {
+    type: DataTypes.INTEGER,
+    defaultValue: -1 // -1 = unlimited
+  },
+  // Feature flags stored as JSON
+  features: {
+    type: DataTypes.JSON,
+    defaultValue: {}
+  },
+  // Razorpay references
+  razorpaySubscriptionId: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  razorpayOrderId: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
+  // Portal credentials (preserved from legacy)
   portalEmail: {
-    type: DataTypes.STRING
+    type: DataTypes.STRING,
+    allowNull: true
   },
   portalPassword: {
-    type: DataTypes.STRING
+    type: DataTypes.STRING,
+    allowNull: true
   }
 });
 

@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { portalQuery, portalExecute } from '../config/portalDb.js';
 import { Subscription } from '../db.js';
+import { PLAN_FEATURES, getUserSubscription } from '../middleware/subscription.js';
 
 const router = Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'supersecretkey123';
@@ -37,6 +38,73 @@ const auth = (req, res, next) => {
 const adminOnly = (req, res, next) => {
   if (req.user.role !== 'admin') return res.status(403).json({ msg: 'Admin only' });
   next();
+};
+
+// ─── SUBSCRIPTION CHECK MIDDLEWARE ───────────────────────────────────────────
+// Validates that the tenant (portal admin's company) has an active subscription.
+// Uses tenantId from the JWT to look up the subscription.
+const subscriptionCheck = async (req, res, next) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    if (!tenantId) return res.status(401).json({ msg: 'Missing tenant context.' });
+
+    // tenantId in portal = userId in main Subscriptions table
+    const sub = await getUserSubscription(tenantId);
+
+    if (!sub) {
+      return res.status(403).json({ 
+        msg: 'No active subscription found. Please subscribe to use the portal.',
+        code: 'SUBSCRIPTION_REQUIRED'
+      });
+    }
+
+    if (!['active', 'trial'].includes(sub.status) || (sub.expiryDate && new Date(sub.expiryDate) <= new Date())) {
+      return res.status(403).json({
+        msg: 'Your subscription has expired. Please renew to continue using the portal.',
+        code: 'SUBSCRIPTION_EXPIRED'
+      });
+    }
+
+    req.tenantSubscription = sub;
+    next();
+  } catch (err) {
+    console.error('❌ Portal subscription check error:', err);
+    res.status(500).json({ msg: 'Subscription validation failed.' });
+  }
+};
+
+// ─── EMPLOYEE LIMIT CHECK ────────────────────────────────────────────────────
+const checkPortalEmployeeLimit = async (req, res, next) => {
+  try {
+    const sub = req.tenantSubscription;
+    if (!sub) return res.status(403).json({ msg: 'No active subscription.' });
+
+    const features = PLAN_FEATURES[sub.planType] || PLAN_FEATURES.starter;
+    const limit = features.employeeLimit;
+
+    // -1 = unlimited
+    if (limit === -1) return next();
+
+    const result = await portalQuery(
+      'SELECT COUNT(*) as count FROM portal_users WHERE role=$1 AND "tenantId"=$2 AND status!=$3',
+      ['employee', req.user.tenantId, 'fired']
+    );
+    const currentCount = parseInt(result.rows[0]?.count || 0, 10);
+
+    if (currentCount >= limit) {
+      return res.status(403).json({
+        msg: `Employee limit reached. Your ${sub.planName} plan allows a maximum of ${limit} employees. Please upgrade your plan to add more.`,
+        code: 'EMPLOYEE_LIMIT_REACHED',
+        limit,
+        current: currentCount,
+      });
+    }
+
+    next();
+  } catch (err) {
+    console.error('❌ Employee limit check error:', err);
+    res.status(500).json({ msg: 'Employee limit check failed.' });
+  }
 };
 
 // ─── AUTH SYNC BRIDGE ──────────────────────────────────────────────────────────
@@ -178,7 +246,7 @@ router.get('/auth/employees', auth, async (req, res) => {
   } catch (e) { res.status(500).json({ msg: e.message }); }
 });
 
-router.post('/auth/employees', auth, adminOnly, async (req, res) => {
+router.post('/auth/employees', auth, adminOnly, subscriptionCheck, checkPortalEmployeeLimit, async (req, res) => {
   try {
     const { id, name, phone, password, department } = req.body;
     const hashed = bcrypt.hashSync(password, 10);

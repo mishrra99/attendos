@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { User, CreditCard, Calendar, TrendingUp, Zap, Clock, ShieldCheck, X, Mail, Lock, Settings, FileText, CheckCircle2, Copy, ExternalLink, Eye, EyeOff } from 'lucide-react';
+import { User, CreditCard, Calendar, TrendingUp, Zap, Clock, ShieldCheck, X, Mail, Lock, Settings, FileText, CheckCircle2, Copy, ExternalLink, Eye, EyeOff, AlertTriangle, ArrowRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -21,9 +21,10 @@ export default function Dashboard() {
   const { playSound } = useSoundEffect();
   
   const [stats, setStats] = useState({
-    subscription: { planName: 'No Active Plan', status: 'none', endDate: null },
+    subscription: { planName: 'No Active Plan', planType: null, status: 'none', expiryDate: null, billingCycle: 'monthly' },
     totalSpent: 0,
     chartData: [],
+    trialUsed: false,
     portal: { url: '', email: '', password: '' }
   });
   
@@ -110,6 +111,56 @@ export default function Dashboard() {
       <Skeleton className="h-[400px] w-full" />
     </div>
   );
+
+  // ── EXPIRED SUBSCRIPTION SCREEN ─────────────────────────────────────────
+  // Block dashboard access entirely when subscription is expired or none.
+  // User must renew to continue.
+  const subStatus = stats?.subscription?.status;
+  const isExpiredOrNone = subStatus === 'expired' || subStatus === 'cancelled';
+
+  if (currentUser && isExpiredOrNone) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6" style={{ background: 'var(--bg-primary)' }}>
+        <motion.div
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass-card max-w-lg w-full p-10 text-center relative"
+          style={{ boxShadow: '0 0 60px rgba(239,68,68,0.15)' }}
+        >
+          <div className="w-20 h-20 rounded-full bg-red-500/10 flex items-center justify-center mx-auto mb-6">
+            <AlertTriangle size={36} className="text-red-400" />
+          </div>
+          <h1 className="font-outfit text-3xl font-bold text-theme-primary mb-3">
+            {subStatus === 'cancelled' ? 'Subscription Cancelled' : 'Subscription Expired'}
+          </h1>
+          <p className="text-theme-secondary text-base mb-3">
+            {subStatus === 'cancelled'
+              ? 'Your subscription has been cancelled.'
+              : `Your ${stats?.subscription?.planName || 'subscription'} expired on ${stats?.subscription?.expiryDate ? new Date(stats.subscription.expiryDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }) : 'an earlier date'}.`
+            }
+          </p>
+          <p className="text-theme-tertiary text-sm mb-8">
+            Portal access has been disabled. Please renew your subscription to continue managing your attendance system.
+          </p>
+          <div className="flex flex-col gap-3">
+            <button
+              onClick={() => { navigate('/'); setTimeout(() => { document.getElementById('pricing')?.scrollIntoView({ behavior: 'smooth' }); }, 100); }}
+              className="btn-primary w-full py-4 flex items-center justify-center gap-2 text-base font-bold group"
+            >
+              Renew Subscription
+              <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
+            </button>
+            <button
+              onClick={() => { localStorage.clear(); navigate('/'); window.location.reload(); }}
+              className="w-full py-3 rounded-xl border border-white/10 text-theme-secondary hover:text-theme-primary hover:bg-white/5 transition-all text-sm"
+            >
+              Sign Out
+            </button>
+          </div>
+        </motion.div>
+      </div>
+    );
+  }
 
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
@@ -250,8 +301,8 @@ export default function Dashboard() {
     transition: { type: "spring", stiffness: 400, damping: 10 }
   };
 
-  const daysLeft = stats?.subscription?.endDate 
-    ? Math.max(0, Math.ceil((new Date(stats.subscription.endDate) - new Date()) / (1000 * 60 * 60 * 24)))
+  const daysLeft = stats?.subscription?.expiryDate 
+    ? Math.max(0, Math.ceil((new Date(stats.subscription.expiryDate) - new Date()) / (1000 * 60 * 60 * 24)))
     : 0;
 
   if (!currentUser) return null;
@@ -311,9 +362,14 @@ export default function Dashboard() {
           </div>
           <p className="text-theme-tertiary text-sm font-semibold uppercase tracking-widest mb-1">Current Plan</p>
           <h3 className="text-3xl font-bold text-theme-primary font-outfit">{stats?.subscription?.planName || 'No Active Plan'}</h3>
+          {stats?.subscription?.billingCycle && stats?.subscription?.billingCycle !== 'trial' && (
+            <p className="text-xs text-theme-tertiary mt-1 capitalize">
+              Billed {stats.subscription.billingCycle}
+            </p>
+          )}
           <p className="text-theme-secondary text-sm mt-6 flex items-center gap-1.5 p-3 rounded-xl bg-white/5 border border-white/5">
             <Clock size={16} />
-            {stats?.subscription?.endDate ? (daysLeft > 0 ? `Subscription expires in exactly ${daysLeft} days` : 'Renew now to maintain access') : 'No active subscription detected'}
+            {stats?.subscription?.expiryDate ? (daysLeft > 0 ? `Subscription expires in exactly ${daysLeft} days` : 'Renew now to maintain access') : 'No active subscription detected'}
           </p>
         </motion.div>
 

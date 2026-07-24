@@ -12,7 +12,7 @@ const Payment = sequelize.define('Payment', {
     allowNull: false
   },
   amount: {
-    type: DataTypes.INTEGER, // in paise
+    type: DataTypes.INTEGER, // in paise (INR)
     allowNull: false
   },
   currency: {
@@ -27,11 +27,26 @@ const Payment = sequelize.define('Payment', {
     type: DataTypes.STRING,
     allowNull: false
   },
+  planType: {
+    type: DataTypes.ENUM('free_trial', 'starter', 'pro', 'enterprise'),
+    allowNull: true
+  },
+  billingCycle: {
+    type: DataTypes.ENUM('monthly', 'yearly', 'trial'),
+    allowNull: true,
+    defaultValue: 'monthly'
+  },
+  expiryDate: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
   razorpayOrderId: {
-    type: DataTypes.STRING
+    type: DataTypes.STRING,
+    allowNull: true
   },
   razorpayPaymentId: {
-    type: DataTypes.STRING
+    type: DataTypes.STRING,
+    allowNull: true
   }
 });
 

@@ -1,10 +1,32 @@
+/**
+ * Payment Routes — AttendOS
+ * 
+ * All pricing is computed SERVER-SIDE from the canonical PLAN_PRICING map.
+ * Frontend price values are IGNORED for security.
+ * 
+ * Trial-once enforcement: trialUsed flag is permanent on the User record.
+ * Checked server-side on every trial request.
+ * 
+ * Portal Credentials & Tenant Data Auto-Healing:
+ * Portal admin credentials use the User's REAL main email and decrypted password.
+ * Both portal_users and users tables are synced seamlessly for instant portal access.
+ */
+
 import { Router } from 'express'
 import Razorpay from 'razorpay'
 import crypto from 'crypto'
 import dotenv from 'dotenv'
-import { Payment, Subscription } from '../db.js'
+import { Payment, Subscription, User } from '../db.js'
 import bcrypt from 'bcryptjs'
-import { portalExecute } from '../config/portalDb.js'
+import { decrypt } from '../utils/encryption.js'
+import { portalExecute, portalQuery } from '../config/portalDb.js'
+import { authenticateToken } from './auth.js'
+import {
+  PLAN_PRICING,
+  PLAN_FEATURES,
+  PLAN_DISPLAY_NAMES,
+  getUserSubscription,
+} from '../middleware/subscription.js'
 
 dotenv.config()
 
@@ -16,167 +38,477 @@ const razorpay = new Razorpay({
   key_secret: process.env.RAZORPAY_KEY_SECRET || 'secret_placeholder',
 })
 
-// Helper to generate temporary credentials
-const generateTempCredentials = (email) => {
-  const tempEmail = email || `user_${Math.random().toString(36).substring(2, 8)}@attendos.temp`
-  const password = `Welcome@${Math.random().toString(36).substring(2, 6).toUpperCase()}2026`
-  return { email: tempEmail, password }
-}
+// ── Helpers ───────────────────────────────────────────────────────────────────
 
-// POST /api/payment/create-payment
-router.post('/create-subscription', async (req, res) => {
-  const { planName, billing, price } = req.body
-  const isTrial = planName === 'Free Trial'
+// Map frontend plan name → canonical planType key
+const resolvePlanType = (planName) => {
+  const map = {
+    'Free Trial': 'free_trial',
+    'Starter':    'starter',
+    'Pro':        'pro',
+    'Enterprise': 'enterprise',
+  };
+  return map[planName] || null;
+};
+
+// Calculate exact expiry date server-side
+const calculateExpiry = (billingCycle, planType) => {
+  const now = new Date();
+  if (planType === 'free_trial') {
+    // Exactly 7 days for trial
+    return new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  }
+  if (billingCycle === 'yearly') {
+    const d = new Date(now);
+    d.setFullYear(d.getFullYear() + 1);
+    return d;
+  }
+  // Monthly
+  const d = new Date(now);
+  d.setMonth(d.getMonth() + 1);
+  return d;
+};
+
+// Provision portal admin user in BOTH portal_users AND users tables
+export const provisionPortalAdmin = async (credentials, tenantId) => {
+  try {
+    const hashed = bcrypt.hashSync(credentials.password, 10);
+    const namePrefix = credentials.email.split('@')[0];
+    const adminId = 'ADM_' + Math.random().toString(36).substring(2, 8).toUpperCase();
+
+    // 1. Provision in portal_users table
+    await portalExecute(
+      `INSERT INTO portal_users (id, name, email, password, "plainPassword", role, status, "tenantId")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (email) DO UPDATE SET
+         password = EXCLUDED.password,
+         "plainPassword" = EXCLUDED."plainPassword",
+         "tenantId" = EXCLUDED."tenantId",
+         status = 'active'`,
+      [adminId, namePrefix, credentials.email, hashed, credentials.password, 'admin', 'active', tenantId]
+    );
+
+    // 2. Provision in users table (used by portalOriginal.js /api/auth/admin-login)
+    await portalExecute(
+      `INSERT INTO users (id, name, email, password, "plainPassword", role, status, "tenantId")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (email) DO UPDATE SET
+         password = EXCLUDED.password,
+         "plainPassword" = EXCLUDED."plainPassword",
+         "tenantId" = EXCLUDED."tenantId",
+         status = 'active'`,
+      [adminId, namePrefix, credentials.email, hashed, credentials.password, 'admin', 'active', tenantId]
+    );
+
+    console.log(`✅ Portal admin provisioned in both tables for: ${credentials.email}`);
+  } catch (err) {
+    console.error('❌ Portal provisioning error:', err.message);
+  }
+};
+
+// Retrieve or sync Portal Credentials using User's real main account credentials
+export const getOrProvisionPortalCredentials = async (userId, userEmail) => {
+  const user = await User.findByPk(userId);
+  const mainEmail = user?.email || userEmail || '';
+
+  // Get user's actual password by decrypting user.encryptedPass
+  let actualPassword = null;
+  if (user?.encryptedPass) {
+    try {
+      actualPassword = decrypt(user.encryptedPass);
+    } catch (e) {
+      console.warn('⚠️ Could not decrypt encryptedPass:', e.message);
+    }
+  }
+
+  // Fallback if encryptedPass is not present
+  if (!actualPassword) {
+    actualPassword = `Welcome@${Math.random().toString(36).substring(2, 6).toUpperCase()}2026`;
+  }
+
+  const credentials = {
+    email: mainEmail.trim(),
+    password: actualPassword,
+  };
+
+  // Sync into BOTH portal_users AND users tables
+  await provisionPortalAdmin(credentials, userId);
+
+  return {
+    credentials,
+    isExisting: true,
+  };
+};
+
+// Helper to repair/auto-heal subscription portal credentials
+export const healSubscriptionCredentials = async (userId) => {
+  try {
+    const sub = await Subscription.findOne({ where: { userId } });
+    if (!sub) return null;
+
+    const user = await User.findByPk(userId);
+    if (!user) return sub;
+
+    const { credentials } = await getOrProvisionPortalCredentials(userId, user.email);
+
+    if (sub.portalEmail !== credentials.email || sub.portalPassword !== credentials.password) {
+      await sub.update({
+        portalEmail: credentials.email,
+        portalPassword: credentials.password,
+      });
+      console.log(`🔧 Healed subscription portal credentials for ${user.email}`);
+    }
+
+    return sub;
+  } catch (e) {
+    console.error('❌ Heal subscription credentials error:', e.message);
+    return null;
+  }
+};
+
+// ── GET /api/payment/trial-status ─────────────────────────────────────────────
+router.get('/trial-status', authenticateToken, async (req, res) => {
+  try {
+    const user = await User.findByPk(req.user.id, { attributes: ['id', 'trialUsed'] });
+    if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
+
+    res.json({
+      success: true,
+      trialUsed: user.trialUsed === true,
+    });
+  } catch (err) {
+    console.error('❌ Trial status error:', err);
+    res.status(500).json({ success: false, message: 'Failed to fetch trial status.' });
+  }
+});
+
+// ── GET /api/payment/subscription-status ──────────────────────────────────────
+router.get('/subscription-status', authenticateToken, async (req, res) => {
+  try {
+    // Run auto-heal to ensure user's portal credentials match their real admin account
+    await healSubscriptionCredentials(req.user.id);
+
+    const sub = await getUserSubscription(req.user.id);
+
+    if (!sub) {
+      return res.json({
+        success: true,
+        subscription: null,
+        features: PLAN_FEATURES.starter,
+        trialUsed: (await User.findByPk(req.user.id, { attributes: ['trialUsed'] }))?.trialUsed || false,
+      });
+    }
+
+    const user = await User.findByPk(req.user.id, { attributes: ['trialUsed'] });
+    const features = PLAN_FEATURES[sub.planType] || PLAN_FEATURES.starter;
+
+    res.json({
+      success: true,
+      subscription: {
+        id: sub.id,
+        planType: sub.planType,
+        planName: sub.planName,
+        billingCycle: sub.billingCycle,
+        status: sub.status,
+        purchaseDate: sub.purchaseDate,
+        activationDate: sub.activationDate,
+        expiryDate: sub.expiryDate,
+        lastPaymentDate: sub.lastPaymentDate,
+        renewalDate: sub.renewalDate,
+        employeeLimit: sub.employeeLimit,
+        portalEmail: sub.portalEmail,
+        portalPassword: sub.portalPassword,
+      },
+      features,
+      trialUsed: user?.trialUsed || false,
+    });
+  } catch (err) {
+    console.error('❌ Subscription status error:', err);
+    res.status(500).json({ success: false, message: 'Failed to fetch subscription status.' });
+  }
+});
+
+// ── POST /api/payment/create-subscription ────────────────────────────────────
+router.post('/create-subscription', authenticateToken, async (req, res) => {
+  const { planName, billingCycle } = req.body;
 
   try {
-    if (!process.env.RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID.includes('xxxx')) {
+    const userId = req.user.id;
+    const planType = resolvePlanType(planName);
+
+    if (!planType) {
+      return res.status(400).json({ success: false, message: 'Invalid plan selected.' });
+    }
+
+    // ── FREE TRIAL FLOW ────────────────────────────────────────────────────────
+    if (planType === 'free_trial') {
+      const user = await User.findByPk(userId);
+      if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
+
+      // Server-side trial-once enforcement — permanent flag
+      if (user.trialUsed === true) {
+        return res.status(403).json({
+          success: false,
+          code: 'TRIAL_ALREADY_USED',
+          message: 'Free trial has already been used for this account. Each account can only claim one free trial.',
+        });
+      }
+
+      return res.json({
+        success: true,
+        flow: 'trial',
+        planType: 'free_trial',
+        message: 'Trial ready to activate.',
+      });
+    }
+
+    // ── PAID PLAN FLOW ─────────────────────────────────────────────────────────
+    const cycle = billingCycle === 'yearly' ? 'yearly' : 'monthly';
+    const pricing = PLAN_PRICING[planType];
+
+    if (!pricing) {
+      return res.status(400).json({ success: false, message: 'Pricing not found for plan.' });
+    }
+
+    const amountINR = pricing[cycle];
+    const amountPaise = amountINR * 100;
+
+    const isDemo = !process.env.RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID.includes('xxxx') || process.env.RAZORPAY_KEY_ID.includes('placeholder');
+
+    if (isDemo) {
       return res.json({
         success: true,
         isDemo: true,
-        id: 'mock_id_' + Math.random().toString(36).substring(2, 12),
-        key_id: 'rzp_test_demo',
-        flow: isTrial ? 'subscription' : 'order'
-      })
-    }
-
-    if (isTrial) {
-      const planMap = {
-        'Free Trial': billing === 'monthly' ? 'plan_KxS_Trial_M' : 'plan_KxS_Trial_Y',
-      }
-      const plan_id = planMap[planName] || 'plan_placeholder'
-
-      const subscription = await razorpay.subscriptions.create({
-        plan_id: plan_id,
-        total_count: billing === 'monthly' ? 12 : 1,
-        quantity: 1,
-        customer_notify: 1,
-        trial_period_days: 14,
-        notes: { plan_name: planName }
-      })
-
-      return res.json({
-        success: true,
-        flow: 'subscription',
-        subscription_id: subscription.id,
-        key_id: process.env.RAZORPAY_KEY_ID
-      })
-    } else {
-      const order = await razorpay.orders.create({
-        amount: Math.round(price * 100),
-        currency: 'INR',
-        receipt: `receipt_${Date.now()}`,
-        notes: { plan_name: planName }
-      })
-
-      return res.json({
-        success: true,
         flow: 'order',
-        order_id: order.id,
-        amount: order.amount,
-        key_id: process.env.RAZORPAY_KEY_ID
-      })
+        planType,
+        planName,
+        billingCycle: cycle,
+        amountINR,
+      });
     }
-  } catch (error) {
-    console.error('❌ Razorpay Payment Creation Error:', error)
-    res.status(500).json({ 
-      success: false, 
-      message: error.description || 'Failed to initiate payment.' 
-    })
-  }
-})
 
-// POST /api/payment/verify-payment
-router.post('/verify-subscription', async (req, res) => {
-  const { 
-    razorpay_payment_id, 
-    razorpay_subscription_id, 
+    const order = await razorpay.orders.create({
+      amount: amountPaise,
+      currency: 'INR',
+      receipt: `receipt_${userId.substring(0, 8)}_${Date.now()}`,
+      notes: {
+        plan_name: planName,
+        plan_type: planType,
+        billing_cycle: cycle,
+        user_id: userId,
+      },
+    });
+
+    return res.json({
+      success: true,
+      flow: 'order',
+      order_id: order.id,
+      amount: order.amount,
+      amountINR,
+      key_id: process.env.RAZORPAY_KEY_ID,
+      planType,
+      planName,
+      billingCycle: cycle,
+    });
+
+  } catch (err) {
+    console.error('❌ Create subscription error:', err);
+    res.status(500).json({ success: false, message: err.description || 'Failed to initiate payment.' });
+  }
+});
+
+// ── POST /api/payment/verify-subscription ────────────────────────────────────
+router.post('/verify-subscription', authenticateToken, async (req, res) => {
+  const {
+    razorpay_payment_id,
     razorpay_order_id,
     razorpay_signature,
-    email,
-    userId,
     planName,
-    amount
-  } = req.body
+    billingCycle,
+    isDemo,
+    isTrial,
+  } = req.body;
+
+  const userId = req.user.id;
 
   try {
-    const secret = process.env.RAZORPAY_KEY_SECRET
-    let generated_signature = ''
-    
-    if (razorpay_payment_id && razorpay_payment_id.startsWith('pay_mock')) {
-       // Mock success
-    } else if (razorpay_subscription_id) {
-      generated_signature = crypto.createHmac('sha256', secret).update(razorpay_payment_id + '|' + razorpay_subscription_id).digest('hex')
-      if (generated_signature !== razorpay_signature) throw new Error('Invalid signature')
-    } else if (razorpay_order_id) {
-      generated_signature = crypto.createHmac('sha256', secret).update(razorpay_order_id + '|' + razorpay_payment_id).digest('hex')
-      if (generated_signature !== razorpay_signature) throw new Error('Invalid signature')
-    }
+    const planType = resolvePlanType(planName);
+    if (!planType) return res.status(400).json({ success: false, message: 'Invalid plan.' });
 
-    const credentials = generateTempCredentials(email)
+    // ── FREE TRIAL ACTIVATION ──────────────────────────────────────────────────
+    if (planType === 'free_trial' || isTrial) {
+      const user = await User.findByPk(userId);
 
-    if (userId) {
-      await Payment.create({
-        userId,
-        amount: (amount || 0) / 100, // Convert from paise back to INR
-        planName: planName || 'Unknown',
-        razorpayOrderId: razorpay_order_id,
-        razorpayPaymentId: razorpay_payment_id
-      })
+      if (user.trialUsed === true) {
+        return res.status(403).json({
+          success: false,
+          code: 'TRIAL_ALREADY_USED',
+          message: 'Free trial has already been used for this account.',
+        });
+      }
 
-      const endDate = new Date()
-      endDate.setMonth(endDate.getMonth() + 1)
+      const now = new Date();
+      const expiryDate = calculateExpiry('trial', 'free_trial');
+      const features = PLAN_FEATURES.free_trial;
 
+      // Sync credentials using User's real email and actual password
+      const { credentials, isExisting } = await getOrProvisionPortalCredentials(userId, user.email);
+
+      // Mark trial as permanently used
+      await user.update({ trialUsed: true });
+
+      // Create or update Subscription
       const [subscription, created] = await Subscription.findOrCreate({
         where: { userId },
         defaults: {
-          planName: planName || 'Basic',
-          endDate: endDate,
-          status: planName === 'Free Trial' ? 'trial' : 'active',
+          planType: 'free_trial',
+          planName: 'Free Trial',
+          billingCycle: 'trial',
+          status: 'trial',
+          purchaseDate: now,
+          activationDate: now,
+          expiryDate,
+          employeeLimit: features.employeeLimit,
+          features,
           portalEmail: credentials.email,
-          portalPassword: credentials.password
-        }
-      })
+          portalPassword: credentials.password,
+        },
+      });
 
       if (!created) {
-        let newEndDate = new Date(subscription.endDate)
-        if (newEndDate < new Date()) newEndDate = new Date()
-        newEndDate.setMonth(newEndDate.getMonth() + 1)
-        await subscription.update({ 
-          planName, 
-          endDate: newEndDate, 
-          status: 'active',
+        await subscription.update({
+          planType: 'free_trial',
+          planName: 'Free Trial',
+          billingCycle: 'trial',
+          status: 'trial',
+          purchaseDate: now,
+          activationDate: now,
+          expiryDate,
+          employeeLimit: features.employeeLimit,
+          features,
           portalEmail: credentials.email,
-          portalPassword: credentials.password 
-        })
+          portalPassword: credentials.password,
+        });
       }
 
-      // ─── PROVISION PORTAL ADMIN ───────────────────────────────────────────
-      try {
-        const hashed = bcrypt.hashSync(credentials.password, 10);
-        const namePrefix = email ? email.split('@')[0] : 'Admin';
-        const adminId = 'ADM_' + Math.random().toString(36).substring(2, 6).toUpperCase();
-        
-        await portalExecute(
-          `INSERT INTO users (id, name, email, password, "plainPassword", role, status, "tenantId") 
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8) 
-           ON CONFLICT (email) DO UPDATE SET password = EXCLUDED.password, "plainPassword" = EXCLUDED."plainPassword", "tenantId" = EXCLUDED."tenantId"`,
-          [adminId, namePrefix, credentials.email, hashed, credentials.password, 'admin', 'active', userId]
-        );
-        console.log(`✅ Portal Admin provisioned in 'users' table for: ${credentials.email}`);
-      } catch (pErr) {
-        console.error('❌ Portal Admin Provisioning Failed:', pErr.message);
-      }
-      // ──────────────────────────────────────────────────────────────────────
+      return res.json({
+        success: true,
+        isExistingUser: isExisting,
+        credentials,
+        subscription: {
+          planType: 'free_trial',
+          planName: 'Free Trial',
+          status: 'trial',
+          expiryDate,
+        },
+        message: 'Free trial activated successfully!',
+      });
     }
-    res.json({
-      success: true,
-      credentials,
-      message: 'Verified and saved to Database!'
-    })
-  } catch (error) {
-    console.error('❌ Verification Error:', error)
-    res.status(500).json({ success: false, message: 'Verification failed.' })
-  }
-})
 
-export default router
+    // ── PAID PLAN VERIFICATION ─────────────────────────────────────────────────
+    const cycle = billingCycle === 'yearly' ? 'yearly' : 'monthly';
+    const pricing = PLAN_PRICING[planType];
+    if (!pricing) return res.status(400).json({ success: false, message: 'Invalid plan pricing.' });
+
+    const amountPaise = pricing[cycle] * 100;
+
+    if (!isDemo && razorpay_payment_id && !razorpay_payment_id.startsWith('pay_mock')) {
+      const secret = process.env.RAZORPAY_KEY_SECRET;
+      if (!secret) return res.status(500).json({ success: false, message: 'Payment secret not configured.' });
+
+      const expectedSignature = crypto
+        .createHmac('sha256', secret)
+        .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+        .digest('hex');
+
+      if (expectedSignature !== razorpay_signature) {
+        console.error('❌ Razorpay signature mismatch!');
+        return res.status(400).json({ success: false, message: 'Payment verification failed. Invalid signature.' });
+      }
+    }
+
+    const user = await User.findByPk(userId);
+    if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
+
+    const now = new Date();
+    const expiryDate = calculateExpiry(cycle, planType);
+    const features = PLAN_FEATURES[planType];
+
+    // Sync credentials using User's real email and actual password
+    const { credentials, isExisting } = await getOrProvisionPortalCredentials(userId, user.email);
+
+    // Record payment
+    await Payment.create({
+      userId,
+      amount: amountPaise,
+      currency: 'INR',
+      status: 'captured',
+      planName: PLAN_DISPLAY_NAMES[planType],
+      planType,
+      billingCycle: cycle,
+      expiryDate,
+      razorpayOrderId: razorpay_order_id || null,
+      razorpayPaymentId: razorpay_payment_id || null,
+    });
+
+    // Create or update Subscription
+    const [subscription, created] = await Subscription.findOrCreate({
+      where: { userId },
+      defaults: {
+        planType,
+        planName: PLAN_DISPLAY_NAMES[planType],
+        billingCycle: cycle,
+        status: 'active',
+        purchaseDate: now,
+        activationDate: now,
+        expiryDate,
+        lastPaymentDate: now,
+        renewalDate: expiryDate,
+        employeeLimit: features.employeeLimit,
+        features,
+        razorpayOrderId: razorpay_order_id || null,
+        portalEmail: credentials.email,
+        portalPassword: credentials.password,
+      },
+    });
+
+    if (!created) {
+      await subscription.update({
+        planType,
+        planName: PLAN_DISPLAY_NAMES[planType],
+        billingCycle: cycle,
+        status: 'active',
+        purchaseDate: now,
+        activationDate: now,
+        expiryDate,
+        lastPaymentDate: now,
+        renewalDate: expiryDate,
+        employeeLimit: features.employeeLimit,
+        features,
+        razorpayOrderId: razorpay_order_id || null,
+        portalEmail: credentials.email,
+        portalPassword: credentials.password,
+      });
+    }
+
+    return res.json({
+      success: true,
+      isExistingUser: isExisting,
+      credentials,
+      subscription: {
+        planType,
+        planName: PLAN_DISPLAY_NAMES[planType],
+        billingCycle: cycle,
+        status: 'active',
+        expiryDate,
+      },
+      message: `${PLAN_DISPLAY_NAMES[planType]} plan activated successfully!`,
+    });
+
+  } catch (err) {
+    console.error('❌ Verify subscription error:', err);
+    res.status(500).json({ success: false, message: 'Subscription verification failed.' });
+  }
+});
+
+export default router;
