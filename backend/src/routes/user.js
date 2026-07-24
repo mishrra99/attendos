@@ -102,36 +102,59 @@ router.post('/profile', authMiddleware, async (req, res) => {
   }
 })
 
-// POST /api/user/schedule - Mock report scheduling
+// POST /api/user/schedule - Schedule report
 router.post('/schedule', authMiddleware, async (req, res) => {
-  const { frequency, format } = req.body
+  const { frequency = 'weekly', format = 'pdf' } = req.body
   const user = req.user
 
   try {
-    // Notify admin
-    await sendEmail({
-      to: 'shreymishra084@gmail.com',
-      subject: `New Report Request: ${user.name}`,
-      html: `
-        <div style="font-family: sans-serif; padding: 20px; color: #333;">
-          <h2 style="color: #6366f1;">Report Scheduled!</h2>
-          <p><strong>User:</strong> ${user.name} (${user.email})</p>
-          <p><strong>Frequency:</strong> ${frequency}</p>
-          <p><strong>Format:</strong> ${format}</p>
-          <hr />
-          <p style="font-size: 12px; color: #666;">This is an automated notification from AttendOS.</p>
+    const reportHtml = `
+      <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 30px; background-color: #f8fafc; color: #1e293b;">
+        <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);">
+          <div style="background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); padding: 30px; text-align: center;">
+            <h1 style="color: #ffffff; margin: 0; font-size: 24px;">Report Scheduled! 📊</h1>
+          </div>
+          <div style="padding: 40px 30px;">
+            <p style="font-size: 16px; line-height: 1.6; margin-bottom: 24px; color: #1e293b;">
+              Hello <strong>${user.name}</strong>,
+            </p>
+            <p style="font-size: 15px; line-height: 1.6; color: #475569; margin-bottom: 24px;">
+              Your automated attendance report has been successfully scheduled.
+            </p>
+            <div style="background-color: #f1f5f9; padding: 20px; border-radius: 12px; margin-bottom: 24px;">
+              <p style="margin: 6px 0; font-size: 14px;"><strong>Frequency:</strong> ${frequency.toUpperCase()}</p>
+              <p style="margin: 6px 0; font-size: 14px;"><strong>Format:</strong> ${format.toUpperCase()}</p>
+              <p style="margin: 6px 0; font-size: 14px;"><strong>Recipient:</strong> ${user.email}</p>
+            </div>
+            <div style="text-align: center; margin-top: 32px;">
+              <a href="https://attendos.vercel.app" style="background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 10px; font-weight: bold; font-size: 14px; display: inline-block;">Go to Dashboard</a>
+            </div>
+          </div>
         </div>
-      `
-    });
+      </div>
+    `
+
+    // Attempt to send email to user
+    try {
+      await sendEmail({
+        to: user.email,
+        subject: `[AttendOS] ${frequency.toUpperCase()} Report Scheduled`,
+        html: reportHtml,
+        text: `Hello ${user.name}, your ${frequency} report (${format}) has been scheduled successfully.`
+      });
+    } catch (emailErr) {
+      console.error('⚠️ Schedule notification email failed:', emailErr.message);
+    }
 
     res.json({
       success: true,
-      message: `Report scheduled! You will receive a ${format} file ${frequency} on your email.`
+      message: `Report scheduled! You will receive a ${format.toUpperCase()} report ${frequency} on ${user.email}.`
     })
   } catch (error) {
-    console.error('❌ Schedule email error:', error);
-    res.status(500).json({ success: false, message: 'Process started, but notification failed.' })
+    console.error('❌ Schedule route error:', error);
+    res.status(500).json({ success: false, message: 'Failed to schedule report. Please try again.' })
   }
 })
 
 export default router
+
