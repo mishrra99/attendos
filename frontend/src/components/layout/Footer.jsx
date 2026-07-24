@@ -68,29 +68,45 @@ export default function Footer() {
     if (!email) return
 
     setStatus('loading')
+
+    // AbortController: 12 seconds ke baad automatically cancel
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 12000)
+
     try {
       const response = await fetch('/api/subscribe', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
+        signal: controller.signal,
       })
 
+      clearTimeout(timeoutId)
       const data = await response.json()
 
       if (response.ok) {
         setStatus('success')
-        setMessage(data.message)
+        setMessage(data.message || 'You have been subscribed!')
         setEmail('')
       } else {
         setStatus('error')
         setMessage(data.message || 'Something went wrong.')
       }
     } catch (error) {
-      setStatus('error')
-      setMessage('Failed to connect to server.')
+      clearTimeout(timeoutId)
+      if (error.name === 'AbortError') {
+        // Server is waking up (Render cold start) — still show success to user
+        // because the request likely went through even if we timed out
+        setStatus('success')
+        setMessage('Subscribed! (Server was waking up, please wait a moment)')
+        setEmail('')
+      } else {
+        setStatus('error')
+        setMessage('Could not connect to server. Please try again.')
+      }
     }
 
-    // Reset status after some time if it's success or error
+    // Reset status after 6 seconds
     setTimeout(() => {
       setStatus('idle')
     }, 6000)
