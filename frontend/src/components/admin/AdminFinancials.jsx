@@ -74,20 +74,20 @@ export default function AdminFinancials() {
   })) || [];
 
   return (
-    <div className="space-y-10">
-      <div className="flex justify-between items-center">
+    <div className="space-y-6 sm:space-y-10">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-3xl font-bold text-theme-primary font-outfit uppercase tracking-tight">Financial Intelligence</h2>
-          <p className="text-theme-secondary mt-1">Real-time revenue tracking and subscription analytics.</p>
+          <h2 className="text-2xl sm:text-3xl font-bold text-theme-primary font-outfit uppercase tracking-tight">Financial Intelligence</h2>
+          <p className="text-sm sm:text-base text-theme-secondary mt-1">Real-time revenue tracking and subscription analytics.</p>
         </div>
-        <div className="flex gap-4">
-          <div className="glass-card px-6 py-4 flex items-center gap-4 border-emerald-500/20 bg-emerald-500/5">
-            <div className="w-12 h-12 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-400">
-              <IndianRupee size={24} />
+        <div className="flex gap-4 w-full sm:w-auto">
+          <div className="glass-card px-4 sm:px-6 py-3 sm:py-4 flex items-center gap-4 border-emerald-500/20 bg-emerald-500/5 w-full sm:w-auto justify-between sm:justify-start">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-400 flex-shrink-0">
+              <IndianRupee size={22} />
             </div>
             <div>
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">Global Revenue</p>
-              <h4 className="text-2xl font-bold text-theme-primary">₹{data?.totalRevenue?.toLocaleString()}</h4>
+              <p className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-widest">Global Revenue</p>
+              <h4 className="text-xl sm:text-2xl font-bold text-theme-primary">₹{data?.totalRevenue?.toLocaleString()}</h4>
             </div>
           </div>
         </div>
@@ -95,9 +95,9 @@ export default function AdminFinancials() {
 
       {/* Subscription Lifecycle Stats */}
       {subStats && (
-        <div className="glass-card p-6 border-indigo-500/10">
-          <h4 className="text-sm font-bold text-theme-tertiary uppercase tracking-widest mb-5">Subscription Lifecycle</h4>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className="glass-card p-4 sm:p-6 border-indigo-500/10">
+          <h4 className="text-xs sm:text-sm font-bold text-theme-tertiary uppercase tracking-widest mb-4 sm:mb-5">Subscription Lifecycle</h4>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
             {[
               { label: 'Active', value: subStats.active, color: 'text-emerald-400', bg: 'bg-emerald-500/10' },
               { label: 'Trial', value: subStats.trial, color: 'text-indigo-400', bg: 'bg-indigo-500/10' },
@@ -105,9 +105,9 @@ export default function AdminFinancials() {
               { label: 'Cancelled', value: subStats.cancelled, color: 'text-slate-400', bg: 'bg-slate-500/10' },
               { label: 'Trials Used', value: subStats.trialUsed, color: 'text-amber-400', bg: 'bg-amber-500/10' },
             ].map((s, i) => (
-              <div key={i} className={`rounded-xl p-4 ${s.bg} flex flex-col gap-1`}>
-                <span className={`text-2xl font-bold font-outfit ${s.color}`}>{s.value ?? 0}</span>
-                <span className="text-xs font-semibold text-theme-tertiary uppercase tracking-wider">{s.label}</span>
+              <div key={i} className={`rounded-xl p-3 sm:p-4 ${s.bg} flex flex-col gap-1`}>
+                <span className={`text-xl sm:text-2xl font-bold font-outfit ${s.color}`}>{s.value ?? 0}</span>
+                <span className="text-[10px] sm:text-xs font-semibold text-theme-tertiary uppercase tracking-wider">{s.label}</span>
               </div>
             ))}
           </div>
@@ -115,7 +115,7 @@ export default function AdminFinancials() {
       )}
 
       {/* Hero Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         {[
           { icon: <Users size={20} />, label: 'Total Accounts', value: data?.stats?.totalUsers || 0, color: 'text-indigo-400', bg: 'bg-indigo-500/10' },
           { icon: <TrendingUp size={20} />, label: 'Active Subs', value: data?.stats?.activeSubs || 0, color: 'text-emerald-400', bg: 'bg-emerald-500/10' },
@@ -127,13 +127,13 @@ export default function AdminFinancials() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.1 }}
-            className="glass-card p-6 border-white/5"
+            className="glass-card p-5 sm:p-6 border-white/5"
           >
             <div className={`w-10 h-10 rounded-xl ${stat.bg} ${stat.color} flex items-center justify-center mb-4`}>
               {stat.icon}
             </div>
-            <p className="text-xs font-bold text-slate-500 uppercase tracking-widest">{stat.label}</p>
-            <h4 className="text-2xl font-bold text-theme-primary mt-1">{stat.value}</h4>
+            <p className="text-[10px] sm:text-xs font-bold text-slate-500 uppercase tracking-widest">{stat.label}</p>
+            <h4 className="text-xl sm:text-2xl font-bold text-theme-primary mt-1">{stat.value}</h4>
           </motion.div>
         ))}
       </div>

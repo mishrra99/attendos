@@ -1,20 +1,24 @@
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
+import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useTheme } from '../../hooks/useTheme';
 import { 
   Users, 
-  BarChart3, 
   Settings, 
   LogOut, 
   Home, 
-  ShieldCheck 
+  ShieldCheck,
+  Menu,
+  X,
+  ChevronRight
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function AdminLayout() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [user, setUser] = useState(() => JSON.parse(localStorage.getItem('user') || '{}'));
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   useEffect(() => {
     const handleUserUpdate = () => {
@@ -31,6 +35,11 @@ export default function AdminLayout() {
     };
   }, []);
 
+  // Auto-close sidebar on route change on mobile
+  useEffect(() => {
+    setIsSidebarOpen(false);
+  }, [location.pathname]);
+
   const handleLogout = () => {
     localStorage.clear();
     toast.success('Logged out securely');
@@ -45,68 +54,122 @@ export default function AdminLayout() {
     { icon: <Settings size={20} />, label: 'Admin Settings', path: '/admin/settings' },
   ];
 
+  const activeItem = menuItems.find(item => item.path === location.pathname) || menuItems[0];
+
   return (
-    <div className="flex min-h-screen bg-theme-primary text-theme-primary font-inter pt-16 lg:pt-[72px]">
-      {/* Sidebar */}
-      <aside className="w-64 border-r border-theme bg-theme-primary/80 backdrop-blur-2xl flex flex-col fixed left-0 top-16 lg:top-[72px] bottom-0 z-[40]">
-        <div className="p-8 pb-4">
-          <NavLink to="/" className="flex items-center gap-3 group">
-            <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-lg shadow-indigo-600/30 group-hover:scale-110 transition-transform">
-              <ShieldCheck size={24} />
-            </div>
-            <div>
-              <span className="text-xl font-bold text-theme-primary tracking-tight">AttendOS</span>
-              <span className="block text-sm font-medium text-indigo-400 -mt-1">Admin</span>
-            </div>
-          </NavLink>
+    <div className="min-h-screen bg-theme-primary text-theme-primary font-inter">
+      {/* Mobile Top Navigation Bar for Admin Dashboard */}
+      <div className="lg:hidden sticky top-16 z-30 bg-theme-primary/95 backdrop-blur-xl border-b border-theme px-4 py-3 flex items-center justify-between">
+        <button
+          onClick={() => setIsSidebarOpen(true)}
+          className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/20 text-sm font-semibold transition-all active:scale-95"
+          aria-label="Toggle Admin Navigation Sidebar"
+        >
+          <Menu size={18} />
+          <span>Admin Menu</span>
+        </button>
+        <div className="flex items-center gap-2 text-xs text-theme-secondary font-medium">
+          <span>Admin</span>
+          <ChevronRight size={14} className="text-indigo-400" />
+          <span className="text-indigo-400 font-bold">{activeItem.label}</span>
         </div>
+      </div>
 
-        <nav className="flex-1 px-4 py-6 space-y-2">
-          {menuItems.map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              className={({ isActive }) => `
-                flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300
-                ${isActive 
-                  ? 'bg-indigo-600/20 text-indigo-500 border border-indigo-500/20 shadow-inner font-semibold' 
-                  : 'text-theme-secondary hover:bg-indigo-500/10 hover:text-indigo-500'}
-              `}
+      {/* Overlay Backdrop for Mobile Sidebar */}
+      <AnimatePresence>
+        {isSidebarOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setIsSidebarOpen(false)}
+            className="fixed inset-0 bg-black/70 backdrop-blur-sm z-40 lg:hidden"
+          />
+        )}
+      </AnimatePresence>
+
+      <div className="flex min-h-[calc(100vh-4rem)]">
+        {/* Sidebar Drawer */}
+        <aside
+          className={`
+            fixed lg:sticky top-16 lg:top-18 bottom-0 left-0 z-50 lg:z-30
+            w-72 lg:w-64 bg-theme-primary/95 lg:bg-theme-primary/80 backdrop-blur-2xl
+            border-r border-theme flex flex-col justify-between
+            transition-transform duration-300 ease-in-out
+            h-[calc(100vh-4rem)] lg:h-[calc(100vh-4.5rem)]
+            ${isSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:translate-x-0'}
+          `}
+        >
+          <div>
+            <div className="p-6 pb-4 flex items-center justify-between border-b lg:border-none border-theme">
+              <NavLink to="/" className="flex items-center gap-3 group">
+                <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-lg shadow-indigo-600/30 group-hover:scale-110 transition-transform">
+                  <ShieldCheck size={24} />
+                </div>
+                <div>
+                  <span className="text-xl font-bold text-theme-primary tracking-tight">AttendOS</span>
+                  <span className="block text-sm font-medium text-indigo-400 -mt-1">Admin</span>
+                </div>
+              </NavLink>
+
+              {/* Close Button for Mobile Drawer */}
+              <button
+                onClick={() => setIsSidebarOpen(false)}
+                className="lg:hidden p-2 rounded-xl text-theme-secondary hover:text-theme-primary hover:bg-white/10 transition-all"
+                aria-label="Close Sidebar"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <nav className="px-4 py-6 space-y-2">
+              {menuItems.map((item) => (
+                <NavLink
+                  key={item.path}
+                  to={item.path}
+                  onClick={() => setIsSidebarOpen(false)}
+                  className={({ isActive }) => `
+                    flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300
+                    ${isActive 
+                      ? 'bg-indigo-600/20 text-indigo-500 border border-indigo-500/20 shadow-inner font-semibold' 
+                      : 'text-theme-secondary hover:bg-indigo-500/10 hover:text-indigo-500'}
+                  `}
+                >
+                  {item.icon}
+                  <span className="font-medium">{item.label}</span>
+                </NavLink>
+              ))}
+            </nav>
+          </div>
+
+          <div className="p-4 border-t border-theme bg-theme-primary/40">
+            {user?.email && (
+              <div className="w-full p-3 bg-theme-primary/10 rounded-xl mb-3 border border-theme flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-indigo-500/20 text-indigo-500 flex items-center justify-center font-bold text-base flex-shrink-0">
+                  {(user?.name?.charAt(0) || user?.email?.charAt(0) || 'A').toUpperCase()}
+                </div>
+                <div className="overflow-hidden min-w-0">
+                  <p className="text-sm font-bold text-theme-primary truncate">{user?.name || 'Admin User'}</p>
+                  <p className="text-xs text-theme-secondary truncate">{user?.email}</p>
+                </div>
+              </div>
+            )}
+            <button 
+              onClick={handleLogout}
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-red-500 hover:bg-red-500/10 transition-all font-medium text-sm"
             >
-              {item.icon}
-              <span className="font-medium">{item.label}</span>
-            </NavLink>
-          ))}
-        </nav>
+              <LogOut size={18} />
+              Logout
+            </button>
+          </div>
+        </aside>
 
-        <div className="mt-auto flex flex-col items-center">
-          {user?.email && (
-            <div className="w-full p-4 mx-4 bg-theme-primary/5 rounded-2xl mb-4 border border-theme flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-indigo-500/20 text-indigo-500 flex items-center justify-center font-bold text-lg">
-                {(user?.name?.charAt(0) || user?.email?.charAt(0) || 'A').toUpperCase()}
-              </div>
-              <div className="overflow-hidden">
-                <p className="text-sm font-bold text-theme-primary truncate">{user?.name || 'Admin User'}</p>
-                <p className="text-xs text-theme-secondary truncate">{user?.email}</p>
-              </div>
-            </div>
-          )}
-          <div className="w-full p-4 border-t border-theme">
-          <button 
-            onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-red-500 hover:bg-red-500/10 transition-all font-medium"
-          >
-            <LogOut size={20} />
-            Logout
-          </button>
-         </div>
-        </div>
-      </aside>
-
-      {/* Main Content */}
-      <main className="flex-1 ml-64 p-10">
-        <Outlet />
-      </main>
+        {/* Main Content Container */}
+        <main className="flex-1 w-full min-w-0 p-4 sm:p-6 lg:p-10">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }
+

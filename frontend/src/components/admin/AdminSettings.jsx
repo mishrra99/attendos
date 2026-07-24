@@ -150,12 +150,12 @@ export default function AdminSettings() {
 
   return (
     <div className="max-w-4xl">
-      <div className="mb-10">
-        <h2 className="text-3xl font-bold text-theme-primary font-outfit uppercase tracking-tight">Admin System Settings</h2>
-        <p className="text-theme-secondary mt-1">Configure your administrative identity and security protocols.</p>
+      <div className="mb-6 sm:mb-10">
+        <h2 className="text-2xl sm:text-3xl font-bold text-theme-primary font-outfit uppercase tracking-tight">Admin System Settings</h2>
+        <p className="text-sm sm:text-base text-theme-secondary mt-1">Configure your administrative identity and security protocols.</p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
         {/* Profile Section */}
         <div className="md:col-span-2 space-y-6">
           <div className="glass-card p-8">

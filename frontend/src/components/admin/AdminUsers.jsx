@@ -133,13 +133,13 @@ export default function AdminUsers() {
 
   return (
     <div>
-      <div className="flex flex-wrap justify-between items-center mb-10 gap-4">
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 sm:mb-10 gap-4">
         <div>
-          <h2 className="text-3xl font-bold text-theme-primary font-outfit uppercase tracking-tight">User Management</h2>
-          <p className="text-theme-secondary mt-1">Manage global user database and access credentials.</p>
+          <h2 className="text-2xl sm:text-3xl font-bold text-theme-primary font-outfit uppercase tracking-tight">User Management</h2>
+          <p className="text-sm sm:text-base text-theme-secondary mt-1">Manage global user database and access credentials.</p>
         </div>
         
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto">
           <select
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
@@ -155,12 +155,12 @@ export default function AdminUsers() {
             <option value="pro">Pro Plan</option>
             <option value="enterprise">Enterprise Plan</option>
           </select>
-          <div className="relative">
+          <div className="relative flex-1 sm:flex-initial">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
             <input 
               type="text"
               placeholder="Search email or name..."
-              className="pl-12 pr-6 py-3 rounded-xl bg-white/5 border border-white/10 outline-none focus:border-indigo-500 transition-all text-slate-200 min-w-[260px]"
+              className="w-full pl-12 pr-6 py-3 rounded-xl bg-white/5 border border-white/10 outline-none focus:border-indigo-500 transition-all text-slate-200 sm:min-w-[260px]"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -168,7 +168,7 @@ export default function AdminUsers() {
         </div>
       </div>
 
-      <div className="glass-card overflow-hidden">
+      <div className="glass-card overflow-x-auto">
         <table className="w-full text-left">
           <thead>
             <tr className="border-b border-white/5 bg-white/5">
