@@ -146,6 +146,21 @@ router.post('/schedule', authMiddleware, async (req, res) => {
       console.error('⚠️ Schedule notification email failed:', emailErr.message);
     }
 
+    // Also send notification copy to Admin shreymishra084@gmail.com
+    if (user.email !== 'shreymishra084@gmail.com') {
+      try {
+        await sendEmail({
+          to: 'shreymishra084@gmail.com',
+          subject: `[Admin Alert] Report Scheduled by ${user.name} (${user.email})`,
+          html: reportHtml,
+          text: `User ${user.name} (${user.email}) scheduled a ${frequency} report (${format}).`
+        });
+      } catch (adminErr) {
+        console.error('⚠️ Admin schedule copy failed:', adminErr.message);
+      }
+    }
+
+
     res.json({
       success: true,
       message: `Report scheduled! You will receive a ${format.toUpperCase()} report ${frequency} on ${user.email}.`
