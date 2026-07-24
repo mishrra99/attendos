@@ -157,18 +157,33 @@ function AppContent() {
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/privacy" element={<StaticPage title="Privacy Policy" />} />
-            <Route path="/terms" element={<StaticPage title="Terms of Service" />} />
-            <Route path="/cookies" element={<StaticPage title="Cookie Policy" />} />
+            
+            {/* Footer Pages */}
+            <Route path="/features" element={<StaticPage title="Features" />} />
+            <Route path="/pricing" element={<StaticPage title="Pricing" />} />
+            <Route path="/integrations" element={<StaticPage title="Integrations" />} />
+            <Route path="/changelog" element={<StaticPage title="Changelog" />} />
+            <Route path="/docs" element={<StaticPage title="Documentation" />} />
+            <Route path="/documentation" element={<StaticPage title="Documentation" />} />
+            
             <Route path="/about" element={<StaticPage title="About Us" />} />
-            <Route path="/contact" element={<StaticPage title="Contact Us" />} />
             <Route path="/careers" element={<StaticPage title="Careers" />} />
             <Route path="/blog" element={<StaticPage title="Blog" />} />
-            <Route path="/docs" element={<StaticPage title="Documentation" />} />
+            <Route path="/press" element={<StaticPage title="Press Kit" />} />
+            <Route path="/contact" element={<StaticPage title="Contact Us" />} />
+            
             <Route path="/help" element={<StaticPage title="Help Center" />} />
+            <Route path="/community" element={<StaticPage title="Community" />} />
             <Route path="/api-reference" element={<StaticPage title="API Reference" />} />
             <Route path="/status" element={<StaticPage title="Status Page" />} />
             <Route path="/partners" element={<StaticPage title="Partners" />} />
+            
+            <Route path="/privacy" element={<StaticPage title="Privacy Policy" />} />
+            <Route path="/terms" element={<StaticPage title="Terms of Service" />} />
+            <Route path="/cookies" element={<StaticPage title="Cookie Policy" />} />
+            <Route path="/gdpr" element={<StaticPage title="GDPR Compliance" />} />
+            <Route path="/security" element={<StaticPage title="Security" />} />
+
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<AdminFinancials />} />
               <Route path="overview" element={<AdminFinancials />} />
