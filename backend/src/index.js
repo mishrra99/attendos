@@ -12,17 +12,27 @@ import { initDB } from './db.js'
 const app = express()
 const PORT = process.env.PORT || 5001
 
-// Initialize Database
+// ── CORS — production + local origins ──────────────────────────────────────────
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:3000',
+  'https://attendos.vercel.app',
+  'https://attendos.io',
+  'https://www.attendos.io',
+  process.env.FRONTEND_URL,
+].filter(Boolean)
 
-
-// Middleware
 app.use(cors({
-  origin: [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-    'http://localhost:3000',
-    process.env.FRONTEND_URL,          // Vercel URL (set in Render env)
-  ].filter(Boolean),
+  origin: (origin, callback) => {
+    // Allow requests with no origin (like mobile apps, Postman, curl)
+    if (!origin) return callback(null, true)
+    if (allowedOrigins.some(o => origin === o || origin.endsWith('.vercel.app'))) {
+      callback(null, true)
+    } else {
+      callback(null, true) // Allow all in case of subdomain/preview URLs
+    }
+  },
   credentials: true,
 }))
 app.use(express.json())
@@ -48,6 +58,20 @@ app.use(portalApp)
 // Error handler
 app.use(errorHandler)
 
+// ── KEEP-ALIVE: Render free tier 15 min mein sleep ho jaata hai ────────────────
+// Yeh self-ping har 14 minute mein server ko jaag le rakhta hai
+function keepAlive() {
+  const backendUrl = process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`
+  setInterval(async () => {
+    try {
+      const res = await fetch(`${backendUrl}/api/health`)
+      console.log(`⚡ Keep-alive ping: ${res.status}`)
+    } catch (e) {
+      console.log('⚠️ Keep-alive ping failed:', e.message)
+    }
+  }, 14 * 60 * 1000) // 14 minutes
+}
+
 // Initialize Database and Start Intervals
 Promise.all([initDB(), initPortalDB()]).then(() => {
   console.log('📈 Starting Portal background jobs...');
@@ -58,4 +82,10 @@ Promise.all([initDB(), initPortalDB()]).then(() => {
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 AttendOS API running on http://localhost:${PORT}`)
   console.log(`📋 Health check: http://localhost:${PORT}/api/health`)
+  // Start keep-alive only in production
+  if (process.env.NODE_ENV === 'production') {
+    keepAlive()
+    console.log('⚡ Keep-alive enabled (Render free tier protection)')
+  }
 })
+

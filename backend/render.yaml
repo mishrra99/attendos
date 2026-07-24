@@ -8,6 +8,8 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: RENDER_EXTERNAL_URL
+        value: https://attendos-backend.onrender.com  # apna Render URL daalo
       - key: DATABASE_URL
         sync: false   # Render dashboard pe manually set karna
       - key: JWT_SECRET
@@ -23,4 +25,4 @@ services:
       - key: ENCRYPTION_KEY
         sync: false
       - key: FRONTEND_URL
-        sync: false   # Vercel deploy hone ke baad set karna e.g. https://attendos.vercel.app
+        value: https://attendos.vercel.app  # apna actual Vercel URL daalo

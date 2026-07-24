@@ -282,13 +282,24 @@ export default function PaymentModal({ isOpen, onClose, planName = 'Pro', price 
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         onClick={(e) => { if (e.target === e.currentTarget && !subscriptionData) onClose() }}
+        style={{ 
+          position: 'fixed', inset: 0, zIndex: 9999,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(8px)',
+          padding: '16px',
+          overflowY: 'auto',
+        }}
       >
         <motion.div
-          className="glass-card max-w-4xl w-full mx-4 overflow-hidden relative max-h-[90vh]"
+          className="glass-card w-full relative"
           initial={{ scale: 0.9, opacity: 0, y: 40 }}
           animate={{ scale: 1, opacity: 1, y: 0 }}
           exit={{ scale: 0.9, opacity: 0, y: 40 }}
-          style={{ boxShadow: '0 30px 80px rgba(0,0,0,0.5)' }}
+          style={{ 
+            boxShadow: '0 30px 80px rgba(0,0,0,0.5)',
+            maxWidth: '900px',
+            margin: 'auto',
+          }}
         >
           {!subscriptionData && (
             <button
@@ -302,19 +313,24 @@ export default function PaymentModal({ isOpen, onClose, planName = 'Pro', price 
           {subscriptionData ? (
             <SuccessScreen credentials={subscriptionData} onClose={onClose} />
           ) : (
-            <div className="grid md:grid-cols-5 h-full">
-              <div className="md:col-span-2 p-8" style={{ background: 'var(--bg-secondary)', borderRight: '1px solid var(--border-primary)' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
+              {/* Left: Plan Summary — mobile pe hidden, desktop pe show */}
+              <div 
+                className="hidden md:block p-8" 
+                style={{ background: 'var(--bg-secondary)', borderRight: '1px solid var(--border-primary)', borderRadius: '16px 0 0 16px' }}
+              >
                 <PlanSummary planName={planName} price={price} billing={billing} isTrial={isTrial} />
               </div>
 
-              <div className="md:col-span-3 p-12 flex flex-col justify-center items-center text-center">
-                <div className="w-20 h-20 rounded-2xl bg-indigo-500/10 flex items-center justify-center mb-6 text-indigo-500">
-                  <CreditCard size={40} />
+              <div className="p-8 sm:p-12 flex flex-col justify-center items-center text-center">
+                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-indigo-500/10 flex items-center justify-center mb-4 sm:mb-6 text-indigo-500">
+                  <CreditCard size={32} className="sm:hidden" />
+                  <CreditCard size={40} className="hidden sm:block" />
                 </div>
-                <h2 className="font-outfit text-2xl font-bold text-theme-primary mb-2">
+                <h2 className="font-outfit text-xl sm:text-2xl font-bold text-theme-primary mb-2">
                   {isTrial ? 'Setup Trial Subscription' : 'Secure Payment Portal'}
                 </h2>
-                <p className="text-theme-secondary text-sm mb-8 max-w-xs">
+                <p className="text-theme-secondary text-sm mb-6 sm:mb-8 max-w-xs">
                   {isTrial 
                     ? 'Start your 14-day trial. Your payment method will be used for automatic renewal after the trial.'
                     : 'Get instant access to your portal after a secure one-time payment.'
@@ -322,7 +338,7 @@ export default function PaymentModal({ isOpen, onClose, planName = 'Pro', price 
                 </p>
 
                 {error && (
-                  <div className="mb-6 p-4 rounded-xl bg-red-500/10 text-red-500 text-xs font-medium border border-red-500/20">
+                  <div className="mb-4 sm:mb-6 p-4 rounded-xl bg-red-500/10 text-red-500 text-xs font-medium border border-red-500/20 w-full">
                     {error}
                   </div>
                 )}
@@ -330,18 +346,21 @@ export default function PaymentModal({ isOpen, onClose, planName = 'Pro', price 
                 <button
                   onClick={handleStartTrial}
                   disabled={loading}
-                  className="btn-primary w-full py-4 flex items-center justify-center gap-3 text-lg group"
+                  className="btn-primary w-full py-3 sm:py-4 flex items-center justify-center gap-3 text-base sm:text-lg group"
                 >
                   {loading ? (
-                    <Loader2 size={24} className="animate-spin" />
+                    <>
+                      <Loader2 size={22} className="animate-spin" />
+                      <span>Opening Razorpay...</span>
+                    </>
                   ) : (
                     <>
                       {isTrial ? 'Get Trial Now' : `Pay ₹${price} Now`}
-                      <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />
+                      <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
                     </>
                   )}
                 </button>
-                <p className="mt-6 text-[10px] text-theme-tertiary flex items-center gap-1">
+                <p className="mt-4 text-[10px] text-theme-tertiary flex items-center gap-1">
                   <Shield size={10} />
                   Official Razorpay Secure Checkout
                 </p>
