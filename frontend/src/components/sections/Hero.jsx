@@ -1,6 +1,8 @@
 import { motion, useInView } from 'framer-motion'
-import { useRef } from 'react'
-import { Users, BarChart3, Clock, CheckCircle2 } from 'lucide-react'
+import { useRef, useState, useEffect } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Users, BarChart3, Clock, CheckCircle2, User, LogOut, LogIn } from 'lucide-react'
+import toast from 'react-hot-toast'
 
 /* Animated mini dashboard that loops — replaces video preview */
 function DashboardPreview() {
@@ -153,6 +155,39 @@ function DashboardPreview() {
 export default function Hero() {
   const ref = useRef(null)
   const isInView = useInView(ref, { once: true })
+  const navigate = useNavigate()
+  const [user, setUser] = useState(null)
+
+  const loadUser = () => {
+    const storedUser = localStorage.getItem('user')
+    try {
+      if (storedUser && storedUser !== 'undefined' && storedUser !== 'null') {
+        setUser(JSON.parse(storedUser))
+      } else {
+        setUser(null)
+      }
+    } catch (e) {
+      setUser(null)
+    }
+  }
+
+  useEffect(() => {
+    loadUser()
+    window.addEventListener('user-updated', loadUser)
+    window.addEventListener('storage', loadUser)
+    return () => {
+      window.removeEventListener('user-updated', loadUser)
+      window.removeEventListener('storage', loadUser)
+    }
+  }, [])
+
+  const handleLogout = () => {
+    localStorage.clear()
+    setUser(null)
+    window.dispatchEvent(new Event('user-updated'))
+    toast.success('Logged out securely')
+    navigate('/login')
+  }
 
   return (
     <section
@@ -181,7 +216,7 @@ export default function Hero() {
               transition={{ delay: 0.2 }}
             >
               <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: 'var(--accent-primary)' }} />
-              Now with AI-Powered Face Recognition
+              {user ? `Welcome back, ${user.name || 'User'}!` : 'Now with AI-Powered Face Recognition'}
             </motion.div>
 
             <h1 className="font-outfit text-4xl sm:text-5xl lg:text-6xl font-extrabold leading-[1.08] tracking-tight mb-6 text-theme-primary">
@@ -196,12 +231,36 @@ export default function Hero() {
             </p>
 
             <div className="flex flex-col sm:flex-row gap-4">
-              <a href="#pricing" className="btn-primary text-center" id="hero-cta-primary">
-                Start Free Trial
-              </a>
-              <a href="#demo" className="btn-secondary text-center" id="hero-cta-secondary">
-                View Demo
-              </a>
+              {user ? (
+                <>
+                  <Link 
+                    to={user.role === 'admin' ? '/admin/overview' : '/dashboard'} 
+                    className="btn-primary text-center flex items-center justify-center gap-2" 
+                    id="hero-cta-primary"
+                  >
+                    <User size={18} />
+                    <span>{user.role === 'admin' ? 'Go to Admin Portal' : 'Go to Dashboard'}</span>
+                  </Link>
+                  <button 
+                    onClick={handleLogout} 
+                    className="px-6 py-3.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-500 border border-red-500/30 font-semibold transition-all text-center flex items-center justify-center gap-2" 
+                    id="hero-cta-secondary"
+                  >
+                    <LogOut size={18} />
+                    <span>Logout Account</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <a href="#pricing" className="btn-primary text-center" id="hero-cta-primary">
+                    Start Free Trial
+                  </a>
+                  <Link to="/login" className="btn-secondary text-center flex items-center justify-center gap-2" id="hero-cta-secondary">
+                    <LogIn size={18} />
+                    <span>Sign In</span>
+                  </Link>
+                </>
+              )}
             </div>
 
             {/* Social Proof */}
