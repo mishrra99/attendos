@@ -74,7 +74,11 @@ export default function Footer() {
     const timeoutId = setTimeout(() => controller.abort(), 12000)
 
     try {
-      const response = await fetch('/api/subscribe', {
+      const apiEndpoint = window.location.hostname.includes('localhost') 
+        ? '/api/subscribe' 
+        : 'https://attendos-backend.onrender.com/api/subscribe';
+
+      const response = await fetch(apiEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
