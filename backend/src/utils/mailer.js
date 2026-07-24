@@ -2,27 +2,18 @@ import nodemailer from 'nodemailer';
 import dotenv from 'dotenv';
 dotenv.config();
 
-const transporter = nodemailer.createTransport({
-  host: 'smtp.gmail.com',
-  port: 465,
-  secure: true,
-  family: 4, // Force IPv4 to prevent ENETUNREACH on Render.com
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS ? process.env.EMAIL_PASS.replace(/\s+/g, '') : '',
-  },
-  connectionTimeout: 15000,
-  socketTimeout: 15000,
-  greetingTimeout: 15000,
-});
-
-
 export const sendEmail = async ({ to, subject, text, html }) => {
   try {
+    const rawUser = process.env.EMAIL_USER || '';
+    const rawPass = process.env.EMAIL_PASS || '';
+
+    const cleanUser = rawUser.trim();
+    const cleanPass = rawPass.replace(/\s+/g, '');
+
     const isConfigured = 
-      process.env.EMAIL_USER && 
-      process.env.EMAIL_USER !== 'your-email@gmail.com' &&
-      process.env.EMAIL_PASS;
+      cleanUser && 
+      cleanUser !== 'your-email@gmail.com' &&
+      cleanPass;
 
     if (!isConfigured) {
       console.warn('⚠️ Email credentials not configured. Simulation mode.');
@@ -30,19 +21,39 @@ export const sendEmail = async ({ to, subject, text, html }) => {
       return { success: true, simulated: true };
     }
 
+    const transporter = nodemailer.createTransport({
+      host: 'smtp.gmail.com',
+      port: 465,
+      secure: true,
+      family: 4, // Force IPv4 for Render
+      auth: {
+        user: cleanUser,
+        pass: cleanPass,
+      },
+      connectionTimeout: 15000,
+      socketTimeout: 15000,
+      greetingTimeout: 15000,
+    });
+
     const info = await transporter.sendMail({
-      from: `"AttendOS System" <${process.env.EMAIL_USER}>`,
+      from: `AttendOS <${cleanUser}>`,
       to,
       subject,
       text,
       html,
+      headers: {
+        'X-Priority': '1',
+        'X-MSMail-Priority': 'High',
+        'Importance': 'high'
+      }
     });
 
-    console.log('✅ Email sent: %s', info.messageId);
-    return { success: true, messageId: info.messageId };
+    console.log('✅ Email successfully sent to %s | ID: %s | Response: %s', to, info.messageId, info.response);
+    return { success: true, messageId: info.messageId, response: info.response };
   } catch (error) {
     console.error('❌ Error sending email (SMTP failed):', error.message || error);
     return { success: false, error: error.message };
   }
-}
+};
+
 
