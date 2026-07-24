@@ -10,7 +10,8 @@ import {
   ShieldCheck,
   Menu,
   X,
-  ChevronRight
+  ChevronRight,
+  FileText
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -51,6 +52,7 @@ export default function AdminLayout() {
   const menuItems = [
     { icon: <Home size={20} />, label: 'Overview', path: '/admin/overview' },
     { icon: <Users size={20} />, label: 'User Management', path: '/admin/users' },
+    { icon: <FileText size={20} />, label: 'Content CMS', path: '/admin/cms' },
     { icon: <Settings size={20} />, label: 'Admin Settings', path: '/admin/settings' },
   ];
 

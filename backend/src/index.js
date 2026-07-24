@@ -50,12 +50,15 @@ app.get('/api/health', (req, res) => {
   })
 })
 
+import cmsRoutes from './routes/cms.js'
+
 // Routes
 app.use('/api', authRoutes)
 app.use('/api/user', userRoutes)
 app.use('/api/payment', paymentRoutes)
 app.use('/api/admin', authenticateToken, adminRoutes)
 app.use('/api', newsletterRoutes)
+app.use('/api/cms', cmsRoutes)
 app.use(portalApp)
 
 // Error handler

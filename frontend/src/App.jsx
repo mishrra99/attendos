@@ -17,6 +17,7 @@ import Testimonials from './components/sections/Testimonials'
 import FAQ from './components/sections/FAQ'
 import PaymentModal from './components/PaymentModal'
 import StaticPage from './components/pages/StaticPage'
+import DynamicFooterPage from './components/pages/DynamicFooterPage'
 import Login from './components/pages/Login'
 import Register from './components/pages/Register'
 import Dashboard from './components/pages/Dashboard'
@@ -24,6 +25,7 @@ import AdminLayout from './components/admin/AdminLayout'
 import AdminUsers from './components/admin/AdminUsers'
 import AdminFinancials from './components/admin/AdminFinancials'
 import AdminSettings from './components/admin/AdminSettings'
+import AdminCMS from './components/admin/AdminCMS'
 import AttendancePortal from './components/portal/AttendancePortal'
 import { useSoundEffect } from './hooks/useSoundEffect'
 
@@ -159,35 +161,36 @@ function AppContent() {
             <Route path="/dashboard" element={<Dashboard />} />
             
             {/* Footer Pages */}
-            <Route path="/features" element={<StaticPage title="Features" />} />
-            <Route path="/pricing" element={<StaticPage title="Pricing" />} />
-            <Route path="/integrations" element={<StaticPage title="Integrations" />} />
-            <Route path="/changelog" element={<StaticPage title="Changelog" />} />
-            <Route path="/docs" element={<StaticPage title="Documentation" />} />
-            <Route path="/documentation" element={<StaticPage title="Documentation" />} />
+            <Route path="/features" element={<DynamicFooterPage title="Features" />} />
+            <Route path="/pricing" element={<DynamicFooterPage title="Pricing" />} />
+            <Route path="/integrations" element={<DynamicFooterPage title="Integrations" />} />
+            <Route path="/changelog" element={<DynamicFooterPage title="Changelog" />} />
+            <Route path="/docs" element={<DynamicFooterPage title="Documentation" />} />
+            <Route path="/documentation" element={<DynamicFooterPage title="Documentation" />} />
             
-            <Route path="/about" element={<StaticPage title="About Us" />} />
-            <Route path="/careers" element={<StaticPage title="Careers" />} />
-            <Route path="/blog" element={<StaticPage title="Blog" />} />
-            <Route path="/press" element={<StaticPage title="Press Kit" />} />
-            <Route path="/contact" element={<StaticPage title="Contact Us" />} />
+            <Route path="/about" element={<DynamicFooterPage title="About Us" />} />
+            <Route path="/careers" element={<DynamicFooterPage title="Careers" />} />
+            <Route path="/blog" element={<DynamicFooterPage title="Blog" />} />
+            <Route path="/press" element={<DynamicFooterPage title="Press Kit" />} />
+            <Route path="/contact" element={<DynamicFooterPage title="Contact Us" />} />
             
-            <Route path="/help" element={<StaticPage title="Help Center" />} />
-            <Route path="/community" element={<StaticPage title="Community" />} />
-            <Route path="/api-reference" element={<StaticPage title="API Reference" />} />
-            <Route path="/status" element={<StaticPage title="Status Page" />} />
-            <Route path="/partners" element={<StaticPage title="Partners" />} />
+            <Route path="/help" element={<DynamicFooterPage title="Help Center" />} />
+            <Route path="/community" element={<DynamicFooterPage title="Community" />} />
+            <Route path="/api-reference" element={<DynamicFooterPage title="API Reference" />} />
+            <Route path="/status" element={<DynamicFooterPage title="Status Page" />} />
+            <Route path="/partners" element={<DynamicFooterPage title="Partners" />} />
             
-            <Route path="/privacy" element={<StaticPage title="Privacy Policy" />} />
-            <Route path="/terms" element={<StaticPage title="Terms of Service" />} />
-            <Route path="/cookies" element={<StaticPage title="Cookie Policy" />} />
-            <Route path="/gdpr" element={<StaticPage title="GDPR Compliance" />} />
-            <Route path="/security" element={<StaticPage title="Security" />} />
+            <Route path="/privacy" element={<DynamicFooterPage title="Privacy Policy" />} />
+            <Route path="/terms" element={<DynamicFooterPage title="Terms of Service" />} />
+            <Route path="/cookies" element={<DynamicFooterPage title="Cookie Policy" />} />
+            <Route path="/gdpr" element={<DynamicFooterPage title="GDPR Compliance" />} />
+            <Route path="/security" element={<DynamicFooterPage title="Security" />} />
 
             <Route path="/admin" element={<AdminLayout />}>
               <Route index element={<AdminFinancials />} />
               <Route path="overview" element={<AdminFinancials />} />
               <Route path="users" element={<AdminUsers />} />
+              <Route path="cms" element={<AdminCMS />} />
               <Route path="settings" element={<AdminSettings />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
