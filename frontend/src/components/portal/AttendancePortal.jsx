@@ -1813,14 +1813,14 @@ function BNav({ active, setActive, role, pendingLeaves, seenLeaves }) {
 // ─── EMP DASHBOARD ────────────────────────────────────────────────────────────
 function EmpDash({ user, token, setActive, onUserUpdate }) {
   const [att, setAtt] = useState([]); const [ld, setLd] = useState(true);
-  const [photoPreview, setPhotoPreview] = useState(user.photo || null);
+  const [photoPreview, setPhotoPreview] = useState(user?.photo || null);
   const [photoFile, setPhotoFile] = useState(null);
-  const [phOk, setPhOk] = useState(""); const [phErr, setPhErr] = useState("");
+  const [phOk, setPhOk] = useState(""); const [phErr, setPhErr] = useState(""); const [phLd, setPhLd] = useState(false);
   const [showFaceScanModal, setShowFaceScanModal] = useState(false);
   const [showSelfEnrollModal, setShowSelfEnrollModal] = useState(false);
   const [passPromptModal, setPassPromptModal] = useState(false);
   const [empPassInput, setEmpPassInput] = useState("");
-  const [hasFaceEnrolled, setHasFaceEnrolled] = useState(!!user.faceDescriptor);
+  const [hasFaceEnrolled, setHasFaceEnrolled] = useState(!!user?.faceDescriptor);
 
   const fileRef = useRef();
   useEffect(() => { apiCall("/attendance/my", "GET", null, token).then(setAtt).finally(() => setLd(false)); }, [token]);
@@ -2176,7 +2176,7 @@ function EmpDash({ user, token, setActive, onUserUpdate }) {
             Welcome back, <span style={{
               background: "linear-gradient(90deg,#e0c3fc,#ffffff)",
               WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent"
-            }}>{user.name.split(" ")[0]}!</span>
+            }}>{(user?.name || "Employee").split(" ")[0]}!</span>
           </div>
         </div>
 
