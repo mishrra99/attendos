@@ -1,4 +1,9 @@
 import { useState, useEffect, useRef } from "react";
+import {
+  LineChart, Line, BarChart, Bar, PieChart, Pie, Cell,
+  RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis,
+  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Area, AreaChart
+} from "recharts";
 const API = "/api";
 const apiCall = async (endpoint, method = "GET", body = null, token = null) => {
   const headers = { "Content-Type": "application/json" };
@@ -4616,6 +4621,289 @@ function AdminSettings({ token, user, onUpdate }) {
   );
 }
 
+// ─── ANALYTICS PAGE ──────────────────────────────────────────────────────────
+function AnalyticsPg({ token, dark }) {
+  const [overview, setOverview] = useState(null);
+  const [daily, setDaily] = useState([]);
+  const [dept, setDept] = useState([]);
+  const [topPeers, setTopPeers] = useState([]);
+  const [days, setDays] = useState(30);
+  const [ld, setLd] = useState(true);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    setLd(true); setErr("");
+    Promise.all([
+      apiCall("/analytics/overview", "GET", null, token),
+      apiCall(`/analytics/daily?days=${days}`, "GET", null, token),
+      apiCall("/analytics/department", "GET", null, token),
+      apiCall("/analytics/top-performers?limit=5", "GET", null, token),
+    ]).then(([ov, dl, dp, tp]) => {
+      setOverview(ov);
+      setDaily(dl);
+      setDept(dp);
+      setTopPeers(tp);
+    }).catch(e => setErr(e.message || "Failed to load analytics"))
+      .finally(() => setLd(false));
+  }, [token, days]);
+
+  const COLORS = { Present: "#22d4a0", Late: "#fbbf24", HalfDay: "#f97316", Absent: "#f87171" };
+  const CHART_COLORS = ["#5b5ef4", "#22d4a0", "#f97316", "#f87171", "#fbbf24", "#38bdf8"];
+  const gridColor = dark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.07)";
+  const textColor = dark ? "#7585a8" : "#8890b8";
+
+  const todayPie = overview ? [
+    { name: "Present", value: overview.today.Present },
+    { name: "Late",    value: overview.today.Late },
+    { name: "HalfDay", value: overview.today.HalfDay },
+    { name: "Absent",  value: overview.today.Absent },
+  ].filter(d => d.value > 0) : [];
+
+  const CustomTooltip = ({ active, payload, label }) => {
+    if (!active || !payload?.length) return null;
+    return (
+      <div style={{ background: dark ? "rgba(22,25,40,0.95)" : "rgba(255,255,255,0.97)", border: "1px solid rgba(91,94,244,0.25)", borderRadius: 12, padding: "10px 14px", boxShadow: "0 8px 32px rgba(0,0,0,0.2)", fontSize: 12 }}>
+        <div style={{ fontWeight: 800, marginBottom: 6, color: dark ? "#e8ecf8" : "#1a1a2e" }}>{label}</div>
+        {payload.map(p => (
+          <div key={p.name} style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 3 }}>
+            <div style={{ width: 8, height: 8, borderRadius: "50%", background: p.color }} />
+            <span style={{ color: textColor }}>{p.name}:</span>
+            <span style={{ fontWeight: 800, color: p.color }}>{p.value}{p.name === "Rate" ? "%" : ""}</span>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  const cardStyle = {
+    background: dark ? "#1c2030" : "#fffbec",
+    border: dark ? "1px solid rgba(255,255,255,0.07)" : "1px solid rgba(0,0,0,0.06)",
+    borderRadius: 20, padding: "20px 22px",
+    boxShadow: dark ? "0 4px 32px rgba(0,0,0,0.45)" : "0 4px 32px rgba(0,0,0,0.03)",
+  };
+
+  if (ld) return <Ld />;
+  if (err) return (
+    <div className="page">
+      <div style={{ ...cardStyle, textAlign: "center", padding: 40 }}>
+        <div style={{ fontSize: 32, marginBottom: 10 }}>⚠️</div>
+        <div style={{ fontWeight: 800, color: "var(--re)" }}>{err}</div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="page" style={{ animation: "fadeUp .3s ease" }}>
+      {/* Header */}
+      <div className="ph">
+        <div className="ph-t">Analytics</div>
+        <div className="ph-s">Real-time attendance insights for your team.</div>
+      </div>
+
+      {/* ── KPI Cards ── */}
+      {overview && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 14, marginBottom: 22 }}>
+          {[
+            { label: "Total Employees", value: overview.totalEmployees, icon: "👥", color: "#5b5ef4", bg: "rgba(91,94,244,0.12)" },
+            { label: "Present Today", value: overview.today.Present, icon: "✅", color: "#22d4a0", bg: "rgba(34,212,160,0.12)" },
+            { label: "Late Today", value: overview.today.Late, icon: "⏰", color: "#fbbf24", bg: "rgba(251,191,36,0.12)" },
+            { label: "Absent Today", value: overview.today.Absent, icon: "❌", color: "#f87171", bg: "rgba(248,113,113,0.12)" },
+            { label: "On Leave", value: overview.today.onLeave, icon: "🏖️", color: "#818cf8", bg: "rgba(129,140,248,0.12)" },
+            { label: "Attendance Rate", value: `${overview.attendanceRate}%`, icon: "📈", color: "#38bdf8", bg: "rgba(56,189,248,0.12)" },
+          ].map(kpi => (
+            <div key={kpi.label} style={{ ...cardStyle, display: "flex", alignItems: "center", gap: 12, padding: "16px 18px",
+              transition: "transform .2s, box-shadow .2s",
+            }}
+              onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = dark ? "0 12px 40px rgba(0,0,0,0.55)" : "0 12px 40px rgba(0,0,0,0.07)"; }}
+              onMouseLeave={e => { e.currentTarget.style.transform = ""; e.currentTarget.style.boxShadow = ""; }}
+            >
+              <div style={{ width: 44, height: 44, borderRadius: 13, background: kpi.bg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>{kpi.icon}</div>
+              <div>
+                <div style={{ fontSize: 22, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: kpi.color, lineHeight: 1 }}>{kpi.value}</div>
+                <div style={{ fontSize: 10, color: "var(--txt3)", marginTop: 3, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".05em" }}>{kpi.label}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ── Row 1: Trend Chart + Pie ── */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 320px", gap: 16, marginBottom: 16, alignItems: "start" }}>
+
+        {/* 30-Day Trend */}
+        <div style={cardStyle}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 18, flexWrap: "wrap", gap: 10 }}>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 900 }}>📈 Attendance Trend</div>
+              <div style={{ fontSize: 11, color: "var(--txt3)", marginTop: 2 }}>Daily rate over last {days} days</div>
+            </div>
+            <div style={{ display: "flex", gap: 6 }}>
+              {[7, 14, 30].map(d => (
+                <button key={d} onClick={() => setDays(d)}
+                  style={{ padding: "5px 12px", borderRadius: 8, border: "1px solid", cursor: "pointer", fontSize: 11, fontWeight: 800, fontFamily: "'Nunito',sans-serif", transition: "all .2s",
+                    background: days === d ? "var(--ac)" : "transparent",
+                    borderColor: days === d ? "var(--ac)" : "rgba(91,94,244,0.25)",
+                    color: days === d ? "#fff" : "var(--txt2)",
+                  }}>{d}D</button>
+              ))}
+            </div>
+          </div>
+          <ResponsiveContainer width="100%" height={220}>
+            <AreaChart data={daily} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+              <defs>
+                <linearGradient id="rateGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#5b5ef4" stopOpacity={0.3} />
+                  <stop offset="95%" stopColor="#5b5ef4" stopOpacity={0} />
+                </linearGradient>
+                <linearGradient id="presentGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#22d4a0" stopOpacity={0.25} />
+                  <stop offset="95%" stopColor="#22d4a0" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+              <XAxis dataKey="day" tick={{ fill: textColor, fontSize: 10 }} tickLine={false} axisLine={false}
+                interval={Math.floor(daily.length / 6)} />
+              <YAxis tick={{ fill: textColor, fontSize: 10 }} tickLine={false} axisLine={false} domain={[0, 100]} unit="%" />
+              <Tooltip content={<CustomTooltip />} />
+              <Legend wrapperStyle={{ fontSize: 11, color: textColor, paddingTop: 8 }} />
+              <Area type="monotone" dataKey="rate" name="Rate" stroke="#5b5ef4" strokeWidth={2.5} fill="url(#rateGrad)" dot={false} activeDot={{ r: 5, fill: "#5b5ef4" }} />
+              <Area type="monotone" dataKey="Present" name="Present" stroke="#22d4a0" strokeWidth={1.5} fill="url(#presentGrad)" dot={false} activeDot={{ r: 4, fill: "#22d4a0" }} />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
+
+        {/* Today Status Pie */}
+        <div style={{ ...cardStyle, display: "flex", flexDirection: "column", alignItems: "center" }}>
+          <div style={{ alignSelf: "flex-start", marginBottom: 14 }}>
+            <div style={{ fontSize: 14, fontWeight: 900 }}>🎯 Today's Status</div>
+            <div style={{ fontSize: 11, color: "var(--txt3)", marginTop: 2 }}>Workforce breakdown</div>
+          </div>
+          {todayPie.length > 0 ? (
+            <>
+              <ResponsiveContainer width="100%" height={170}>
+                <PieChart>
+                  <Pie data={todayPie} cx="50%" cy="50%" innerRadius={52} outerRadius={78} paddingAngle={3} dataKey="value">
+                    {todayPie.map((entry, i) => (
+                      <Cell key={entry.name} fill={COLORS[entry.name] || CHART_COLORS[i]} stroke="none" />
+                    ))}
+                  </Pie>
+                  <Tooltip content={<CustomTooltip />} />
+                </PieChart>
+              </ResponsiveContainer>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 14px", justifyContent: "center", marginTop: 8 }}>
+                {todayPie.map(d => (
+                  <div key={d.name} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11 }}>
+                    <div style={{ width: 8, height: 8, borderRadius: "50%", background: COLORS[d.name], flexShrink: 0 }} />
+                    <span style={{ color: "var(--txt3)" }}>{d.name}</span>
+                    <span style={{ fontWeight: 900, color: COLORS[d.name], fontFamily: "'JetBrains Mono',monospace" }}>{d.value}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <EmptyState icon="📊" title="No data yet" sub="Attendance not marked yet today." />
+          )}
+        </div>
+      </div>
+
+      {/* ── Row 2: Bar Chart (stacked) + Dept ── */}
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+
+        {/* Stacked Bar */}
+        <div style={cardStyle}>
+          <div style={{ fontSize: 14, fontWeight: 900, marginBottom: 4 }}>📊 Daily Breakdown</div>
+          <div style={{ fontSize: 11, color: "var(--txt3)", marginBottom: 16 }}>Present vs Late vs Absent</div>
+          <ResponsiveContainer width="100%" height={220}>
+            <BarChart data={daily.slice(-14)} margin={{ top: 5, right: 5, left: -20, bottom: 0 }} barSize={12}>
+              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+              <XAxis dataKey="day" tick={{ fill: textColor, fontSize: 9 }} tickLine={false} axisLine={false} />
+              <YAxis tick={{ fill: textColor, fontSize: 10 }} tickLine={false} axisLine={false} />
+              <Tooltip content={<CustomTooltip />} />
+              <Legend wrapperStyle={{ fontSize: 11, color: textColor, paddingTop: 8 }} />
+              <Bar dataKey="Present" name="Present" stackId="a" fill="#22d4a0" radius={[0,0,0,0]} />
+              <Bar dataKey="Late" name="Late" stackId="a" fill="#fbbf24" />
+              <Bar dataKey="Absent" name="Absent" stackId="a" fill="rgba(248,113,113,0.45)" radius={[4,4,0,0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+
+        {/* Department Attendance */}
+        <div style={cardStyle}>
+          <div style={{ fontSize: 14, fontWeight: 900, marginBottom: 4 }}>🏢 Department Rates</div>
+          <div style={{ fontSize: 11, color: "var(--txt3)", marginBottom: 14 }}>This month's attendance % by dept</div>
+          {dept.length > 0 ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {dept.map((d, i) => (
+                <div key={d.department}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 5 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                      <div style={{ width: 8, height: 8, borderRadius: "50%", background: CHART_COLORS[i % CHART_COLORS.length], flexShrink: 0 }} />
+                      <span style={{ fontSize: 12, fontWeight: 800 }}>{d.department}</span>
+                      <span style={{ fontSize: 10, color: "var(--txt3)" }}>{d.total} emps</span>
+                    </div>
+                    <span style={{ fontSize: 13, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: CHART_COLORS[i % CHART_COLORS.length] }}>{d.rate}%</span>
+                  </div>
+                  <div style={{ height: 7, background: "var(--card2)", borderRadius: 99, overflow: "hidden" }}>
+                    <div style={{ height: "100%", width: `${d.rate}%`, background: `linear-gradient(90deg,${CHART_COLORS[i % CHART_COLORS.length]},${CHART_COLORS[(i+1) % CHART_COLORS.length]})`, borderRadius: 99, transition: "width 1s cubic-bezier(.34,1.56,.64,1)" }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyState icon="🏢" title="No departments" sub="Add employees to different departments." />
+          )}
+        </div>
+      </div>
+
+      {/* ── Row 3: Top Performers ── */}
+      {topPeers.length > 0 && (
+        <div style={cardStyle}>
+          <div style={{ fontSize: 14, fontWeight: 900, marginBottom: 4 }}>🏆 Top Performers</div>
+          <div style={{ fontSize: 11, color: "var(--txt3)", marginBottom: 16 }}>Highest attendance this month</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {topPeers.map((emp, i) => (
+              <div key={emp.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px",
+                background: i === 0 ? "linear-gradient(135deg,rgba(251,191,36,0.12),rgba(245,158,11,0.06))" : "var(--card2)",
+                border: i === 0 ? "1px solid rgba(251,191,36,0.25)" : "1px solid var(--bdr)",
+                borderRadius: 14, transition: "all .2s",
+              }}
+                onMouseEnter={e => { e.currentTarget.style.transform = "translateX(3px)"; }}
+                onMouseLeave={e => { e.currentTarget.style.transform = ""; }}
+              >
+                {/* Rank */}
+                <div style={{ width: 28, height: 28, borderRadius: 9, background: i === 0 ? "rgba(251,191,36,0.2)" : i === 1 ? "rgba(167,139,250,0.15)" : i === 2 ? "rgba(56,189,248,0.15)" : "rgba(255,255,255,0.05)",
+                  display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 900, flexShrink: 0,
+                  color: i === 0 ? "#fbbf24" : i === 1 ? "#a78bfa" : i === 2 ? "#38bdf8" : "var(--txt3)" }}>
+                  {i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i+1}`}
+                </div>
+                {/* Avatar */}
+                <div style={{ width: 36, height: 36, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(91,94,244,0.2)" }}>
+                  {emp.photo
+                    ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                    : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900, color: "#fff" }}>{emp.avatar}</div>}
+                </div>
+                {/* Info */}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{emp.name}</div>
+                  <div style={{ fontSize: 10, color: "var(--txt3)", marginTop: 1 }}>{emp.department} · {emp.present}P {emp.late}L {emp.halfday}H</div>
+                </div>
+                {/* Rate */}
+                <div style={{ textAlign: "right", flexShrink: 0 }}>
+                  <div style={{ fontSize: 18, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace",
+                    color: emp.rate >= 90 ? "#22d4a0" : emp.rate >= 70 ? "#fbbf24" : "#f87171" }}>
+                    {emp.rate}%
+                  </div>
+                  <div style={{ fontSize: 9, color: "var(--txt3)", marginTop: 1 }}>attendance</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AttendancePortal() {
   const [dark, setDark] = useState(() => { const s = localStorage.getItem("ams_dark"); return s === null ? true : s === "true"; });
   const [user, setUser] = useState(() => JSON.parse(localStorage.getItem("ams_user") || "null"));
@@ -4652,6 +4940,7 @@ function AttendancePortal() {
     "admin-dashboard": <AdminHome token={token} dk={dark} />,
     "admin-employees": <AdminEmps token={token} />,
     "admin-attendance": <AdminAtt token={token} />,
+    "admin-analytics": <AnalyticsPg token={token} dark={dark} />,
     "about": <AboutPg user={user} />,
     "admin-allemployees": <AdminAllEmployees token={token} />,
     "admin-leaves": <AdminLeaves token={token} onPendingUpdate={(n) => { setPendingLeaves(n); if (n === 0) { setSeenLeaves(false); } }} />,
@@ -4675,6 +4964,7 @@ function AttendancePortal() {
             { k: "admin-employees", i: "users", l: "Staff" },
             { k: "admin-allemployees", i: "users", l: "All Employees" },
             { k: "admin-attendance", i: "clock", l: "Records" },
+            { k: "admin-analytics", i: "hist", l: "Analytics" },
             { k: "admin-leaves", i: "doc", l: "Leaves" },
           ] : [
             { k: "dashboard", i: "home", l: "Home" },

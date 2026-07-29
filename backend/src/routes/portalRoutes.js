@@ -349,4 +349,206 @@ router.put('/leave/:id', auth, adminOnly, async (req, res) => {
     } catch (e) { res.status(500).json({ msg: e.message }); }
 });
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// ANALYTICS ROUTES
+// ═══════════════════════════════════════════════════════════════════════════════
+
+// GET /api/analytics/overview — Summary stats: total employees, today attendance, this month
+router.get('/analytics/overview', auth, adminOnly, async (req, res) => {
+  try {
+    const tenantId = req.user.tenantId;
+    const today = getTodayStr();
+
+    // Total active employees
+    const empR = await portalQuery(
+      'SELECT COUNT(*) as count FROM portal_users WHERE role=$1 AND "tenantId"=$2 AND status=$3',
+      ['employee', tenantId, 'active']
+    );
+    const totalEmployees = parseInt(empR.rows[0]?.count || 0);
+
+    // Today's attendance breakdown
+    const todayR = await portalQuery(
+      'SELECT status, COUNT(*) as count FROM portal_attendance WHERE date=$1 AND "tenantId"=$2 GROUP BY status',
+      [today, tenantId]
+    );
+    const todayStats = { Present: 0, Late: 0, HalfDay: 0, Absent: 0 };
+    todayR.rows.forEach(r => {
+      const s = r.status;
+      if (s === 'Present' || s === 'Late' || s === 'HalfDay') todayStats[s] = parseInt(r.count);
+    });
+    todayStats.Absent = Math.max(0, totalEmployees - todayStats.Present - todayStats.Late - todayStats.HalfDay);
+
+    // On leave today
+    const leaveR = await portalQuery(
+      'SELECT COUNT(*) as count FROM portal_leaves WHERE status=$1 AND "tenantId"=$2 AND "startDate"<=$3 AND "endDate">=$3',
+      ['Approved', tenantId, today]
+    );
+    const onLeave = parseInt(leaveR.rows[0]?.count || 0);
+
+    // This month stats
+    const now = new Date();
+    const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    const monthR = await portalQuery(
+      'SELECT status, COUNT(*) as count FROM portal_attendance WHERE date>=$1 AND date<=$2 AND "tenantId"=$3 GROUP BY status',
+      [monthStart, today, tenantId]
+    );
+    const monthStats = { Present: 0, Late: 0, HalfDay: 0 };
+    monthR.rows.forEach(r => {
+      const s = r.status;
+      if (s in monthStats) monthStats[s] = parseInt(r.count);
+    });
+
+    res.json({
+      totalEmployees,
+      today: { ...todayStats, onLeave },
+      month: monthStats,
+      attendanceRate: totalEmployees > 0
+        ? Math.round(((todayStats.Present + todayStats.Late) / totalEmployees) * 100)
+        : 0,
+    });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// GET /api/analytics/daily?days=30 — Daily attendance rate for last N days
+router.get('/analytics/daily', auth, adminOnly, async (req, res) => {
+  try {
+    const tenantId = req.user.tenantId;
+    const days = Math.min(parseInt(req.query.days) || 30, 90);
+
+    // Get total active employees for rate calculation
+    const empR = await portalQuery(
+      'SELECT COUNT(*) as count FROM portal_users WHERE role=$1 AND "tenantId"=$2 AND status=$3',
+      ['employee', tenantId, 'active']
+    );
+    const totalEmployees = parseInt(empR.rows[0]?.count || 1);
+
+    // Get attendance grouped by date for last N days
+    const attR = await portalQuery(
+      `SELECT date, status, COUNT(*) as count
+       FROM portal_attendance
+       WHERE "tenantId"=$1
+         AND date >= CURRENT_DATE - INTERVAL '${days} days'
+       GROUP BY date, status
+       ORDER BY date ASC`,
+      [tenantId]
+    );
+
+    // Build map: date → { Present, Late, HalfDay, Absent }
+    const dateMap = {};
+    attR.rows.forEach(r => {
+      if (!dateMap[r.date]) dateMap[r.date] = { Present: 0, Late: 0, HalfDay: 0, Absent: 0 };
+      if (['Present', 'Late', 'HalfDay'].includes(r.status)) {
+        dateMap[r.date][r.status] = parseInt(r.count);
+      }
+    });
+
+    // Build result array for each date in range
+    const result = [];
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const dateStr = d.toISOString().split('T')[0];
+      const day = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+      const stats = dateMap[dateStr] || { Present: 0, Late: 0, HalfDay: 0, Absent: 0 };
+      const marked = stats.Present + stats.Late + stats.HalfDay;
+      stats.Absent = Math.max(0, totalEmployees - marked);
+      const rate = totalEmployees > 0 ? Math.round((marked / totalEmployees) * 100) : 0;
+      result.push({ date: dateStr, day, ...stats, rate, total: totalEmployees });
+    }
+
+    res.json(result);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// GET /api/analytics/department — Attendance by department
+router.get('/analytics/department', auth, adminOnly, async (req, res) => {
+  try {
+    const tenantId = req.user.tenantId;
+    const today = getTodayStr();
+    const monthStart = (() => {
+      const n = new Date();
+      return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-01`;
+    })();
+
+    // Employees per department
+    const deptEmpR = await portalQuery(
+      'SELECT department, COUNT(*) as total FROM portal_users WHERE role=$1 AND "tenantId"=$2 AND status=$3 GROUP BY department',
+      ['employee', tenantId, 'active']
+    );
+
+    // Attendance per department this month
+    const deptAttR = await portalQuery(
+      `SELECT department, COUNT(*) as attended
+       FROM portal_attendance
+       WHERE "tenantId"=$1 AND date>=$2 AND date<=$3
+         AND status IN ('Present','Late','HalfDay')
+       GROUP BY department`,
+      [tenantId, monthStart, today]
+    );
+
+    const attMap = {};
+    deptAttR.rows.forEach(r => { attMap[r.department] = parseInt(r.attended); });
+
+    const result = deptEmpR.rows.map(r => {
+      const dept = r.department || 'General';
+      const total = parseInt(r.total);
+      const attended = attMap[dept] || 0;
+      // Working days so far this month
+      const today2 = new Date();
+      const workingDays = today2.getDate();
+      const maxExpected = total * workingDays;
+      const rate = maxExpected > 0 ? Math.round((attended / maxExpected) * 100) : 0;
+      return { department: dept, total, attended, rate: Math.min(rate, 100) };
+    }).sort((a, b) => b.rate - a.rate);
+
+    res.json(result);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// GET /api/analytics/top-performers?limit=5 — Best attendance employees
+router.get('/analytics/top-performers', auth, adminOnly, async (req, res) => {
+  try {
+    const tenantId = req.user.tenantId;
+    const limit = Math.min(parseInt(req.query.limit) || 5, 20);
+    const monthStart = (() => {
+      const n = new Date();
+      return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-01`;
+    })();
+    const today = getTodayStr();
+
+    const r = await portalQuery(
+      `SELECT pa."employeeId", pa."employeeName", pa.department,
+              COUNT(*) FILTER (WHERE pa.status='Present') as present,
+              COUNT(*) FILTER (WHERE pa.status='Late') as late,
+              COUNT(*) FILTER (WHERE pa.status='HalfDay') as halfday,
+              COUNT(*) as total_days,
+              pu.photo, pu.avatar
+       FROM portal_attendance pa
+       LEFT JOIN portal_users pu ON pu.id = pa."employeeId"
+       WHERE pa."tenantId"=$1 AND pa.date>=$2 AND pa.date<=$3
+       GROUP BY pa."employeeId", pa."employeeName", pa.department, pu.photo, pu.avatar
+       ORDER BY (COUNT(*) FILTER (WHERE pa.status='Present') + COUNT(*) FILTER (WHERE pa.status='Late')) DESC
+       LIMIT $4`,
+      [tenantId, monthStart, today, limit]
+    );
+
+    const workingDays = new Date().getDate();
+    const result = r.rows.map(e => ({
+      id: e.employeeId,
+      name: e.employeeName,
+      department: e.department,
+      present: parseInt(e.present),
+      late: parseInt(e.late),
+      halfday: parseInt(e.halfday),
+      totalDays: parseInt(e.total_days),
+      rate: workingDays > 0 ? Math.round(((parseInt(e.present) + parseInt(e.late)) / workingDays) * 100) : 0,
+      photo: e.photo,
+      avatar: e.avatar,
+    }));
+
+    res.json(result);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
 export default router;
+
