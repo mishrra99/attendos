@@ -14,52 +14,61 @@ router.get('/stats', authMiddleware, async (req, res) => {
 
   try {
     // 0. Auto-heal any misaligned portal credentials on subscription
-    await healSubscriptionCredentials(userId)
+    try {
+      await healSubscriptionCredentials(userId)
+    } catch (e) {
+      console.warn('⚠️ Heal credentials skipped:', e.message)
+    }
 
     // 1. Get current subscription
-    const subscription = await Subscription.findOne({
-      where: { userId },
-      order: [['createdAt', 'DESC']]
-    })
+    let subscription = null
+    try {
+      subscription = await Subscription.findOne({
+        where: { userId },
+        order: [['createdAt', 'DESC']]
+      })
+    } catch (e) {
+      console.warn('⚠️ Subscription fetch warning:', e.message)
+    }
 
     // 2. Get total spent (Sum of payments) — amounts stored in paise, convert to INR
-    const totalSpentPaise = await Payment.sum('amount', { where: { userId } }) || 0
-    const totalSpent = Math.round(totalSpentPaise / 100)
+    let totalSpent = 0
+    try {
+      const totalSpentPaise = await Payment.sum('amount', { where: { userId } }) || 0
+      totalSpent = Math.round(totalSpentPaise / 100)
+    } catch (e) {
+      console.warn('⚠️ Payment sum warning:', e.message)
+    }
 
     // 3. Get monthly payments for chart (last 6 months)
-    const sixMonthsAgo = new Date()
-    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
-
-    const payments = await Payment.findAll({
-      where: { 
-        userId,
-        createdAt: {
-          [Op.gte]: sixMonthsAgo
-        }
-      },
-      order: [['createdAt', 'ASC']]
-    })
-
-    // Grouping by month for chart
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
     const groupedData = {}
-    
-    // Initialize last 6 months with 0 to ensure we have data points even for empty months
     for (let i = 0; i < 6; i++) {
       const d = new Date()
       d.setMonth(d.getMonth() - i)
       groupedData[months[d.getMonth()]] = 0
     }
 
-    payments.forEach(p => {
-      const monthName = months[new Date(p.createdAt).getMonth()]
-      if (groupedData[monthName] !== undefined) {
-        // Convert from paise to INR for display
-        groupedData[monthName] += Math.round((p.amount || 0) / 100)
-      }
-    })
+    try {
+      const sixMonthsAgo = new Date()
+      sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
+      const payments = await Payment.findAll({
+        where: { 
+          userId,
+          createdAt: { [Op.gte]: sixMonthsAgo }
+        },
+        order: [['createdAt', 'ASC']]
+      })
+      payments.forEach(p => {
+        const monthName = months[new Date(p.createdAt).getMonth()]
+        if (groupedData[monthName] !== undefined) {
+          groupedData[monthName] += Math.round((p.amount || 0) / 100)
+        }
+      })
+    } catch (e) {
+      console.warn('⚠️ Payment chart warning:', e.message)
+    }
 
-    // Convert to Recharts format
     const chartData = Object.entries(groupedData)
       .map(([name, amount]) => ({ name, amount }))
       .reverse()
@@ -68,7 +77,9 @@ router.get('/stats', authMiddleware, async (req, res) => {
     let subData = null
     if (subscription) {
       if (['active', 'trial'].includes(subscription.status) && subscription.expiryDate && new Date(subscription.expiryDate) <= new Date()) {
-        await subscription.update({ status: 'expired' })
+        try {
+          await subscription.update({ status: 'expired' })
+        } catch (e) {}
         subscription.status = 'expired'
       }
       subData = {
@@ -84,13 +95,25 @@ router.get('/stats', authMiddleware, async (req, res) => {
     }
 
     // Get trialUsed and faceDescriptor status for the user
-    const user = await User.findByPk(userId, { attributes: ['trialUsed', 'faceDescriptor'] })
+    let user = null
+    try {
+      user = await User.findByPk(userId, { attributes: ['trialUsed', 'faceDescriptor'] })
+    } catch (e) {
+      console.warn('⚠️ User faceDescriptor fetch warning:', e.message)
+    }
 
     // Check for active scheduled report
-    const activeSchedule = await ScheduledReport.findOne({
-      where: { userId, status: 'active' },
-      order: [['createdAt', 'DESC']]
-    })
+    let activeSchedule = null
+    try {
+      if (ScheduledReport) {
+        activeSchedule = await ScheduledReport.findOne({
+          where: { userId, status: 'active' },
+          order: [['createdAt', 'DESC']]
+        })
+      }
+    } catch (e) {
+      console.warn('⚠️ ScheduledReport lookup warning:', e.message)
+    }
 
     res.json({
       success: true,
