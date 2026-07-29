@@ -214,6 +214,26 @@ export default function AdminSettings() {
               </div>
             </form>
           </div>
+
+          {/* Admin Face ID Management Card */}
+          <div className="glass-card p-8 border-indigo-500/30 bg-gradient-to-br from-indigo-950/30 to-purple-950/20">
+            <h4 className="text-lg font-bold text-theme-primary mb-2 flex items-center gap-2">
+              <span className="text-2xl">🤖</span>
+              Admin AI Face Recognition
+            </h4>
+            <p className="text-sm text-slate-300 mb-6">
+              Enable passwordless 1-click login for your admin account using facial recognition.
+            </p>
+            <button
+              onClick={() => {
+                const el = document.querySelector('button:has(svg)');
+                window.location.reload();
+              }}
+              className="py-3 px-6 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center gap-2"
+            >
+              📷 Open Admin Face ID Scanner
+            </button>
+          </div>
         </div>
 
         {/* Security / Device Section */}

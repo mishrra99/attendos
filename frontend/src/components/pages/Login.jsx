@@ -30,12 +30,8 @@ export default function Login() {
         localStorage.setItem('token', data.data.token);
         localStorage.setItem('user', JSON.stringify(data.data.user));
 
-        if (data.data.user.role === 'admin') {
-          navigate('/admin/overview');
-        } else {
-          navigate('/dashboard');
-        }
-        window.location.reload();
+        // Redirect based on role
+        window.location.href = data.data.user.role === 'admin' ? '/admin/overview' : '/dashboard';
       } else {
         toast.error(data.message || 'Face recognition failed.', { id: toastId });
         setError(data.message || 'Face recognition failed. Please use email and password.');
@@ -73,12 +69,7 @@ export default function Login() {
         localStorage.setItem('user', JSON.stringify(data.data.user));
         
         // Redirect based on role
-        if (data.data.user.role === 'admin') {
-          navigate('/admin/overview');
-        } else {
-          navigate('/dashboard');
-        }
-        window.location.reload(); // Refresh to update auth state
+        window.location.href = data.data.user.role === 'admin' ? '/admin/overview' : '/dashboard';
       } else {
         setError(data.message || 'Login failed');
       }
