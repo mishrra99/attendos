@@ -2247,40 +2247,29 @@ function EmpDash({ user, token, setActive, onUserUpdate }) {
             </div>
           </div>
           {/* AI Face Checkin Button */}
-          {!today?.checkIn && (
+          {!today?.checkIn ? (
             <button
               style={{
                 width: "100%", padding: "14px", borderRadius: 16, border: "none", cursor: "pointer",
                 fontFamily: "'Nunito',sans-serif", fontSize: 14, fontWeight: 900,
                 display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
                 background: "linear-gradient(135deg,#5b5ef4,#818cf8)", color: "#fff",
-                boxShadow: "0 6px 20px rgba(91,94,244,0.35)", marginBottom: 10,
+                boxShadow: "0 6px 20px rgba(91,94,244,0.35)",
                 transition: "all .2s"
               }}
               onClick={() => setShowFaceScanModal(true)}
             >
               📷 AI Face Check-in 🤖
             </button>
+          ) : (
+            <div style={{
+              textAlign: "center", padding: "12px", borderRadius: 14,
+              background: "rgba(34,212,160,0.1)", border: "1px solid rgba(34,212,160,0.25)",
+              color: "var(--gr)", fontSize: 13, fontWeight: 800
+            }}>
+              ✓ Today's Attendance Marked ({fmtTime(today.checkIn)})
+            </div>
           )}
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-            <button
-              style={{ padding: "15px 10px", borderRadius: 16, border: "none", cursor: !!today?.checkIn ? "not-allowed" : "pointer", fontFamily: "'Nunito',sans-serif", fontSize: 14, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, transition: "all .22s", background: !!today?.checkIn ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg,#0bcc8e,#06a06e)", color: !!today?.checkIn ? "var(--txt3)" : "#fff", boxShadow: !!today?.checkIn ? "none" : "0 8px 24px rgba(11,204,142,0.28)", opacity: !!today?.checkIn ? 0.5 : 1, overflow: "hidden" }}
-              onClick={() => setActive("attendance")}
-              disabled={!!today?.checkIn}
-            >
-              <span style={{ width: 22, height: 22, borderRadius: 7, background: "rgba(255,255,255,0.2)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Ic n="ok" s={13} c="#fff" /></span>
-              {today?.checkIn ? "Checked In ✓" : "Mark Attendance"}
-            </button>
-            <button
-              style={{ padding: "15px 10px", borderRadius: 16, border: (!today?.checkIn || !!today?.checkOut) ? "1px solid var(--bdr)" : "1px solid rgba(248,113,113,0.35)", cursor: (!today?.checkIn || !!today?.checkOut) ? "not-allowed" : "pointer", fontFamily: "'Nunito',sans-serif", fontSize: 14, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, transition: "all .22s", background: today?.checkIn && !today?.checkOut ? "rgba(248,113,113,0.14)" : "rgba(255,255,255,0.04)", color: today?.checkIn && !today?.checkOut ? "var(--re)" : "var(--txt3)", opacity: (!today?.checkIn || !!today?.checkOut) ? 0.45 : 1, overflow: "hidden" }}
-              onClick={() => setActive("attendance")}
-              disabled={!today?.checkIn || !!today?.checkOut}
-            >
-              <span style={{ width: 22, height: 22, borderRadius: 7, background: "rgba(248,113,113,0.2)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Ic n="out" s={13} c="var(--re)" /></span>
-              {today?.checkOut ? "Checked Out ✓" : "Mark Leaving"}
-            </button>
-          </div>
         </div>
       </div>
 
@@ -5108,7 +5097,7 @@ function AttendancePortal() {
   const token = localStorage.getItem("ams_token");
 
   const pages = {
-    "dashboard": <EmpDash user={user} token={token} />,
+    "dashboard": <EmpDash user={user} token={token} setActive={handleSetPg} />,
     "attendance": <MarkAttend user={user} token={token} />,
     "leave": <LeavePg user={user} token={token} />,
     "history": <HistPg user={user} token={token} />,
