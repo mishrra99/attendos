@@ -72,7 +72,7 @@ const plans = [
     ],
     lockedFeatures: [
       'Multi-Admin & Role Management',
-      'API Access',
+      'Dedicated Onboarding',
     ],
     buttonLabel: 'Subscribe Now',
     isTrial: false,
@@ -93,7 +93,7 @@ const plans = [
       'AI Face Recognition',
       'Advanced Analytics',
       'Multi-Admin & Role Management',
-      'API Access',
+      'Dedicated Onboarding',
       'Dedicated Support',
       'All Future Premium Features',
     ],

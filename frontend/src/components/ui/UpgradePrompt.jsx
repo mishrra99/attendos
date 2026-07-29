@@ -28,7 +28,7 @@ const PLAN_INFO = {
     icon: Crown,
     color: '#f59e0b',
     price: '₹6,399/month',
-    features: ['Unlimited Employees', 'All Features Unlocked', 'Multi-Admin', 'API Access', 'Dedicated Support'],
+    features: ['Unlimited Employees', 'All Features Unlocked', 'Multi-Admin', 'Dedicated Onboarding', 'Dedicated Support'],
   },
 }
 
