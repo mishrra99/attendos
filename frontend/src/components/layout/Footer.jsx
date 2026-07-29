@@ -46,10 +46,10 @@ const footerSections = [
 ]
 
 const socialLinks = [
-  { icon: Twitter, href: '#', label: 'Twitter' },
-  { icon: Linkedin, href: '#', label: 'LinkedIn' },
-  { icon: Github, href: '#', label: 'GitHub' },
-  { icon: Mail, href: '#', label: 'Email' },
+  { icon: Twitter, href: 'https://twitter.com/attendos_io', label: 'Twitter' },
+  { icon: Linkedin, href: 'https://linkedin.com/company/attendos', label: 'LinkedIn' },
+  { icon: Github, href: 'https://github.com/mishrra99', label: 'GitHub' },
+  { icon: Mail, href: 'mailto:shreymishra084@gmail.com', label: 'Email' },
 ]
 
 export default function Footer() {
@@ -69,10 +69,6 @@ export default function Footer() {
 
     setStatus('loading')
 
-    // AbortController: 12 seconds ke baad automatically cancel
-    const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), 12000)
-
     try {
       const apiEndpoint = window.location.hostname.includes('localhost') 
         ? '/api/subscribe' 
@@ -82,10 +78,8 @@ export default function Footer() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
-        signal: controller.signal,
       })
 
-      clearTimeout(timeoutId)
       const data = await response.json()
 
       if (response.ok) {
@@ -97,17 +91,8 @@ export default function Footer() {
         setMessage(data.message || 'Something went wrong.')
       }
     } catch (error) {
-      clearTimeout(timeoutId)
-      if (error.name === 'AbortError') {
-        // Server is waking up (Render cold start) — still show success to user
-        // because the request likely went through even if we timed out
-        setStatus('success')
-        setMessage('Subscribed! (Server was waking up, please wait a moment)')
-        setEmail('')
-      } else {
-        setStatus('error')
-        setMessage('Could not connect to server. Please try again.')
-      }
+      setStatus('error')
+      setMessage('Could not connect to server. Please try again.')
     }
 
     // Reset status after 6 seconds

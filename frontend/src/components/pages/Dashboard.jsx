@@ -202,11 +202,7 @@ export default function Dashboard() {
     e.preventDefault();
     setLoading(true);
     try {
-      const apiEndpoint = window.location.hostname.includes('localhost') 
-        ? '/api/user/schedule' 
-        : 'https://attendos-backend.onrender.com/api/user/schedule';
-
-      const res = await fetch(apiEndpoint, {
+      const res = await fetch('/api/user/schedule', {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',

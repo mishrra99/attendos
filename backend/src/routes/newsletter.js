@@ -72,41 +72,35 @@ router.post('/subscribe', async (req, res) => {
       </div>
     `
 
-    // Send Welcome Email to Subscriber
-    try {
-      await sendEmail({
-        to: email,
-        subject: 'Welcome to AttendOS Newsletter!',
-        html: subscriberHtml,
-        text: `Thank you for subscribing to AttendOS! Visit: https://attendos.vercel.app`,
-      });
-    } catch (subErr) {
-      console.error('⚠️ Subscriber email failed:', subErr.message);
-    }
-
-    // Send Notification Email to Admin
-    try {
-      await sendEmail({
-        to: RECIPIENT_EMAIL,
-        subject: 'New Newsletter Subscription - AttendOS',
-        html: adminHtml,
-        text: `New subscriber: ${email}`,
-      });
-    } catch (adminErr) {
-      console.error('⚠️ Admin notification email failed:', adminErr.message);
-    }
-
-    // Always return success to the user
+    // ✅ Respond immediately — do NOT await emails (SMTP can take 5-15s on Render free tier)
     res.status(200).json({
       success: true,
-      message: 'Thank you for subscribing! Check your inbox for confirmation.',
+      message: 'Thank you for subscribing! Check your inbox for a confirmation email.',
     })
+
+    // Fire-and-forget: send emails asynchronously after response is sent
+    sendEmail({
+      to: email,
+      subject: 'Welcome to AttendOS Newsletter!',
+      html: subscriberHtml,
+      text: `Thank you for subscribing to AttendOS! Visit: https://attendos.vercel.app`,
+    }).catch(err => console.error('⚠️ Subscriber welcome email failed:', err.message));
+
+    sendEmail({
+      to: RECIPIENT_EMAIL,
+      subject: 'New Newsletter Subscription - AttendOS',
+      html: adminHtml,
+      text: `New subscriber: ${email}`,
+    }).catch(err => console.error('⚠️ Admin notification email failed:', err.message));
+
   } catch (error) {
     console.error('❌ Subscribe route error:', error)
-    res.status(500).json({
-      success: false,
-      message: 'Something went wrong. Please try again later.',
-    })
+    if (!res.headersSent) {
+      res.status(500).json({
+        success: false,
+        message: 'Something went wrong. Please try again later.',
+      })
+    }
   }
 })
 

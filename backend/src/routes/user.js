@@ -162,40 +162,34 @@ router.post('/schedule', authMiddleware, async (req, res) => {
       </div>
     `
 
-    // Attempt to send email to user
-    try {
-      await sendEmail({
-        to: user.email,
-        subject: `[AttendOS] ${frequency.toUpperCase()} Report Scheduled`,
-        html: reportHtml,
-        text: `Hello ${user.name}, your ${frequency} report (${format}) has been scheduled successfully.`
-      });
-    } catch (emailErr) {
-      console.error('⚠️ Schedule notification email failed:', emailErr.message);
-    }
-
-    // Also send notification copy to Admin shreymishra084@gmail.com
-    if (user.email !== 'shreymishra084@gmail.com') {
-      try {
-        await sendEmail({
-          to: 'shreymishra084@gmail.com',
-          subject: `[Admin Alert] Report Scheduled by ${user.name} (${user.email})`,
-          html: reportHtml,
-          text: `User ${user.name} (${user.email}) scheduled a ${frequency} report (${format}).`
-        });
-      } catch (adminErr) {
-        console.error('⚠️ Admin schedule copy failed:', adminErr.message);
-      }
-    }
-
-
+    // ✅ Respond immediately — do NOT await emails (SMTP can take 5–15s on Render)
     res.json({
       success: true,
       message: `Report scheduled! You will receive a ${format.toUpperCase()} report ${frequency} on ${user.email}.`
     })
+
+    // Fire-and-forget: send emails after response is already sent
+    sendEmail({
+      to: user.email,
+      subject: `[AttendOS] ${frequency.toUpperCase()} Report Scheduled`,
+      html: reportHtml,
+      text: `Hello ${user.name}, your ${frequency} report (${format}) has been scheduled successfully.`
+    }).catch(err => console.error('⚠️ Schedule notification email failed:', err.message));
+
+    if (user.email !== 'shreymishra084@gmail.com') {
+      sendEmail({
+        to: 'shreymishra084@gmail.com',
+        subject: `[Admin Alert] Report Scheduled by ${user.name} (${user.email})`,
+        html: reportHtml,
+        text: `User ${user.name} (${user.email}) scheduled a ${frequency} report (${format}).`
+      }).catch(err => console.error('⚠️ Admin schedule copy failed:', err.message));
+    }
+
   } catch (error) {
     console.error('❌ Schedule route error:', error);
-    res.status(500).json({ success: false, message: 'Failed to schedule report. Please try again.' })
+    if (!res.headersSent) {
+      res.status(500).json({ success: false, message: 'Failed to schedule report. Please try again.' })
+    }
   }
 })
 

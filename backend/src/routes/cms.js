@@ -161,56 +161,49 @@ router.post('/careers/apply', jobApplicationLimiter, async (req, res) => {
       applicantName, applicantEmail, phone, resumeUrl, coverLetter, status: 'New'
     });
 
-    // 1. Send Email Notification to Admin
-    try {
-      await sendEmail({
-        to: ADMIN_EMAIL,
-        subject: `💼 New Job Application: ${applicantName} for ${jobTitle || 'General Application'}`,
-        html: `
-          <div style="font-family: Arial, sans-serif; padding: 20px; background: #f4f6f9; color: #333;">
-            <div style="max-width: 600px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 25px;">
-              <h2 style="color: #6366F1; margin-top: 0;">New Candidate Application</h2>
-              <p><strong>Position:</strong> ${jobTitle}</p>
-              <p><strong>Applicant Name:</strong> ${applicantName}</p>
-              <p><strong>Applicant Email:</strong> ${applicantEmail}</p>
-              <p><strong>Phone:</strong> ${phone || 'N/A'}</p>
-              <p><strong>Resume URL:</strong> <a href="${resumeUrl}">${resumeUrl}</a></p>
-              <p><strong>Cover Letter:</strong></p>
-              <div style="background: #f8fafc; padding: 12px; border-radius: 6px; border-left: 4px solid #6366F1;">
-                <p style="margin: 0; white-space: pre-wrap;">${coverLetter || 'No cover letter provided.'}</p>
-              </div>
-            </div>
-          </div>
-        `,
-        text: `New Job Application for ${jobTitle} from ${applicantName} (${applicantEmail}). Resume: ${resumeUrl}`
-      });
-    } catch (mailErr) {
-      console.warn('⚠️ Application admin email error:', mailErr.message);
-    }
-
-    // 2. Send Confirmation to Candidate
-    try {
-      await sendEmail({
-        to: applicantEmail,
-        subject: `Application Received: ${jobTitle} at AttendOS`,
-        html: `
-          <div style="font-family: Arial, sans-serif; padding: 20px; background: #f4f6f9; color: #333;">
-            <div style="max-width: 600px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 25px;">
-              <h2 style="color: #6366F1; margin-top: 0;">Thank you for applying, ${applicantName}!</h2>
-              <p>We have successfully received your application for the <strong>${jobTitle}</strong> position at AttendOS.</p>
-              <p>Our talent acquisition team will review your resume and get back to you if your qualifications align with the role.</p>
-              <br/>
-              <p>Best regards,<br/><strong>AttendOS Talent Team</strong></p>
-            </div>
-          </div>
-        `,
-        text: `Thank you for applying for ${jobTitle} at AttendOS! We will review your application shortly.`
-      });
-    } catch (candMailErr) {
-      console.warn('⚠️ Candidate confirmation email error:', candMailErr.message);
-    }
-
+    // ✅ Respond immediately
     res.json({ success: true, message: 'Application submitted successfully! Confirmation email has been sent.', applicationId: application.id });
+
+    // Fire-and-forget: admin notification
+    sendEmail({
+      to: ADMIN_EMAIL,
+      subject: `💼 New Job Application: ${applicantName} for ${jobTitle || 'General Application'}`,
+      html: `
+        <div style="font-family: Arial, sans-serif; padding: 20px; background: #f4f6f9; color: #333;">
+          <div style="max-width: 600px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 25px;">
+            <h2 style="color: #6366F1; margin-top: 0;">New Candidate Application</h2>
+            <p><strong>Position:</strong> ${jobTitle}</p>
+            <p><strong>Applicant Name:</strong> ${applicantName}</p>
+            <p><strong>Applicant Email:</strong> ${applicantEmail}</p>
+            <p><strong>Phone:</strong> ${phone || 'N/A'}</p>
+            <p><strong>Resume URL:</strong> <a href="${resumeUrl}">${resumeUrl}</a></p>
+            <p><strong>Cover Letter:</strong></p>
+            <div style="background: #f8fafc; padding: 12px; border-radius: 6px; border-left: 4px solid #6366F1;">
+              <p style="margin: 0; white-space: pre-wrap;">${coverLetter || 'No cover letter provided.'}</p>
+            </div>
+          </div>
+        </div>
+      `,
+      text: `New Job Application for ${jobTitle} from ${applicantName} (${applicantEmail}). Resume: ${resumeUrl}`
+    }).catch(err => console.warn('⚠️ Application admin email error:', err.message));
+
+    // Fire-and-forget: candidate confirmation
+    sendEmail({
+      to: applicantEmail,
+      subject: `Application Received: ${jobTitle} at AttendOS`,
+      html: `
+        <div style="font-family: Arial, sans-serif; padding: 20px; background: #f4f6f9; color: #333;">
+          <div style="max-width: 600px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 25px;">
+            <h2 style="color: #6366F1; margin-top: 0;">Thank you for applying, ${applicantName}!</h2>
+            <p>We have successfully received your application for the <strong>${jobTitle}</strong> position at AttendOS.</p>
+            <p>Our talent acquisition team will review your resume and get back to you if your qualifications align with the role.</p>
+            <br/>
+            <p>Best regards,<br/><strong>AttendOS Talent Team</strong></p>
+          </div>
+        </div>
+      `,
+      text: `Thank you for applying for ${jobTitle} at AttendOS! We will review your application shortly.`
+    }).catch(err => console.warn('⚠️ Candidate confirmation email error:', err.message));
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -268,54 +261,47 @@ router.post('/contact', contactFormLimiter, async (req, res) => {
       name, email, subject: subject || 'General Inquiry', message, status: 'New', ipAddress: ip
     });
 
-    // 1. Send Email Notification to Admin (shreymishra084@gmail.com)
-    try {
-      await sendEmail({
-        to: ADMIN_EMAIL,
-        subject: `📩 New Contact Form Message: ${subject || 'General Inquiry'}`,
-        html: `
-          <div style="font-family: Arial, sans-serif; padding: 20px; background-color: #f4f6f9; color: #333;">
-            <div style="max-width: 600px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 25px; box-shadow: 0 4px 10px rgba(0,0,0,0.05);">
-              <h2 style="color: #6366F1; margin-top: 0;">New Contact Submission</h2>
-              <p><strong>From:</strong> ${name} (&lt;${email}&gt;)</p>
-              <p><strong>Subject:</strong> ${subject}</p>
-              <p><strong>IP Address:</strong> ${ip}</p>
-              <div style="background: #f8fafc; border-left: 4px solid #6366F1; padding: 15px; margin: 20px 0; border-radius: 4px;">
-                <p style="margin: 0; white-space: pre-wrap;">${message}</p>
-              </div>
-              <p style="font-size: 12px; color: #888;">Received via AttendOS Website Contact Form.</p>
-            </div>
-          </div>
-        `,
-        text: `New Contact Submission from ${name} (${email}):\nSubject: ${subject}\nMessage:\n${message}`
-      });
-    } catch (mailErr) {
-      console.warn('⚠️ Contact admin email warning:', mailErr.message);
-    }
-
-    // 2. Send Confirmation Email to User
-    try {
-      await sendEmail({
-        to: email,
-        subject: `We received your message - AttendOS Support`,
-        html: `
-          <div style="font-family: Arial, sans-serif; padding: 20px; background-color: #f4f6f9; color: #333;">
-            <div style="max-width: 600px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 25px;">
-              <h2 style="color: #6366F1; margin-top: 0;">Hello ${name},</h2>
-              <p>Thank you for reaching out to AttendOS! We have received your inquiry regarding <strong>"${subject}"</strong>.</p>
-              <p>Our customer support team will review your message and reply back within 2 business hours.</p>
-              <br/>
-              <p>Best regards,<br/><strong>AttendOS Support Team</strong></p>
-            </div>
-          </div>
-        `,
-        text: `Hello ${name},\nThank you for reaching out to AttendOS! We have received your message and will reply shortly.`
-      });
-    } catch (userMailErr) {
-      console.warn('⚠️ User contact confirmation email warning:', userMailErr.message);
-    }
-
+    // ✅ Respond immediately
     res.json({ success: true, message: 'Your message has been received! Confirmation email sent to your inbox.', id: submission.id });
+
+    // Fire-and-forget: admin notification
+    sendEmail({
+      to: ADMIN_EMAIL,
+      subject: `📩 New Contact Form Message: ${subject || 'General Inquiry'}`,
+      html: `
+        <div style="font-family: Arial, sans-serif; padding: 20px; background-color: #f4f6f9; color: #333;">
+          <div style="max-width: 600px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 25px; box-shadow: 0 4px 10px rgba(0,0,0,0.05);">
+            <h2 style="color: #6366F1; margin-top: 0;">New Contact Submission</h2>
+            <p><strong>From:</strong> ${name} (&lt;${email}&gt;)</p>
+            <p><strong>Subject:</strong> ${subject}</p>
+            <p><strong>IP Address:</strong> ${ip}</p>
+            <div style="background: #f8fafc; border-left: 4px solid #6366F1; padding: 15px; margin: 20px 0; border-radius: 4px;">
+              <p style="margin: 0; white-space: pre-wrap;">${message}</p>
+            </div>
+            <p style="font-size: 12px; color: #888;">Received via AttendOS Website Contact Form.</p>
+          </div>
+        </div>
+      `,
+      text: `New Contact Submission from ${name} (${email}):\nSubject: ${subject}\nMessage:\n${message}`
+    }).catch(err => console.warn('⚠️ Contact admin email warning:', err.message));
+
+    // Fire-and-forget: user confirmation
+    sendEmail({
+      to: email,
+      subject: `We received your message - AttendOS Support`,
+      html: `
+        <div style="font-family: Arial, sans-serif; padding: 20px; background-color: #f4f6f9; color: #333;">
+          <div style="max-width: 600px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 25px;">
+            <h2 style="color: #6366F1; margin-top: 0;">Hello ${name},</h2>
+            <p>Thank you for reaching out to AttendOS! We have received your inquiry regarding <strong>"${subject}"</strong>.</p>
+            <p>Our customer support team will review your message and reply back within 2 business hours.</p>
+            <br/>
+            <p>Best regards,<br/><strong>AttendOS Support Team</strong></p>
+          </div>
+        </div>
+      `,
+      text: `Hello ${name},\nThank you for reaching out to AttendOS! We have received your message and will reply shortly.`
+    }).catch(err => console.warn('⚠️ User contact confirmation email warning:', err.message));
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
