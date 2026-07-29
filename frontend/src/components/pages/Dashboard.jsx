@@ -19,6 +19,8 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [showPortalPass, setShowPortalPass] = useState(false);
+  const [showPassModal, setShowPassModal] = useState(false);
+  const [passInput, setPassInput] = useState('');
   
   const { playSound } = useSoundEffect();
   
@@ -222,9 +224,6 @@ export default function Dashboard() {
       setLoading(false);
     }
   };
-
-  const [showPassModal, setShowPassModal] = useState(false);
-  const [passInput, setPassInput] = useState('');
 
   const handleEnrollFace = async (descriptor, pass = passInput) => {
     const enrollToast = toast.loading('Saving Face ID...');

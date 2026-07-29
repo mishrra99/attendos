@@ -1,5 +1,5 @@
 export default function Skeleton({ className = '', variant = 'rectangular' }) {
-  const baseClasses = "animate-pulse bg-slate-800/20 backdrop-blur-sm border border-white/5";
+  const baseClasses = "animate-pulse bg-indigo-500/15 border border-indigo-500/20 backdrop-blur-md shadow-inner";
   
   const variantClasses = {
     rectangular: "rounded-xl",
