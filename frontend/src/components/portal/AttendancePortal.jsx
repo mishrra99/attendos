@@ -220,7 +220,7 @@ html { scroll-behavior:smooth; height:100%; }
 .centered {
   margin-left:210px;
   width:calc(100% - 210px);
-  padding:28px 40px;
+  padding:24px 28px;
   min-height:calc(100vh - 62px);
   display:flex;
   flex-direction:column;
@@ -228,7 +228,7 @@ html { scroll-behavior:smooth; height:100%; }
 }
 .centered > .page {
   width:100%;
-  max-width:960px;
+  max-width:1200px;
 }
 
 /* Sidebar top shimmer line */
@@ -308,9 +308,21 @@ html { scroll-behavior:smooth; height:100%; }
   .centered {
     margin-left:0 !important;
     width:100% !important;
-    padding:18px 12px 90px !important;
+    padding:14px 10px 90px !important;
     align-items:stretch !important;
   }
+  .centered > .page {
+    width:100% !important;
+    max-width:100% !important;
+  }
+  .hide-mobile { display:none !important; }
+  th, td { padding:8px 6px !important; font-size:11px !important; }
+  .ph-t { font-size:20px !important; }
+  .ph-s { font-size:12px !important; }
+  .hero { padding:20px 16px !important; border-radius:20px !important; }
+  .hero-row { grid-template-columns:repeat(2,1fr) !important; gap:8px !important; }
+  .stats-row { grid-template-columns:repeat(2,1fr) !important; gap:8px !important; }
+  .fgrid { grid-template-columns:1fr !important; }
 }
 
 /* ── BOTTOM NAV ── */
@@ -3182,7 +3194,7 @@ function AdminHome({ token, dk }) {
             <thead>
               <tr style={{ background: "linear-gradient(135deg,rgba(91,94,244,0.05),transparent)" }}>
                 <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>Employee</th>
-                <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>Dept</th>
+                <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }} className="hide-mobile">Dept</th>
                 <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>In</th>
                 <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }} className="hide-mobile">Out</th>
                 <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>Status</th>
@@ -3208,7 +3220,7 @@ function AdminHome({ token, dk }) {
                         </div>
                       </div>
                     </td>
-                    <td style={{ padding: "14px 18px" }}>
+                    <td style={{ padding: "14px 18px" }} className="hide-mobile">
                       <span style={{ background: "rgba(91,94,244,0.08)", border: "1px solid rgba(91,94,244,0.15)", borderRadius: 8, padding: "3px 10px", fontSize: 11, fontWeight: 700, color: "var(--ac)" }}>{emp.department}</span>
                     </td>
                     <td style={{ padding: "14px 18px", fontFamily: "'JetBrains Mono',monospace", fontSize: 12, fontWeight: 700, color: r?.checkIn ? "var(--gr)" : "var(--txt3)" }}>{fmtTime(r?.checkIn || null)}</td>
@@ -3301,7 +3313,7 @@ function AdminEmps({ token }) {
           <table>
             <thead>
               <tr style={{ background: "linear-gradient(135deg,rgba(91,94,244,0.08),rgba(129,140,248,0.04))" }}>
-                <th>Employee</th><th>ID</th><th>Phone</th><th>Dept</th><th>Status</th><th>Attendance</th><th>Actions</th>
+                <th>Employee</th><th>ID</th><th className="hide-mobile">Phone</th><th className="hide-mobile">Dept</th><th>Status</th><th className="hide-mobile">Attendance</th><th style={{ textAlign: "right", paddingRight: 18 }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -3317,86 +3329,85 @@ function AdminEmps({ token }) {
                     onMouseEnter={e => e.currentTarget.style.background = "rgba(91,94,244,0.05)"}
                     onMouseLeave={e => e.currentTarget.style.background = isFired ? "rgba(248,113,113,0.03)" : "transparent"}>
 
-                    <td style={{ padding: "12px 15px" }}>
+                    <td style={{ padding: "10px 14px" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        <div style={{ width: 36, height: 36, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: `2px solid ${isFired ? "rgba(248,113,113,0.35)" : "rgba(91,94,244,0.3)"}`, boxShadow: `0 0 0 3px ${isFired ? "rgba(248,113,113,0.08)" : "rgba(91,94,244,0.08)"}` }}>
+                        <div style={{ width: 34, height: 34, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: `2px solid ${isFired ? "rgba(248,113,113,0.35)" : "rgba(91,94,244,0.3)"}`, boxShadow: `0 0 0 3px ${isFired ? "rgba(248,113,113,0.08)" : "rgba(91,94,244,0.08)"}` }}>
                           {emp.photo
                             ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover", filter: isFired ? "grayscale(50%)" : "" }} />
-                            : <div style={{ width: "100%", height: "100%", background: isFired ? "linear-gradient(135deg,#f87171,#dc2626)" : "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 900, color: "#fff" }}>{emp.avatar}</div>}
+                            : <div style={{ width: "100%", height: "100%", background: isFired ? "linear-gradient(135deg,#f87171,#dc2626)" : "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900, color: "#fff" }}>{emp.avatar}</div>}
                         </div>
-                        <div>
+                        <div style={{ minWidth: 0 }}>
                           <div style={{ fontWeight: 800, fontSize: 13, opacity: isFired ? 0.5 : 1 }}>{emp.name}</div>
-                          <div style={{ fontSize: 10, color: "var(--txt3)" }}>{emp.email}</div>
+                          <div style={{ fontSize: 10, color: "var(--txt3)", maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{emp.email}</div>
                         </div>
                       </div>
                     </td>
 
-                    <td>
-                      <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: "var(--ac)", background: "rgba(91,94,244,0.1)", border: "1px solid rgba(91,94,244,0.2)", borderRadius: 6, padding: "2px 8px", fontWeight: 700 }}>{emp.id}</span>
+                    <td style={{ padding: "10px 10px" }}>
+                      <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: "var(--ac)", background: "rgba(91,94,244,0.1)", border: "1px solid rgba(91,94,244,0.2)", borderRadius: 6, padding: "2px 6px", fontWeight: 700 }}>{emp.id}</span>
                     </td>
 
-                    <td style={{ fontSize: 12, color: "var(--txt2)" }}>{emp.phone || "—"}</td>
+                    <td className="hide-mobile" style={{ fontSize: 12, color: "var(--txt2)", padding: "10px 10px" }}>{emp.phone || "—"}</td>
 
-                    <td>
+                    <td className="hide-mobile" style={{ padding: "10px 10px" }}>
                       <span style={{ fontSize: 11, fontWeight: 700, color: "var(--txt2)", background: "var(--card2)", border: "1px solid var(--bdr)", borderRadius: 6, padding: "2px 8px" }}>{emp.department}</span>
                     </td>
 
-                    <td><Bdg s={emp.status} /></td>
+                    <td style={{ padding: "10px 10px" }}><Bdg s={emp.status} /></td>
 
-                    <td>
-                      <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 80 }}>
-                        <div style={{ flex: 1, minWidth: 50, height: 6, background: "var(--card2)", border: "1px solid var(--bdr)", borderRadius: 99, overflow: "hidden" }}>
-                          <div style={{ height: "100%", width: `${rate}%`, background: rate >= 85 ? "linear-gradient(90deg,#22d4a0,#059669)" : rate >= 70 ? "linear-gradient(90deg,#fbbf24,#d97706)" : "linear-gradient(90deg,#f87171,#dc2626)", borderRadius: 99, transition: "width .6s ease" }} />
+                    <td className="hide-mobile" style={{ padding: "10px 10px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 70 }}>
+                        <div style={{ flex: 1, minWidth: 40, height: 6, background: "var(--card2)", border: "1px solid var(--bdr)", borderRadius: 99, overflow: "hidden" }}>
+                          <div style={{ height: "100%", width: `${rate}%`, background: rateColor, borderRadius: 99 }} />
                         </div>
                         <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 10, color: rateColor, minWidth: 28, fontWeight: 800 }}>{rate}%</span>
                       </div>
                     </td>
 
-                    <td>
-                      <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                        <button style={{ padding: "4px 9px", borderRadius: 7, border: "1px solid rgba(91,94,244,0.25)", background: "rgba(91,94,244,0.1)", color: "var(--ac)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif" }}
+                    <td style={{ padding: "10px 14px", textAlign: "right" }}>
+                      <div style={{ display: "inline-flex", gap: 4, alignItems: "center", justifyContent: "flex-end" }}>
+                        <button title="Download CSV Report" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(91,94,244,0.25)", background: "rgba(91,94,244,0.1)", color: "var(--ac)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
                           onClick={() => downloadEmpReport(emp)}
                           onMouseEnter={e => e.currentTarget.style.background = "rgba(91,94,244,0.22)"}
                           onMouseLeave={e => e.currentTarget.style.background = "rgba(91,94,244,0.1)"}>
                           <Ic n="doc" s={10} c="var(--ac)" />
                         </button>
                         {isFired ? <>
-                          <button style={{ padding: "4px 9px", borderRadius: 7, border: "1px solid rgba(251,191,36,0.3)", background: "rgba(251,191,36,0.1)", color: "var(--ye)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif" }}
+                          <button title="Reinstate Employee" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(251,191,36,0.3)", background: "rgba(251,191,36,0.1)", color: "var(--ye)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
                             onClick={() => reinstate(emp.id)}
                             onMouseEnter={e => e.currentTarget.style.background = "rgba(251,191,36,0.22)"}
                             onMouseLeave={e => e.currentTarget.style.background = "rgba(251,191,36,0.1)"}>
                             <Ic n="spin2" s={10} c="var(--ye)" />Reinstate
                           </button>
-                          <button style={{ padding: "4px 9px", borderRadius: 7, border: "1px solid rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.1)", color: "var(--re)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif" }}
+                          <button title="Delete Permanently" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.1)", color: "var(--re)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
                             onClick={() => setDelPop(emp)}
                             onMouseEnter={e => e.currentTarget.style.background = "rgba(248,113,113,0.22)"}
                             onMouseLeave={e => e.currentTarget.style.background = "rgba(248,113,113,0.1)"}>
                             <Ic n="trash" s={10} c="var(--re)" />Delete
                           </button>
                         </> : <>
-                            <button style={{ padding: "4px 9px", borderRadius: 7, border: "1px solid rgba(56,189,248,0.3)", background: "rgba(56,189,248,0.1)", color: "#38bdf8", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif" }}
+                            <button title="Enroll Face ID" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(56,189,248,0.3)", background: "rgba(56,189,248,0.1)", color: "#38bdf8", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
                               onClick={() => setEnrollEmpPop(emp)}
                               onMouseEnter={e => e.currentTarget.style.background = "rgba(56,189,248,0.22)"}
                               onMouseLeave={e => e.currentTarget.style.background = "rgba(56,189,248,0.1)"}>
                               📷 Face ID
                             </button>
-                            <button style={{ padding: "4px 9px", borderRadius: 7, border: "1px solid rgba(167,139,250,0.3)", background: "rgba(167,139,250,0.1)", color: "#a78bfa", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif" }}
+                            <button title="Reset Device Binding" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(167,139,250,0.3)", background: "rgba(167,139,250,0.1)", color: "#a78bfa", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
                               onClick={() => resetDevice(emp.id)}
                               onMouseEnter={e => e.currentTarget.style.background = "rgba(167,139,250,0.22)"}
                               onMouseLeave={e => e.currentTarget.style.background = "rgba(167,139,250,0.1)"}>
                               <Ic n="spin2" s={10} c="#a78bfa" />Reset
                             </button>
-                            <button style={{ padding: "4px 9px", borderRadius: 7, border: "1px solid rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.1)", color: "var(--re)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif" }}
-                            onClick={() => setFirePop(emp)}
-                            onMouseEnter={e => e.currentTarget.style.background = "rgba(248,113,113,0.22)"}
-                            onMouseLeave={e => e.currentTarget.style.background = "rgba(248,113,113,0.1)"}>
-                            <Ic n="trash" s={10} c="var(--re)" />Fire
-                          </button>
+                            <button title="Fire Employee" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.1)", color: "var(--re)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
+                              onClick={() => setFirePop(emp)}
+                              onMouseEnter={e => e.currentTarget.style.background = "rgba(248,113,113,0.22)"}
+                              onMouseLeave={e => e.currentTarget.style.background = "rgba(248,113,113,0.1)"}>
+                              <Ic n="trash" s={10} c="var(--re)" />Fire
+                            </button>
                           </>
                         }
                       </div>
                     </td>
-
                   </tr>
                 );
               })}
