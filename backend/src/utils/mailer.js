@@ -1,82 +1,77 @@
+import { Resend } from 'resend';
 import nodemailer from 'nodemailer';
 import dotenv from 'dotenv';
 dotenv.config();
 
-export const sendEmail = async ({ to, subject, text, html }) => {
+const RESEND_API_KEY = process.env.RESEND_API_KEY;
+const isProduction = process.env.NODE_ENV === 'production' || RESEND_API_KEY;
+
+// ── RESEND (Production - HTTPS API, works on Render free tier) ──────────────
+const sendViaResend = async ({ to, subject, html, text }) => {
+  const resend = new Resend(RESEND_API_KEY);
+
+  // Use onboarding@resend.dev until a custom domain is verified on Resend
+  // After verifying attendos.io on Resend dashboard, change to: noreply@attendos.io
+  const FROM = process.env.RESEND_FROM || 'AttendOS <onboarding@resend.dev>';
+
+  console.log(`📧 [Resend] Sending to: ${to} | Subject: ${subject}`);
+
+  const { data, error } = await resend.emails.send({
+    from: FROM,
+    to: [to],
+    subject,
+    html,
+    text,
+  });
+
+  if (error) {
+    console.error('❌ [Resend] Email failed:', error);
+    return { success: false, error: error.message };
+  }
+
+  console.log(`✅ [Resend] Email sent | ID: ${data?.id}`);
+  return { success: true, messageId: data?.id };
+};
+
+// ── NODEMAILER (Local development fallback) ──────────────────────────────────
+const sendViaNodemailer = async ({ to, subject, html, text }) => {
   const cleanUser = (process.env.EMAIL_USER || 'shreymishra084@gmail.com').trim();
-  const cleanPass = (process.env.EMAIL_PASS || 'yhqyubzzycetyygv').replace(/\s+/g, '');
+  const cleanPass = (process.env.EMAIL_PASS || '').replace(/\s+/g, '');
 
-  console.log(`📧 Attempting real email dispatch to: ${to} | Subject: ${subject}`);
+  console.log(`📧 [Nodemailer] Sending to: ${to} | Subject: ${subject}`);
 
-  // 1. Try Primary Transporter (Port 465 SSL)
   try {
-    const primaryTransporter = nodemailer.createTransport({
+    const transporter = nodemailer.createTransport({
       host: 'smtp.gmail.com',
-      port: 465,
-      secure: true,
-      family: 4, // Force IPv4 for Render
-      auth: {
-        user: cleanUser,
-        pass: cleanPass,
-      },
-      connectionTimeout: 8000,
-      socketTimeout: 8000,
-      greetingTimeout: 8000,
+      port: 587,
+      secure: false,
+      requireTLS: true,
+      auth: { user: cleanUser, pass: cleanPass },
+      connectionTimeout: 10000,
+      socketTimeout: 10000,
     });
 
-    const info = await primaryTransporter.sendMail({
+    const info = await transporter.sendMail({
       from: `AttendOS <${cleanUser}>`,
       to,
       subject,
       text,
       html,
-      headers: {
-        'X-Priority': '1',
-        'X-MSMail-Priority': 'High',
-        'Importance': 'high'
-      }
     });
 
-    console.log('✅ Email successfully sent via SSL Port 465 to %s | MessageID: %s', to, info.messageId);
-    return { success: true, messageId: info.messageId, response: info.response };
-  } catch (sslErr) {
-    console.warn('⚠️ Port 465 SSL failed/timed out. Switching to Fallback Port 587 STARTTLS:', sslErr.message);
-
-    // 2. Retry with Secondary Transporter (Port 587 STARTTLS)
-    try {
-      const fallbackTransporter = nodemailer.createTransport({
-        host: 'smtp.gmail.com',
-        port: 587,
-        secure: false, // STARTTLS
-        requireTLS: true,
-        family: 4,
-        auth: {
-          user: cleanUser,
-          pass: cleanPass,
-        },
-        connectionTimeout: 10000,
-        socketTimeout: 10000,
-        greetingTimeout: 10000,
-      });
-
-      const info = await fallbackTransporter.sendMail({
-        from: `AttendOS <${cleanUser}>`,
-        to,
-        subject,
-        text,
-        html,
-        headers: {
-          'X-Priority': '1',
-          'X-MSMail-Priority': 'High',
-          'Importance': 'high'
-        }
-      });
-
-      console.log('✅ Email successfully sent via STARTTLS Port 587 to %s | MessageID: %s', to, info.messageId);
-      return { success: true, messageId: info.messageId, response: info.response };
-    } catch (fallbackErr) {
-      console.error('❌ Both SMTP Port 465 and Port 587 failed:', fallbackErr.message || fallbackErr);
-      return { success: false, error: fallbackErr.message };
-    }
+    console.log(`✅ [Nodemailer] Email sent | MessageID: ${info.messageId}`);
+    return { success: true, messageId: info.messageId };
+  } catch (err) {
+    console.error('❌ [Nodemailer] Email failed:', err.message);
+    return { success: false, error: err.message };
   }
+};
+
+// ── PUBLIC SEND FUNCTION ─────────────────────────────────────────────────────
+export const sendEmail = async ({ to, subject, text, html }) => {
+  if (isProduction && RESEND_API_KEY) {
+    return sendViaResend({ to, subject, html, text });
+  }
+  // Local dev: try nodemailer
+  return sendViaNodemailer({ to, subject, html, text });
 };
