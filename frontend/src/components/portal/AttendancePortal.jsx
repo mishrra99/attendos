@@ -4,6 +4,7 @@ import {
   RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Area, AreaChart
 } from "recharts";
+import FaceScannerModal from "../ui/FaceScannerModal";
 const API = "/api";
 const apiCall = async (endpoint, method = "GET", body = null, token = null) => {
   const headers = { "Content-Type": "application/json" };
@@ -1816,9 +1817,21 @@ function EmpDash({ user, token, setActive, onUserUpdate }) {
   const [photoFile, setPhotoFile] = useState(null);
   const [phOk, setPhOk] = useState(""); const [phErr, setPhErr] = useState("");
   const [phLd, setPhLd] = useState(false);
+  const [showFaceScanModal, setShowFaceScanModal] = useState(false);
   const fileRef = useRef();
   useEffect(() => { apiCall("/attendance/my", "GET", null, token).then(setAtt).finally(() => setLd(false)); }, [token]);
   useEffect(() => { if (!photoFile) setPhotoPreview(user.photo || null); }, [user.photo]);
+
+  const handleFaceCheckin = async (descriptor) => {
+    try {
+      const res = await apiCall("/attendance/face-checkin", "POST", { descriptor }, token);
+      setAtt(p => [res, ...p]);
+      alert("✅ AI Face Check-in Successful! Status: " + res.status);
+      setShowFaceScanModal(false);
+    } catch (e) {
+      alert("❌ " + (e.message || "Face check-in failed"));
+    }
+  };
 
   const onPhotoSelect = (e) => {
     const file = e.target.files[0]; if (!file) return;
@@ -2124,6 +2137,23 @@ function EmpDash({ user, token, setActive, onUserUpdate }) {
               <div style={{ fontSize: 10, color: "var(--txt3)", fontWeight: 600 }}>Grace: 30 min</div>
             </div>
           </div>
+          {/* AI Face Checkin Button */}
+          {!today?.checkIn && (
+            <button
+              style={{
+                width: "100%", padding: "14px", borderRadius: 16, border: "none", cursor: "pointer",
+                fontFamily: "'Nunito',sans-serif", fontSize: 14, fontWeight: 900,
+                display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+                background: "linear-gradient(135deg,#5b5ef4,#818cf8)", color: "#fff",
+                boxShadow: "0 6px 20px rgba(91,94,244,0.35)", marginBottom: 10,
+                transition: "all .2s"
+              }}
+              onClick={() => setShowFaceScanModal(true)}
+            >
+              📷 AI Face Check-in 🤖
+            </button>
+          )}
+
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
             <button
               style={{ padding: "15px 10px", borderRadius: 16, border: "none", cursor: !!today?.checkIn ? "not-allowed" : "pointer", fontFamily: "'Nunito',sans-serif", fontSize: 14, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, transition: "all .22s", background: !!today?.checkIn ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg,#0bcc8e,#06a06e)", color: !!today?.checkIn ? "var(--txt3)" : "#fff", boxShadow: !!today?.checkIn ? "none" : "0 8px 24px rgba(11,204,142,0.28)", opacity: !!today?.checkIn ? 0.5 : 1, overflow: "hidden" }}
@@ -2144,6 +2174,15 @@ function EmpDash({ user, token, setActive, onUserUpdate }) {
           </div>
         </div>
       </div>
+
+      <FaceScannerModal
+        isOpen={showFaceScanModal}
+        onClose={() => setShowFaceScanModal(false)}
+        onCapture={handleFaceCheckin}
+        mode="scan"
+        title="AI Face Check-in 🤖"
+        subtitle="Position your face in the camera frame to mark attendance"
+      />
 
       <div className="card" style={{ background: rate >= 85 ? "linear-gradient(135deg,rgba(34,212,160,0.06),rgba(5,150,105,0.03))" : rate >= 70 ? "linear-gradient(135deg,rgba(251,191,36,0.06),rgba(217,119,6,0.03))" : "linear-gradient(135deg,rgba(248,113,113,0.06),rgba(220,38,38,0.03))" }}>
         <div className="rate-row">
@@ -3095,9 +3134,22 @@ function AdminEmps({ token }) {
   const [emps, setEmps] = useState([]); const [att, setAtt] = useState([]); const [q, setQ] = useState("");
   const [showAdd, setShowAdd] = useState(false); const [firePop, setFirePop] = useState(null);
   const [delPop, setDelPop] = useState(null);
+  const [enrollEmpPop, setEnrollEmpPop] = useState(null);
   const [ld, setLd] = useState(true); const [addErr, setAddErr] = useState(""); const [addOk, setAddOk] = useState("");
   const [form, setForm] = useState({ id: "", name: "", phone: "", password: "", department: "Engineering" });
   useEffect(() => { Promise.all([apiCall("/auth/employees", "GET", null, token), apiCall("/attendance", "GET", null, token)]).then(([e, a]) => { setEmps(e); setAtt(a); }).finally(() => setLd(false)); }, [token]);
+  
+  const handleEnrollFace = async (descriptor) => {
+    if (!enrollEmpPop) return;
+    try {
+      await apiCall(`/auth/employees/${enrollEmpPop.id}/face`, "PUT", { descriptor }, token);
+      setAddOk(`Face ID enrolled successfully for ${enrollEmpPop.name}!`);
+      setTimeout(() => setAddOk(""), 5000);
+      setEnrollEmpPop(null);
+    } catch (e) {
+      alert("Face enrollment failed: " + e.message);
+    }
+  };
   const add = async () => {
     setAddErr(""); if (!form.id || !form.name || !form.password) { setAddErr("ID, Name & Password required."); return; }
     if (form.password.length < 4) { setAddErr("Password min 4 chars."); return; }
@@ -3225,11 +3277,17 @@ function AdminEmps({ token }) {
                             <Ic n="trash" s={10} c="var(--re)" />Delete
                           </button>
                         </> : <>
+                            <button style={{ padding: "4px 9px", borderRadius: 7, border: "1px solid rgba(56,189,248,0.3)", background: "rgba(56,189,248,0.1)", color: "#38bdf8", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif" }}
+                              onClick={() => setEnrollEmpPop(emp)}
+                              onMouseEnter={e => e.currentTarget.style.background = "rgba(56,189,248,0.22)"}
+                              onMouseLeave={e => e.currentTarget.style.background = "rgba(56,189,248,0.1)"}>
+                              📷 Face ID
+                            </button>
                             <button style={{ padding: "4px 9px", borderRadius: 7, border: "1px solid rgba(167,139,250,0.3)", background: "rgba(167,139,250,0.1)", color: "#a78bfa", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif" }}
                               onClick={() => resetDevice(emp.id)}
                               onMouseEnter={e => e.currentTarget.style.background = "rgba(167,139,250,0.22)"}
                               onMouseLeave={e => e.currentTarget.style.background = "rgba(167,139,250,0.1)"}>
-                              <Ic n="spin2" s={10} c="#a78bfa" />Reset Device
+                              <Ic n="spin2" s={10} c="#a78bfa" />Reset
                             </button>
                             <button style={{ padding: "4px 9px", borderRadius: 7, border: "1px solid rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.1)", color: "var(--re)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif" }}
                             onClick={() => setFirePop(emp)}
@@ -3290,6 +3348,15 @@ function AdminEmps({ token }) {
           </div>
         </div>
       )}
+      {/* Face Scanner Modal for Admin Employee Face Registration */}
+      <FaceScannerModal
+        isOpen={!!enrollEmpPop}
+        onClose={() => setEnrollEmpPop(null)}
+        onCapture={handleEnrollFace}
+        mode="enroll"
+        title={`Enroll Face ID: ${enrollEmpPop?.name || ""}`}
+        subtitle="Position employee face in camera frame to register Face ID"
+      />
     </div>
   );
 }

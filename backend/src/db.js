@@ -24,8 +24,9 @@ ScheduledReport.belongsTo(User, { foreignKey: 'userId' });
 // ── Safe column migration helper ──────────────────────────────────────────────
 const runMigrations = async () => {
   const migrations = [
-    // User model: trialUsed
+    // User model: trialUsed and faceDescriptor
     `ALTER TABLE "Users" ADD COLUMN IF NOT EXISTS "trialUsed" BOOLEAN NOT NULL DEFAULT false`,
+    `ALTER TABLE "Users" ADD COLUMN IF NOT EXISTS "faceDescriptor" JSONB`,
 
     // Subscription model: new fields
     `ALTER TABLE "Subscriptions" ADD COLUMN IF NOT EXISTS "planType" VARCHAR(255) DEFAULT 'free_trial'`,

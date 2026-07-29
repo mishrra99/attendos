@@ -46,6 +46,11 @@ const User = sequelize.define('User', {
     type: DataTypes.BOOLEAN,
     defaultValue: false,
     allowNull: false
+  },
+  // AI Face recognition 128-float vector descriptor
+  faceDescriptor: {
+    type: DataTypes.JSONB,
+    allowNull: true
   }
 }, {
   hooks: {

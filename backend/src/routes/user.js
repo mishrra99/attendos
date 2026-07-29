@@ -143,6 +143,29 @@ router.post('/profile', authMiddleware, async (req, res) => {
   }
 })
 
+// PUT /api/user/face-descriptor - Save or update user face descriptor
+router.put('/face-descriptor', authMiddleware, async (req, res) => {
+  const { descriptor } = req.body
+  const user = req.user
+
+  if (!descriptor || !Array.isArray(descriptor) || descriptor.length !== 128) {
+    return res.status(400).json({ success: false, message: 'Invalid face descriptor format.' })
+  }
+
+  try {
+    user.faceDescriptor = descriptor
+    await user.save()
+
+    res.json({
+      success: true,
+      message: 'Face ID enrolled successfully! You can now log in using Face AI.'
+    })
+  } catch (error) {
+    console.error('❌ Face enrollment error:', error)
+    res.status(500).json({ success: false, message: 'Failed to enroll Face ID.' })
+  }
+})
+
 // GET /api/user/schedule - Get scheduled report status
 router.get('/schedule', authMiddleware, async (req, res) => {
   try {

@@ -140,6 +140,8 @@ await query(`ALTER TABLE portal_users ADD COLUMN IF NOT EXISTS "companyLogo" TEX
 await query(`ALTER TABLE attendance ADD COLUMN IF NOT EXISTS "lunchOut" TEXT`);
 await query(`ALTER TABLE attendance ADD COLUMN IF NOT EXISTS "lunchIn" TEXT`);
 await query(`ALTER TABLE attendance ADD COLUMN IF NOT EXISTS "lunchLate" BOOLEAN DEFAULT false`);
+await query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS "faceDescriptor" TEXT`);
+await query(`ALTER TABLE portal_users ADD COLUMN IF NOT EXISTS "faceDescriptor" TEXT`);
 
 await query(`UPDATE users SET "tenantId" = 'system-test' WHERE "tenantId" IS NULL`);
 await query(`UPDATE attendance SET "tenantId" = 'system-test' WHERE "tenantId" IS NULL`);
@@ -312,6 +314,72 @@ app.post('/api/auth/employee-login', async (req, res) => {
       res.json({ token, user: safeUser });
     } catch (e) { res.status(500).json({ msg: e.message }); }
   });
+
+// Portal face login
+app.post('/api/auth/portal-face-login', async (req, res) => {
+  try {
+    const { descriptor, tenantId } = req.body;
+    if (!descriptor || !Array.isArray(descriptor) || descriptor.length !== 128) {
+      return res.status(400).json({ msg: 'Invalid face descriptor' });
+    }
+
+    let usersRes;
+    if (tenantId) {
+      usersRes = await query('SELECT * FROM portal_users WHERE "faceDescriptor" IS NOT NULL AND "tenantId"=$1', [tenantId]);
+      if (usersRes.rows.length === 0) {
+        usersRes = await query('SELECT * FROM users WHERE "faceDescriptor" IS NOT NULL AND "tenantId"=$1', [tenantId]);
+      }
+    } else {
+      usersRes = await query('SELECT * FROM portal_users WHERE "faceDescriptor" IS NOT NULL');
+    }
+
+    let bestMatch = null;
+    let minDistance = Infinity;
+
+    for (const u of usersRes.rows) {
+      const stored = typeof u.faceDescriptor === 'string' ? JSON.parse(u.faceDescriptor) : u.faceDescriptor;
+      let dist = Infinity;
+      if (Array.isArray(stored) && stored.length === 128) {
+        let sum = 0;
+        for (let i = 0; i < 128; i++) {
+          const diff = descriptor[i] - stored[i];
+          sum += diff * diff;
+        }
+        dist = Math.sqrt(sum);
+      }
+      if (dist < minDistance) {
+        minDistance = dist;
+        bestMatch = u;
+      }
+    }
+
+    if (!bestMatch || minDistance >= 0.45) {
+      return res.status(401).json({ msg: 'Face not recognized. Please sign in with ID and password.' });
+    }
+
+    if (bestMatch.status === 'fired') {
+      return res.status(403).json({ msg: 'FIRED' });
+    }
+
+    const token = jwt.sign({ id: bestMatch.id, role: bestMatch.role, tenantId: bestMatch.tenantId }, JWT_SECRET, { expiresIn: '8h' });
+    const { password: _, ...safeUser } = bestMatch;
+    res.json({ token, user: safeUser });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// Admin/Employee enroll face descriptor
+app.put('/api/auth/employees/:id/face', auth, async (req, res) => {
+  try {
+    const { descriptor } = req.body;
+    if (!descriptor || !Array.isArray(descriptor) || descriptor.length !== 128) {
+      return res.status(400).json({ msg: 'Invalid face descriptor format.' });
+    }
+    const descStr = JSON.stringify(descriptor);
+    await query('UPDATE portal_users SET "faceDescriptor"=$1 WHERE id=$2 AND "tenantId"=$3', [descStr, req.params.id, req.user.tenantId]);
+    await query('UPDATE users SET "faceDescriptor"=$1 WHERE id=$2 AND "tenantId"=$3', [descStr, req.params.id, req.user.tenantId]);
+    res.json({ msg: 'Face ID enrolled successfully!' });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
 
 // Admin login
 app.post('/api/auth/admin-login', async (req, res) => {
@@ -612,6 +680,76 @@ await query(
 );
 const r = await query('SELECT * FROM attendance WHERE id=$1 AND "tenantId"=$2', [id, req.user.tenantId]);
 res.json(r.rows[0]);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// AI Face Check-in (Plan gated)
+app.post('/api/attendance/face-checkin', auth, async (req, res) => {
+  try {
+    const { descriptor } = req.body;
+    if (!descriptor || !Array.isArray(descriptor) || descriptor.length !== 128) {
+      return res.status(400).json({ msg: 'Invalid face descriptor format.' });
+    }
+
+    // Check Plan features
+    const { getUserSubscription, PLAN_FEATURES } = await import('./middleware/subscription.js');
+    const sub = await getUserSubscription(req.user.tenantId);
+    if (!sub || !['active', 'trial'].includes(sub.status) || (sub.expiryDate && new Date(sub.expiryDate) <= new Date())) {
+      return res.status(403).json({ msg: 'Active subscription required for AI Face Check-in.' });
+    }
+    const features = PLAN_FEATURES[sub.planType] || PLAN_FEATURES.starter;
+    if (!features.aiRecognition) {
+      return res.status(403).json({ msg: 'AI Face Recognition requires Pro or Enterprise plan. Upgrade to unlock.' });
+    }
+
+    // Verify employee's stored face descriptor
+    const empRes = await query('SELECT "faceDescriptor", name, department FROM portal_users WHERE id=$1 AND "tenantId"=$2', [req.user.id, req.user.tenantId]);
+    const emp = empRes.rows[0];
+    if (!emp || !emp.faceDescriptor) {
+      return res.status(400).json({ msg: 'No Face ID enrolled for your account. Please ask Admin to enroll your Face ID first.' });
+    }
+
+    const stored = typeof emp.faceDescriptor === 'string' ? JSON.parse(emp.faceDescriptor) : emp.faceDescriptor;
+    let dist = Infinity;
+    if (Array.isArray(stored) && stored.length === 128) {
+      let sum = 0;
+      for (let i = 0; i < 128; i++) {
+        const diff = descriptor[i] - stored[i];
+        sum += diff * diff;
+      }
+      dist = Math.sqrt(sum);
+    }
+
+    if (dist >= 0.45) {
+      return res.status(401).json({ msg: 'Face verification failed! Face does not match registered employee profile.' });
+    }
+
+    // Mark check-in
+    const today = getTodayStr();
+    const exists = await query('SELECT * FROM attendance WHERE "employeeId"=$1 AND date=$2 AND "tenantId"=$3', [req.user.id, today, req.user.tenantId]);
+    if (exists.rows.length > 0) {
+      if (exists.rows[0].status === 'Absent' && !exists.rows[0].checkIn) {
+        await query('DELETE FROM attendance WHERE "employeeId"=$1 AND date=$2 AND "tenantId"=$3', [req.user.id, today, req.user.tenantId]);
+      } else {
+        return res.status(400).json({ msg: 'Already checked in today' });
+      }
+    }
+
+    const time = getTimeStr();
+    const status = getAttendanceStatus(time);
+    if (status === 'TooEarly') {
+      return res.status(400).json({ msg: 'TOO_EARLY', reason: 'Check-in starts at 10:00 AM only.' });
+    }
+
+    const id = uid();
+    const finalStatus = (status === 'HalfDay' || status === 'Blocked') ? 'Half Day' : status;
+    await query(
+      'INSERT INTO attendance (id,"employeeId","employeeName",department,date,"checkIn",status,"tenantId") VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [id, req.user.id, emp.name, emp.department || 'General', today, time, finalStatus, req.user.tenantId]
+    );
+
+    const r = await query('SELECT * FROM attendance WHERE id=$1 AND "tenantId"=$2', [id, req.user.tenantId]);
+    res.json({ ...r.rows[0], faceVerified: true });
   } catch (e) { res.status(500).json({ msg: e.message }); }
 });
 

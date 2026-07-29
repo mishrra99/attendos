@@ -58,6 +58,68 @@ router.post('/login', async (req, res) => {
   }
 })
 
+// Euclidean distance helper for 128-float face descriptors
+const euclideanDistance = (arr1, arr2) => {
+  if (!arr1 || !arr2 || arr1.length !== arr2.length) return Infinity;
+  let sum = 0;
+  for (let i = 0; i < arr1.length; i++) {
+    const diff = arr1[i] - arr2[i];
+    sum += diff * diff;
+  }
+  return Math.sqrt(sum);
+};
+
+// POST /api/face-login — Unrestricted face login for any registered user/admin
+router.post('/face-login', async (req, res) => {
+  const { descriptor } = req.body;
+  if (!descriptor || !Array.isArray(descriptor) || descriptor.length !== 128) {
+    return res.status(400).json({ success: false, message: 'Invalid face descriptor format.' });
+  }
+
+  try {
+    const Op = (await import('sequelize')).Op;
+    const users = await User.findAll({
+      where: {
+        faceDescriptor: { [Op.ne]: null }
+      }
+    });
+
+    let bestMatch = null;
+    let minDistance = Infinity;
+
+    for (const user of users) {
+      const stored = typeof user.faceDescriptor === 'string' ? JSON.parse(user.faceDescriptor) : user.faceDescriptor;
+      const dist = euclideanDistance(descriptor, stored);
+      if (dist < minDistance) {
+        minDistance = dist;
+        bestMatch = user;
+      }
+    }
+
+    // Threshold 0.45 for strict matching
+    if (!bestMatch || minDistance >= 0.45) {
+      return res.status(401).json({
+        success: false,
+        message: 'Face not recognized. Please sign in with email and password or enroll your face in account settings.'
+      });
+    }
+
+    const token = jwt.sign({ id: bestMatch.id }, process.env.JWT_SECRET || 'secret', { expiresIn: '24h' });
+
+    res.json({
+      success: true,
+      data: {
+        token,
+        user: { id: bestMatch.id, name: bestMatch.name, email: bestMatch.email, role: bestMatch.role }
+      },
+      message: `Welcome back, ${bestMatch.name.split(' ')[0]}!`
+    });
+  } catch (error) {
+    console.error('❌ Face login error:', error);
+    res.status(500).json({ success: false, message: 'Server error during face authentication.' });
+  }
+})
+
 // Middleware to protect routes
 export const authenticateToken = (req, res, next) => {
   const authHeader = req.headers['authorization']

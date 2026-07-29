@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { User, CreditCard, Calendar, TrendingUp, Zap, Clock, ShieldCheck, X, Mail, Lock, Settings, FileText, CheckCircle2, Copy, ExternalLink, Eye, EyeOff, AlertTriangle, ArrowRight } from 'lucide-react';
+import { User, CreditCard, Calendar, TrendingUp, Zap, Clock, ShieldCheck, X, Mail, Lock, Settings, FileText, CheckCircle2, Copy, ExternalLink, Eye, EyeOff, AlertTriangle, ArrowRight, Camera } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -9,11 +9,13 @@ import Skeleton from '../ui/Skeleton';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { useSoundEffect } from '../../hooks/useSoundEffect';
+import FaceScannerModal from '../ui/FaceScannerModal';
 
 export default function Dashboard() {
   const [currentUser, setCurrentUser] = useState(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [showEnrollFaceModal, setShowEnrollFaceModal] = useState(false);
   const [loading, setLoading] = useState(false);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [showPortalPass, setShowPortalPass] = useState(false);
@@ -195,6 +197,29 @@ export default function Dashboard() {
       toast.error('Network error.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleEnrollFace = async (descriptor) => {
+    const enrollToast = toast.loading('Saving Face ID...');
+    try {
+      const res = await fetch('/api/user/face-descriptor', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        },
+        body: JSON.stringify({ descriptor }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success(data.message || 'Face ID enrolled successfully!', { id: enrollToast });
+        playSound('success');
+      } else {
+        toast.error(data.message || 'Face enrollment failed', { id: enrollToast });
+      }
+    } catch (err) {
+      toast.error('Network error during face enrollment', { id: enrollToast });
     }
   };
 
@@ -528,6 +553,20 @@ export default function Dashboard() {
                         <input type="password" placeholder="Leave blank to keep current" className="w-full pl-12 pr-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:ring-2 ring-indigo-500 outline-none transition-all text-theme-primary placeholder-white/20" value={profileForm.password} onChange={e => setProfileForm({...profileForm, password: e.target.value})} />
                       </div>
                     </div>
+                    <div className="pt-2 border-t border-white/10">
+                      <label className="text-xs font-semibold text-theme-tertiary uppercase tracking-wider mb-2 block">Face AI Authentication</label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowProfileModal(false);
+                          setShowEnrollFaceModal(true);
+                        }}
+                        className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-500/20 via-purple-500/20 to-pink-500/20 hover:from-indigo-500/30 border border-indigo-500/30 text-indigo-300 font-bold text-xs flex items-center justify-center gap-2 transition-all"
+                      >
+                        <Camera size={16} />
+                        <span>Enroll / Update Face ID 🤖</span>
+                      </button>
+                    </div>
                     <button type="submit" disabled={loading} className="btn-primary w-full py-4 mt-2 font-bold group flex justify-center items-center gap-2" {...recoilProps}>
                       {loading ? 'Saving...' : 'Save Changes'}
                     </button>
@@ -560,6 +599,16 @@ export default function Dashboard() {
         </AnimatePresence>,
         document.body
       )}
+
+      {/* Face Scanner Enrollment Modal */}
+      <FaceScannerModal
+        isOpen={showEnrollFaceModal}
+        onClose={() => setShowEnrollFaceModal(false)}
+        onCapture={handleEnrollFace}
+        mode="enroll"
+        title="Enroll Face ID 🤖"
+        subtitle="Position your face in the frame to register Face AI Login"
+      />
     </div>
   );
 }
