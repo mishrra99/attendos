@@ -786,6 +786,201 @@ app.put('/api/leave/:id', auth, adminOnly, async (req, res) => {
   } catch (e) { res.status(500).json({ msg: e.message }); }
 });
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// ANALYTICS ROUTES
+// ═══════════════════════════════════════════════════════════════════════════════
+
+// GET /api/analytics/overview — Summary stats
+app.get('/api/analytics/overview', auth, adminOnly, async (req, res) => {
+  try {
+    const tenantId = req.user.tenantId;
+    const today = getTodayStr();
+
+    // Total active employees
+    const empR = await query(
+      'SELECT COUNT(*) as count FROM users WHERE role=$1 AND "tenantId"=$2 AND status=$3',
+      ['employee', tenantId, 'active']
+    );
+    const totalEmployees = parseInt(empR.rows[0]?.count || 0);
+
+    // Today's attendance breakdown
+    const todayR = await query(
+      'SELECT status, COUNT(*) as count FROM attendance WHERE date=$1 AND "tenantId"=$2 GROUP BY status',
+      [today, tenantId]
+    );
+    const todayStats = { Present: 0, Late: 0, HalfDay: 0, Absent: 0 };
+    todayR.rows.forEach(r => {
+      const s = r.status === 'Half Day' ? 'HalfDay' : r.status;
+      if (s in todayStats) todayStats[s] = parseInt(r.count);
+    });
+    todayStats.Absent = Math.max(0, totalEmployees - todayStats.Present - todayStats.Late - todayStats.HalfDay);
+
+    // On leave today
+    const leaveR = await query(
+      'SELECT COUNT(*) as count FROM leaves WHERE status=$1 AND "tenantId"=$2 AND "startDate"<=$3 AND "endDate">=$3',
+      ['Approved', tenantId, today]
+    );
+    const onLeave = parseInt(leaveR.rows[0]?.count || 0);
+
+    // This month stats
+    const now = new Date();
+    const monthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    const monthR = await query(
+      'SELECT status, COUNT(*) as count FROM attendance WHERE date>=$1 AND date<=$2 AND "tenantId"=$3 GROUP BY status',
+      [monthStart, today, tenantId]
+    );
+    const monthStats = { Present: 0, Late: 0, HalfDay: 0 };
+    monthR.rows.forEach(r => {
+      const s = r.status === 'Half Day' ? 'HalfDay' : r.status;
+      if (s in monthStats) monthStats[s] = parseInt(r.count);
+    });
+
+    res.json({
+      totalEmployees,
+      today: { ...todayStats, onLeave },
+      month: monthStats,
+      attendanceRate: totalEmployees > 0
+        ? Math.round(((todayStats.Present + todayStats.Late) / totalEmployees) * 100)
+        : 0,
+    });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// GET /api/analytics/daily?days=30 — Daily attendance rate for last N days
+app.get('/api/analytics/daily', auth, adminOnly, async (req, res) => {
+  try {
+    const tenantId = req.user.tenantId;
+    const days = Math.min(parseInt(req.query.days) || 30, 90);
+
+    const empR = await query(
+      'SELECT COUNT(*) as count FROM users WHERE role=$1 AND "tenantId"=$2 AND status=$3',
+      ['employee', tenantId, 'active']
+    );
+    const totalEmployees = parseInt(empR.rows[0]?.count || 1);
+
+    const attR = await query(
+      `SELECT date, status, COUNT(*) as count
+       FROM attendance
+       WHERE "tenantId"=$1
+         AND date >= (CURRENT_DATE - INTERVAL '90 days')::text
+       GROUP BY date, status
+       ORDER BY date ASC`,
+      [tenantId]
+    );
+
+    const dateMap = {};
+    attR.rows.forEach(r => {
+      if (!dateMap[r.date]) dateMap[r.date] = { Present: 0, Late: 0, HalfDay: 0, Absent: 0 };
+      const s = r.status === 'Half Day' ? 'HalfDay' : r.status;
+      if (['Present', 'Late', 'HalfDay'].includes(s)) {
+        dateMap[r.date][s] = parseInt(r.count);
+      }
+    });
+
+    const result = [];
+    for (let i = days - 1; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const dateStr = d.toISOString().split('T')[0];
+      const day = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+      const stats = dateMap[dateStr] || { Present: 0, Late: 0, HalfDay: 0, Absent: 0 };
+      const marked = stats.Present + stats.Late + stats.HalfDay;
+      stats.Absent = Math.max(0, totalEmployees - marked);
+      const rate = totalEmployees > 0 ? Math.round((marked / totalEmployees) * 100) : 0;
+      result.push({ date: dateStr, day, ...stats, rate, total: totalEmployees });
+    }
+
+    res.json(result);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// GET /api/analytics/department — Attendance by department
+app.get('/api/analytics/department', auth, adminOnly, async (req, res) => {
+  try {
+    const tenantId = req.user.tenantId;
+    const today = getTodayStr();
+    const monthStart = (() => {
+      const n = new Date();
+      return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-01`;
+    })();
+
+    const deptEmpR = await query(
+      'SELECT department, COUNT(*) as total FROM users WHERE role=$1 AND "tenantId"=$2 AND status=$3 GROUP BY department',
+      ['employee', tenantId, 'active']
+    );
+
+    const deptAttR = await query(
+      `SELECT department, COUNT(*) as attended
+       FROM attendance
+       WHERE "tenantId"=$1 AND date>=$2 AND date<=$3
+         AND status IN ('Present','Late','Half Day','HalfDay')
+       GROUP BY department`,
+      [tenantId, monthStart, today]
+    );
+
+    const attMap = {};
+    deptAttR.rows.forEach(r => { attMap[r.department] = parseInt(r.attended); });
+
+    const result = deptEmpR.rows.map(r => {
+      const dept = r.department || 'General';
+      const total = parseInt(r.total);
+      const attended = attMap[dept] || 0;
+      const today2 = new Date();
+      const workingDays = today2.getDate();
+      const maxExpected = total * workingDays;
+      const rate = maxExpected > 0 ? Math.round((attended / maxExpected) * 100) : 0;
+      return { department: dept, total, attended, rate: Math.min(rate, 100) };
+    }).sort((a, b) => b.rate - a.rate);
+
+    res.json(result);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// GET /api/analytics/top-performers?limit=5 — Best attendance employees
+app.get('/api/analytics/top-performers', auth, adminOnly, async (req, res) => {
+  try {
+    const tenantId = req.user.tenantId;
+    const limit = Math.min(parseInt(req.query.limit) || 5, 20);
+    const monthStart = (() => {
+      const n = new Date();
+      return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-01`;
+    })();
+    const today = getTodayStr();
+
+    const r = await query(
+      `SELECT pa."employeeId", pa."employeeName", pa.department,
+              COUNT(*) FILTER (WHERE pa.status='Present') as present,
+              COUNT(*) FILTER (WHERE pa.status='Late') as late,
+              COUNT(*) FILTER (WHERE pa.status='Half Day' OR pa.status='HalfDay') as halfday,
+              COUNT(*) as total_days,
+              pu.photo, pu.avatar
+       FROM attendance pa
+       LEFT JOIN users pu ON pu.id = pa."employeeId" AND pu."tenantId" = pa."tenantId"
+       WHERE pa."tenantId"=$1 AND pa.date>=$2 AND pa.date<=$3
+       GROUP BY pa."employeeId", pa."employeeName", pa.department, pu.photo, pu.avatar
+       ORDER BY (COUNT(*) FILTER (WHERE pa.status='Present') + COUNT(*) FILTER (WHERE pa.status='Late')) DESC
+       LIMIT $4`,
+      [tenantId, monthStart, today, limit]
+    );
+
+    const workingDays = new Date().getDate();
+    const result = r.rows.map(e => ({
+      id: e.employeeId,
+      name: e.employeeName,
+      department: e.department,
+      present: parseInt(e.present),
+      late: parseInt(e.late),
+      halfday: parseInt(e.halfday),
+      totalDays: parseInt(e.total_days),
+      rate: workingDays > 0 ? Math.round(((parseInt(e.present) + parseInt(e.late)) / workingDays) * 100) : 0,
+      photo: e.photo,
+      avatar: e.avatar,
+    }));
+
+    res.json(result);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
 
 export const initPortalDB = initDB;
 export { checkAndMarkAbsent, checkAndMarkHalfDay };
