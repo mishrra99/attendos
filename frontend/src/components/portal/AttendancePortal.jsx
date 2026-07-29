@@ -1816,8 +1816,12 @@ function EmpDash({ user, token, setActive, onUserUpdate }) {
   const [photoPreview, setPhotoPreview] = useState(user.photo || null);
   const [photoFile, setPhotoFile] = useState(null);
   const [phOk, setPhOk] = useState(""); const [phErr, setPhErr] = useState("");
-  const [phLd, setPhLd] = useState(false);
   const [showFaceScanModal, setShowFaceScanModal] = useState(false);
+  const [showSelfEnrollModal, setShowSelfEnrollModal] = useState(false);
+  const [passPromptModal, setPassPromptModal] = useState(false);
+  const [empPassInput, setEmpPassInput] = useState("");
+  const [hasFaceEnrolled, setHasFaceEnrolled] = useState(!!user.faceDescriptor);
+
   const fileRef = useRef();
   useEffect(() => { apiCall("/attendance/my", "GET", null, token).then(setAtt).finally(() => setLd(false)); }, [token]);
   useEffect(() => { if (!photoFile) setPhotoPreview(user.photo || null); }, [user.photo]);
@@ -1830,6 +1834,18 @@ function EmpDash({ user, token, setActive, onUserUpdate }) {
       setShowFaceScanModal(false);
     } catch (e) {
       alert("❌ " + (e.message || "Face check-in failed"));
+    }
+  };
+
+  const handleSelfEnrollFace = async (descriptor) => {
+    try {
+      await apiCall("/auth/employee/my-face", "PUT", { descriptor, password: empPassInput }, token);
+      alert("✅ Face ID enrolled successfully!");
+      setHasFaceEnrolled(true);
+      setShowSelfEnrollModal(false);
+      setEmpPassInput("");
+    } catch (e) {
+      alert("❌ " + (e.message || "Face enrollment failed"));
     }
   };
 
@@ -2056,6 +2072,87 @@ function EmpDash({ user, token, setActive, onUserUpdate }) {
         {phErr && <div className="alert-err" style={{ marginTop: 12, marginBottom: 0 }}><Ic n="x" s={13} />{phErr}</div>}
         {phOk && <div className="alert-ok" style={{ marginTop: 12, marginBottom: 0 }}><Ic n="ok" s={13} />{phOk}</div>}
       </div>
+
+      {/* Self Face ID Registration Card */}
+      <div style={{
+        background: "var(--card)", border: "1px solid rgba(91,94,244,0.18)",
+        borderRadius: 22, padding: "16px 20px", marginBottom: 16,
+        display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{ width: 40, height: 40, borderRadius: 12, background: "rgba(91,94,244,0.12)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>
+            🤖
+          </div>
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 900, color: "var(--txt)" }}>AI Face ID Registration</div>
+            <div style={{ fontSize: 11, color: "var(--txt3)" }}>
+              {hasFaceEnrolled ? "✅ Face ID is registered and active" : "🔒 Face ID is not registered yet"}
+            </div>
+          </div>
+        </div>
+        <button
+          style={{
+            padding: "8px 16px", borderRadius: 12, border: "1px solid rgba(91,94,244,0.3)",
+            background: "linear-gradient(135deg,rgba(91,94,244,0.15),rgba(129,140,248,0.1))",
+            color: "var(--ac)", fontSize: 12, fontWeight: 800, cursor: "pointer",
+            fontFamily: "'Nunito',sans-serif", display: "flex", alignItems: "center", gap: 6
+          }}
+          onClick={() => {
+            if (hasFaceEnrolled) {
+              setPassPromptModal(true);
+            } else {
+              setShowSelfEnrollModal(true);
+            }
+          }}
+        >
+          📷 {hasFaceEnrolled ? "Update Face ID" : "Set Up Face ID Now"}
+        </button>
+      </div>
+
+      {passPromptModal && (
+        <div className="m-bg" onClick={e => e.target === e.currentTarget && setPassPromptModal(false)}>
+          <div className="m-box">
+            <div className="m-title">🔒 Password Required to Update Face ID</div>
+            <p style={{ fontSize: 13, color: "var(--txt2)", marginBottom: 14, lineHeight: 1.6 }}>
+              For security, please enter your account password before updating your Face ID:
+            </p>
+            <div className="fg">
+              <label className="fl">Account Password *</label>
+              <input
+                type="password"
+                className="fi"
+                placeholder="Enter password"
+                value={empPassInput}
+                onChange={e => setEmpPassInput(e.target.value)}
+              />
+            </div>
+            <div className="m-foot">
+              <button className="btn btn-s" onClick={() => setPassPromptModal(false)}>Cancel</button>
+              <button
+                className="btn btn-p"
+                style={{ width: "auto" }}
+                onClick={() => {
+                  if (!empPassInput) { alert("Password is required."); return; }
+                  setPassPromptModal(false);
+                  setShowSelfEnrollModal(true);
+                }}
+              >
+                Verify & Open Camera
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <FaceScannerModal
+        isOpen={showSelfEnrollModal}
+        onClose={() => setShowSelfEnrollModal(false)}
+        onCapture={handleSelfEnrollFace}
+        mode="enroll"
+        title="Enroll Employee Face ID 🤖"
+        subtitle="Position your face in the camera frame to register Face ID"
+      />
+
       <div style={{
         borderRadius: 24, padding: "28px 24px 24px", marginBottom: 18,
         background: "linear-gradient(135deg,#2d1b69 0%,#4a1fa8 35%,#6b2fbd 65%,#8b5cf6 100%)",

@@ -200,7 +200,10 @@ export default function Dashboard() {
     }
   };
 
-  const handleEnrollFace = async (descriptor) => {
+  const [showPassModal, setShowPassModal] = useState(false);
+  const [passInput, setPassInput] = useState('');
+
+  const handleEnrollFace = async (descriptor, pass = passInput) => {
     const enrollToast = toast.loading('Saving Face ID...');
     try {
       const res = await fetch('/api/user/face-descriptor', {
@@ -209,12 +212,13 @@ export default function Dashboard() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${localStorage.getItem('token')}`
         },
-        body: JSON.stringify({ descriptor }),
+        body: JSON.stringify({ descriptor, password: pass }),
       });
       const data = await res.json();
       if (data.success) {
         toast.success(data.message || 'Face ID enrolled successfully!', { id: enrollToast });
         playSound('success');
+        fetchStats();
       } else {
         toast.error(data.message || 'Face enrollment failed', { id: enrollToast });
       }
@@ -331,6 +335,35 @@ export default function Dashboard() {
 
   return (
     <div className="section-padding container-narrow mx-auto min-h-screen pt-32 pb-20">
+      {/* Face ID Prompt Banner if not enrolled */}
+      {!stats.hasFaceId && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-8 p-6 rounded-2xl bg-gradient-to-r from-indigo-950/80 via-purple-950/70 to-slate-900/90 border border-indigo-500/40 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl"
+        >
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/30 flex-shrink-0">
+              <Camera size={24} />
+            </div>
+            <div>
+              <h4 className="font-outfit font-bold text-lg text-white flex items-center gap-2">
+                Set Up Face ID for 1-Click Login 🤖
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-amber-400/20 text-amber-300 border border-amber-400/30">Recommended</span>
+              </h4>
+              <p className="text-sm text-slate-300">Log in to AttendOS instantly without typing passwords. Takes under 10 seconds.</p>
+            </div>
+          </div>
+          <button
+            onClick={() => setShowEnrollFaceModal(true)}
+            className="py-3 px-6 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:opacity-90 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 whitespace-nowrap transition-all flex items-center gap-2"
+          >
+            <Camera size={16} />
+            Set Up Face ID Now
+          </button>
+        </motion.div>
+      )}
+
       <div className="mb-12 flex flex-col md:flex-row md:items-end justify-between gap-6">
         <div>
           <motion.div 

@@ -83,8 +83,8 @@ router.get('/stats', authMiddleware, async (req, res) => {
       }
     }
 
-    // Get trialUsed status for the user
-    const user = await User.findByPk(userId, { attributes: ['trialUsed'] })
+    // Get trialUsed and faceDescriptor status for the user
+    const user = await User.findByPk(userId, { attributes: ['trialUsed', 'faceDescriptor'] })
 
     // Check for active scheduled report
     const activeSchedule = await ScheduledReport.findOne({
@@ -99,6 +99,7 @@ router.get('/stats', authMiddleware, async (req, res) => {
         totalSpent,
         chartData,
         trialUsed: user?.trialUsed || false,
+        hasFaceId: !!user?.faceDescriptor,
         scheduledReport: activeSchedule ? {
           frequency: activeSchedule.frequency,
           format: activeSchedule.format,
@@ -145,7 +146,7 @@ router.post('/profile', authMiddleware, async (req, res) => {
 
 // PUT /api/user/face-descriptor - Save or update user face descriptor
 router.put('/face-descriptor', authMiddleware, async (req, res) => {
-  const { descriptor } = req.body
+  const { descriptor, password } = req.body
   const user = req.user
 
   if (!descriptor || !Array.isArray(descriptor) || descriptor.length !== 128) {
@@ -153,6 +154,17 @@ router.put('/face-descriptor', authMiddleware, async (req, res) => {
   }
 
   try {
+    // SECURITY RESTRICTION: Require current password if Face ID is already set
+    if (user.faceDescriptor) {
+      if (!password) {
+        return res.status(400).json({ success: false, message: 'Password is required to update an existing Face ID.' })
+      }
+      const isValid = await user.validPassword(password)
+      if (!isValid) {
+        return res.status(401).json({ success: false, message: 'Incorrect password. Face ID update rejected.' })
+      }
+    }
+
     user.faceDescriptor = descriptor
     await user.save()
 

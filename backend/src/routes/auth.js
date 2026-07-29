@@ -84,6 +84,13 @@ router.post('/face-login', async (req, res) => {
       }
     });
 
+    if (users.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'No Face ID has been set up yet on this account. Please sign in with password first and set up Face ID in account settings.'
+      });
+    }
+
     let bestMatch = null;
     let minDistance = Infinity;
 

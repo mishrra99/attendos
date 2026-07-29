@@ -367,6 +367,32 @@ app.post('/api/auth/portal-face-login', async (req, res) => {
   } catch (e) { res.status(500).json({ msg: e.message }); }
 });
 
+// Employee self-enroll face descriptor (with password check if updating)
+app.put('/api/auth/employee/my-face', auth, async (req, res) => {
+  try {
+    const { descriptor, password } = req.body;
+    if (!descriptor || !Array.isArray(descriptor) || descriptor.length !== 128) {
+      return res.status(400).json({ msg: 'Invalid face descriptor format.' });
+    }
+
+    const empRes = await query('SELECT password, "faceDescriptor" FROM portal_users WHERE id=$1 AND "tenantId"=$2', [req.user.id, req.user.tenantId]);
+    const emp = empRes.rows[0];
+    if (emp && emp.faceDescriptor) {
+      if (!password) {
+        return res.status(400).json({ msg: 'Current password required to update existing Face ID.' });
+      }
+      if (!bcrypt.compareSync(password, emp.password)) {
+        return res.status(401).json({ msg: 'Incorrect password. Face ID update rejected.' });
+      }
+    }
+
+    const descStr = JSON.stringify(descriptor);
+    await query('UPDATE portal_users SET "faceDescriptor"=$1 WHERE id=$2 AND "tenantId"=$3', [descStr, req.user.id, req.user.tenantId]);
+    await query('UPDATE users SET "faceDescriptor"=$1 WHERE id=$2 AND "tenantId"=$3', [descStr, req.user.id, req.user.tenantId]);
+    res.json({ msg: 'Face ID enrolled successfully!' });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
 // Admin/Employee enroll face descriptor
 app.put('/api/auth/employees/:id/face', auth, async (req, res) => {
   try {
