@@ -214,6 +214,7 @@ export default function Dashboard() {
       if (data.success) {
         toast.success(data.message);
         setShowScheduleModal(false);
+        fetchStats();
         playSound('success');
       } else {
         toast.error(data.message || 'Scheduling failed');

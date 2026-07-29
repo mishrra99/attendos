@@ -1,9 +1,10 @@
 import { Router } from 'express'
 import { authMiddleware } from '../middleware/auth.js'
-import { User, Payment, Subscription } from '../db.js'
+import { User, Payment, Subscription, ScheduledReport } from '../db.js'
 import { Op } from 'sequelize'
 import { sendEmail } from '../utils/mailer.js'
 import { healSubscriptionCredentials } from './payment.js'
+import { calcNextRun } from '../utils/reportCron.js'
 
 const router = Router()
 
@@ -85,6 +86,12 @@ router.get('/stats', authMiddleware, async (req, res) => {
     // Get trialUsed status for the user
     const user = await User.findByPk(userId, { attributes: ['trialUsed'] })
 
+    // Check for active scheduled report
+    const activeSchedule = await ScheduledReport.findOne({
+      where: { userId, status: 'active' },
+      order: [['createdAt', 'DESC']]
+    })
+
     res.json({
       success: true,
       data: {
@@ -92,6 +99,12 @@ router.get('/stats', authMiddleware, async (req, res) => {
         totalSpent,
         chartData,
         trialUsed: user?.trialUsed || false,
+        scheduledReport: activeSchedule ? {
+          frequency: activeSchedule.frequency,
+          format: activeSchedule.format,
+          nextRunAt: activeSchedule.nextRunAt,
+          lastSentAt: activeSchedule.lastSentAt
+        } : null,
         portal: {
           url: '/portal',
           email: subscription?.portalEmail || '',
@@ -130,12 +143,48 @@ router.post('/profile', authMiddleware, async (req, res) => {
   }
 })
 
-// POST /api/user/schedule - Schedule report
+// GET /api/user/schedule - Get scheduled report status
+router.get('/schedule', authMiddleware, async (req, res) => {
+  try {
+    const report = await ScheduledReport.findOne({
+      where: { userId: req.user.id },
+      order: [['createdAt', 'DESC']]
+    })
+    res.json({ success: true, data: report })
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Failed to fetch scheduled report status.' })
+  }
+})
+
+// POST /api/user/schedule - Create or update scheduled report
 router.post('/schedule', authMiddleware, async (req, res) => {
   const { frequency = 'weekly', format = 'pdf' } = req.body
   const user = req.user
 
   try {
+    const nextRun = calcNextRun(frequency)
+
+    // Save or update ScheduledReport in PostgreSQL
+    const [report, created] = await ScheduledReport.findOrCreate({
+      where: { userId: user.id },
+      defaults: {
+        userId: user.id,
+        frequency,
+        format,
+        status: 'active',
+        nextRunAt: nextRun
+      }
+    })
+
+    if (!created) {
+      await report.update({
+        frequency,
+        format,
+        status: 'active',
+        nextRunAt: nextRun
+      })
+    }
+
     const reportHtml = `
       <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 30px; background-color: #f8fafc; color: #1e293b;">
         <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);">
@@ -153,22 +202,23 @@ router.post('/schedule', authMiddleware, async (req, res) => {
               <p style="margin: 6px 0; font-size: 14px;"><strong>Frequency:</strong> ${frequency.toUpperCase()}</p>
               <p style="margin: 6px 0; font-size: 14px;"><strong>Format:</strong> ${format.toUpperCase()}</p>
               <p style="margin: 6px 0; font-size: 14px;"><strong>Recipient:</strong> ${user.email}</p>
+              <p style="margin: 6px 0; font-size: 14px;"><strong>First Delivery:</strong> ${nextRun.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} at 9:00 AM</p>
             </div>
             <div style="text-align: center; margin-top: 32px;">
-              <a href="https://attendos.vercel.app" style="background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 10px; font-weight: bold; font-size: 14px; display: inline-block;">Go to Dashboard</a>
+              <a href="https://attendos.vercel.app/dashboard" style="background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%); color: #ffffff; text-decoration: none; padding: 12px 28px; border-radius: 10px; font-weight: bold; font-size: 14px; display: inline-block;">Go to Dashboard</a>
             </div>
           </div>
         </div>
       </div>
     `
 
-    // ✅ Respond immediately — do NOT await emails (SMTP can take 5–15s on Render)
+    // ✅ Respond immediately
     res.json({
       success: true,
-      message: `Report scheduled! You will receive a ${format.toUpperCase()} report ${frequency} on ${user.email}.`
+      message: `Report scheduled! You will receive a ${format.toUpperCase()} report ${frequency} on ${user.email}. First report will arrive on ${nextRun.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} at 9:00 AM.`
     })
 
-    // Fire-and-forget: send emails after response is already sent
+    // Fire-and-forget confirmation email
     sendEmail({
       to: user.email,
       subject: `[AttendOS] ${frequency.toUpperCase()} Report Scheduled`,
@@ -194,4 +244,5 @@ router.post('/schedule', authMiddleware, async (req, res) => {
 })
 
 export default router
+
 

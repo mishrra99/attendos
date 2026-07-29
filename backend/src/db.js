@@ -2,6 +2,7 @@ import sequelize from './config/database.js';
 import User from './models/User.js';
 import Payment from './models/Payment.js';
 import Subscription from './models/Subscription.js';
+import ScheduledReport from './models/ScheduledReport.js';
 import {
   FeatureItem, PlanConfig, IntegrationItem, ChangelogRelease, DocCategory, DocArticle,
   CompanyPage, JobListing, JobApplication, BlogPost, BlogCategory, PressAsset,
@@ -16,6 +17,9 @@ Payment.belongsTo(User, { foreignKey: 'userId' });
 
 User.hasOne(Subscription, { foreignKey: 'userId' });
 Subscription.belongsTo(User, { foreignKey: 'userId' });
+
+User.hasMany(ScheduledReport, { foreignKey: 'userId' });
+ScheduledReport.belongsTo(User, { foreignKey: 'userId' });
 
 // ── Safe column migration helper ──────────────────────────────────────────────
 const runMigrations = async () => {
@@ -280,7 +284,7 @@ const initDB = async () => {
 };
 
 export {
-  initDB, User, Payment, Subscription,
+  initDB, User, Payment, Subscription, ScheduledReport,
   FeatureItem, PlanConfig, IntegrationItem, ChangelogRelease, DocCategory, DocArticle,
   CompanyPage, JobListing, JobApplication, BlogPost, BlogCategory, PressAsset,
   ContactSubmission, HelpCategory, HelpArticle, CommunityPost, CommunityComment,
