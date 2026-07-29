@@ -37,14 +37,27 @@ export default function Dashboard() {
 
   const fetchStats = async () => {
     try {
+      const token = localStorage.getItem('token');
+      if (!token) {
+        setIsInitialLoading(false);
+        return;
+      }
       const res = await fetch('/api/user/stats', {
         headers: { 
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
+          'Authorization': `Bearer ${token}`
         }
       });
       const data = await res.json();
-      if (data.success) {
-        setStats(data.data);
+      if (data.success && data.data) {
+        setStats(prev => ({
+          ...prev,
+          ...data.data,
+          subscription: { ...prev.subscription, ...(data.data.subscription || {}) },
+          portal: { ...prev.portal, ...(data.data.portal || {}) },
+          chartData: data.data.chartData || [],
+          totalSpent: data.data.totalSpent || 0,
+          hasFaceId: !!data.data.hasFaceId
+        }));
       }
     } catch (err) {
       console.error('Failed to fetch stats:', err);
@@ -54,14 +67,24 @@ export default function Dashboard() {
   };
 
   useEffect(() => {
-    const userStr = localStorage.getItem('user');
-    if (!userStr) {
+    try {
+      const userStr = localStorage.getItem('user');
+      if (!userStr || userStr === 'undefined') {
+        navigate('/login');
+      } else {
+        const parsedUser = JSON.parse(userStr);
+        if (parsedUser?.role === 'admin') {
+          navigate('/admin/overview');
+          return;
+        }
+        setCurrentUser(parsedUser);
+        setProfileForm({ name: parsedUser?.name || '', email: parsedUser?.email || '', password: '' });
+        fetchStats();
+      }
+    } catch (e) {
+      console.error('User parse error:', e);
+      localStorage.removeItem('user');
       navigate('/login');
-    } else {
-      const parsedUser = JSON.parse(userStr);
-      setCurrentUser(parsedUser);
-      setProfileForm({ name: parsedUser.name, email: parsedUser.email, password: '' });
-      fetchStats();
     }
   }, [navigate]);
 
@@ -336,7 +359,7 @@ export default function Dashboard() {
   return (
     <div className="section-padding container-narrow mx-auto min-h-screen pt-32 pb-20">
       {/* Face ID Prompt Banner if not enrolled */}
-      {!stats.hasFaceId && (
+      {!stats?.hasFaceId && (
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -434,7 +457,7 @@ export default function Dashboard() {
               <CreditCard size={24} />
             </div>
             <p className="text-theme-tertiary text-xs font-semibold uppercase tracking-widest mb-1">Total Lifetime Spend</p>
-            <h3 className="text-2xl font-bold text-theme-primary font-outfit">₹{stats.totalSpent.toLocaleString()}</h3>
+            <h3 className="text-2xl font-bold text-theme-primary font-outfit">₹{(stats?.totalSpent || 0).toLocaleString()}</h3>
           </div>
           <p className="text-emerald-400 text-[10px] font-bold uppercase tracking-tighter mt-4 flex items-center gap-1">
             <TrendingUp size={12} /> Live Billing
@@ -448,7 +471,7 @@ export default function Dashboard() {
             </div>
           </div>
           <p className="text-theme-tertiary text-xs font-semibold uppercase tracking-widest mb-1">Authenticated Email</p>
-          <h3 className="text-lg font-bold text-theme-primary font-outfit truncate">{currentUser.email}</h3>
+          <h3 className="text-lg font-bold text-theme-primary font-outfit truncate">{currentUser?.email || ''}</h3>
           <motion.button 
             {...recoilProps}
             onClick={() => setShowProfileModal(true)}
@@ -460,7 +483,7 @@ export default function Dashboard() {
         </motion.div>
       </div>
 
-      {stats.portal.email && (
+      {stats?.portal?.email && (
       <motion.div 
         layout
         initial={{ opacity: 0, y: 30 }}
@@ -481,9 +504,9 @@ export default function Dashboard() {
               <div className="bg-white/5 p-4 rounded-2xl border border-white/5 flex items-center justify-between group">
                 <div className="text-left overflow-hidden">
                   <span className="text-[10px] uppercase text-theme-tertiary font-bold block mb-1">Portal User</span>
-                  <span className="text-theme-primary font-mono text-sm block truncate">{stats.portal.email}</span>
+                  <span className="text-theme-primary font-mono text-sm block truncate">{stats?.portal?.email || ''}</span>
                 </div>
-                <motion.button {...recoilProps} onClick={() => copyToClipboard(stats.portal.email, 'Email')} className="p-2 hover:bg-indigo-500/10 rounded-lg text-theme-tertiary hover:text-indigo-400 transition-all">
+                <motion.button {...recoilProps} onClick={() => copyToClipboard(stats?.portal?.email, 'Email')} className="p-2 hover:bg-indigo-500/10 rounded-lg text-theme-tertiary hover:text-indigo-400 transition-all">
                   <Copy size={16} />
                 </motion.button>
               </div>
@@ -492,14 +515,14 @@ export default function Dashboard() {
                 <div className="text-left overflow-hidden">
                   <span className="text-[10px] uppercase text-theme-tertiary font-bold block mb-1">Portal Pass</span>
                   <span className="text-theme-primary font-mono text-sm block">
-                    {showPortalPass ? stats.portal.password : '••••••••••••'}
+                    {showPortalPass ? (stats?.portal?.password || '') : '••••••••••••'}
                   </span>
                 </div>
                 <div className="flex gap-1">
                   <motion.button {...recoilProps} onClick={() => setShowPortalPass(!showPortalPass)} className="p-2 hover:bg-white/10 rounded-lg text-theme-tertiary hover:text-indigo-400 transition-all">
                     {showPortalPass ? <EyeOff size={16} /> : <Eye size={16} />}
                   </motion.button>
-                  <motion.button {...recoilProps} onClick={() => copyToClipboard(stats.portal.password, 'Password')} className="p-2 hover:bg-indigo-500/10 rounded-lg text-theme-tertiary hover:text-indigo-400 transition-all">
+                  <motion.button {...recoilProps} onClick={() => copyToClipboard(stats?.portal?.password, 'Password')} className="p-2 hover:bg-indigo-500/10 rounded-lg text-theme-tertiary hover:text-indigo-400 transition-all">
                     <Copy size={16} />
                   </motion.button>
                 </div>
@@ -525,7 +548,7 @@ export default function Dashboard() {
           <span className="text-xs font-normal text-theme-tertiary">(Last 6 Months)</span>
         </h3>
         <div className="h-[350px] w-full min-w-0">
-          {stats.chartData.length > 0 ? (
+          {(stats?.chartData?.length || 0) > 0 ? (
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <AreaChart data={stats.chartData}>
                 <defs>
