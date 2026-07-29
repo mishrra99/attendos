@@ -1,9 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Camera, RefreshCw, X, ShieldCheck, AlertCircle, Sparkles, Lock } from 'lucide-react';
-import * as faceapi from '@vladmandic/face-api';
 
-const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
+const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/model/';
+
+// Dynamic CDN Loader helper — keeps main app bundle light and 100% crash-free
+let faceApiPromise = null;
+const loadFaceApi = () => {
+  if (window.faceapi) return Promise.resolve(window.faceapi);
+  if (faceApiPromise) return faceApiPromise;
+
+  faceApiPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/dist/face-api.js';
+    script.async = true;
+    script.onload = () => {
+      if (window.faceapi) {
+        resolve(window.faceapi);
+      } else {
+        reject(new Error('face-api script loaded but window.faceapi not found'));
+      }
+    };
+    script.onerror = () => reject(new Error('Failed to load AI face recognition library from CDN.'));
+    document.body.appendChild(script);
+  });
+
+  return faceApiPromise;
+};
 
 export default function FaceScannerModal({
   isOpen,
@@ -33,20 +56,21 @@ export default function FaceScannerModal({
 
     const loadModels = async () => {
       try {
-        setStatusMsg('Loading AI Vision Models...');
+        setStatusMsg('Loading AI Vision Engine...');
+        const fa = await loadFaceApi();
         await Promise.all([
-          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
-          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
-          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
+          fa.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          fa.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          fa.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
         ]);
         if (isMounted) {
           setModelsLoaded(true);
-          startCamera();
+          startCamera(fa);
         }
       } catch (err) {
         console.error('Failed to load face-api models:', err);
         if (isMounted) {
-          setErrorMsg('Failed to initialize AI camera. Please check internet connection or camera permissions.');
+          setErrorMsg(err.message || 'Failed to initialize AI camera.');
         }
       }
     };
@@ -59,7 +83,8 @@ export default function FaceScannerModal({
     };
   }, [isOpen]);
 
-  const startCamera = async () => {
+  const startCamera = async (fa) => {
+    const faceapi = fa || window.faceapi;
     try {
       setStatusMsg('Accessing Camera...');
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -73,7 +98,7 @@ export default function FaceScannerModal({
           videoRef.current.play();
           setCameraActive(true);
           setStatusMsg('Align your face in the center of the frame');
-          detectLoop();
+          detectLoop(faceapi);
         };
       }
     } catch (err) {
@@ -91,8 +116,9 @@ export default function FaceScannerModal({
     setCameraActive(false);
   };
 
-  const detectLoop = async () => {
-    if (!videoRef.current || videoRef.current.paused || videoRef.current.ended) return;
+  const detectLoop = async (fa) => {
+    const faceapi = fa || window.faceapi;
+    if (!faceapi || !videoRef.current || videoRef.current.paused || videoRef.current.ended) return;
 
     try {
       const detection = await faceapi
@@ -131,7 +157,7 @@ export default function FaceScannerModal({
       // ignore frame detection drop
     }
 
-    animFrameRef.current = requestAnimationFrame(detectLoop);
+    animFrameRef.current = requestAnimationFrame(() => detectLoop(faceapi));
   };
 
   const handleAutoCapture = (descriptorArray) => {
