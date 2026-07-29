@@ -1,3 +1,4 @@
+// AttendOS Production Server — Updated 2026-07-29
 import express from 'express'
 import cors from 'cors'
 import authRoutes, { authenticateToken } from './routes/auth.js'
