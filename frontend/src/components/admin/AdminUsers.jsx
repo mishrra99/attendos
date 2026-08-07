@@ -13,6 +13,7 @@ import {
   X
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import authStorage from '../../utils/authStorage';
 
 export default function AdminUsers() {
   const [users, setUsers] = useState([]);
@@ -23,8 +24,9 @@ export default function AdminUsers() {
 
   const fetchUsers = async () => {
     try {
+      const token = authStorage.getItem('token');
       const res = await fetch('/api/admin/users/details', {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        headers: { 'Authorization': `Bearer ${token}` }
       });
       const data = await res.json();
       if (data.success) {
@@ -47,15 +49,17 @@ export default function AdminUsers() {
     try {
       const res = await fetch(`/api/admin/users/${id}`, {
         method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        headers: { 'Authorization': `Bearer ${authStorage.getItem('token')}` }
       });
       const data = await res.json();
       if (data.success) {
         toast.success('User deleted successfully');
         fetchUsers();
+      } else {
+        toast.error(data.message || 'Failed to delete user');
       }
     } catch (err) {
-      toast.error('Deletions failed');
+      toast.error('Delete request failed');
     }
   };
 
@@ -80,7 +84,7 @@ export default function AdminUsers() {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
+          'Authorization': `Bearer ${authStorage.getItem('token')}`
         },
         body: JSON.stringify({ targetUserId: userId, deviceId })
       });
@@ -97,18 +101,35 @@ export default function AdminUsers() {
     }
   };
 
-  const handleSubscriptionAction = async (subId, action, extraData = {}) => {
-    if (!subId) return toast.error('No subscription found for this user.');
+  const [renewModalUser, setRenewModalUser] = useState(null);
+  const [selectedPlanType, setSelectedPlanType] = useState('enterprise');
+  const [selectedBillingCycle, setSelectedBillingCycle] = useState('monthly');
+
+  const handleSubscriptionAction = async (userObj, subId, action, extraData = {}) => {
     const labels = { cancel: 'cancel', renew: 'renew', 'change-plan': 'change plan for' };
-    if (!window.confirm(`Are you sure you want to ${labels[action] || action} this subscription?`)) return;
+    if (action === 'cancel' && !window.confirm(`Are you sure you want to ${labels[action] || action} this subscription?`)) return;
     try {
-      const res = await fetch(`/api/admin/subscriptions/${subId}/${action}`, {
-        method: 'PATCH',
+      let endpoint = `/api/admin/subscriptions/${subId}/${action}`;
+      let method = 'PATCH';
+      let bodyData = extraData;
+
+      if (!subId && (action === 'renew' || action === 'assign')) {
+        endpoint = `/api/admin/subscriptions/assign-user`;
+        method = 'POST';
+        bodyData = {
+          userId: userObj?.id,
+          planType: extraData.planType || 'free_trial',
+          billingCycle: extraData.billingCycle || 'monthly'
+        };
+      }
+
+      const res = await fetch(endpoint, {
+        method,
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`,
+          'Authorization': `Bearer ${authStorage.getItem('token')}`,
         },
-        body: JSON.stringify(extraData),
+        body: JSON.stringify(bodyData),
       });
       const data = await res.json();
       if (data.success) {
@@ -222,22 +243,24 @@ export default function AdminUsers() {
                 <td className="px-6 py-6 text-right">
                   <div className="flex items-center justify-end gap-1.5">
                     {/* Subscription actions */}
+                    <button
+                      onClick={() => {
+                        setRenewModalUser(user);
+                        setSelectedPlanType(user.Subscription?.planType || 'free_trial');
+                        setSelectedBillingCycle(user.Subscription?.billingCycle || 'monthly');
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 transition-all text-[10px] font-bold uppercase tracking-wider"
+                      title="Select Plan & Assign"
+                    >
+                      {user.Subscription?.id ? 'Renew / Assign Plan' : 'Assign Plan'}
+                    </button>
                     {user.Subscription?.id && (
-                      <>
-                        <button
-                          onClick={() => handleSubscriptionAction(user.Subscription.id, 'renew', { billingCycle: user.Subscription.billingCycle })}
-                          className="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 transition-all text-[10px] font-bold uppercase tracking-wider"
-                          title="Extend by 1 billing cycle"
-                        >
-                          Renew
-                        </button>
-                        <button
-                          onClick={() => handleSubscriptionAction(user.Subscription.id, 'cancel')}
-                          className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-all text-[10px] font-bold uppercase tracking-wider"
-                        >
-                          Cancel
-                        </button>
-                      </>
+                      <button
+                        onClick={() => handleSubscriptionAction(user, user.Subscription.id, 'cancel')}
+                        className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-all text-[10px] font-bold uppercase tracking-wider"
+                      >
+                        Cancel
+                      </button>
                     )}
                     <button 
                       onClick={() => handleViewPassword(user.id)}
@@ -307,6 +330,89 @@ export default function AdminUsers() {
           </div>
         </motion.div>
       ))}
+
+      {/* PLAN SELECTION MODAL */}
+      {renewModalUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <motion.div 
+            initial={{ opacity: 0, scale: 0.95 }} 
+            animate={{ opacity: 1, scale: 1 }} 
+            className="glass-card max-w-md w-full p-6 relative border border-indigo-500/30"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-bold text-theme-primary font-outfit">Assign / Renew Plan</h3>
+              <button onClick={() => setRenewModalUser(null)} className="text-slate-400 hover:text-white"><X size={20} /></button>
+            </div>
+            <p className="text-sm text-theme-secondary mb-6">
+              Select the plan and billing cycle to grant for <strong className="text-indigo-400">{renewModalUser.email}</strong>.
+            </p>
+
+            <div className="space-y-4 mb-6">
+              <div>
+                <label className="block text-xs uppercase tracking-wider text-theme-tertiary font-bold mb-2">Select Plan</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { id: 'free_trial', label: 'Free Trial', desc: '7 Days Trial' },
+                    { id: 'starter', label: 'Starter', desc: 'Up to 25 Users' },
+                    { id: 'pro', label: 'Pro', desc: 'Up to 100 Users' },
+                    { id: 'enterprise', label: 'Enterprise', desc: 'Unlimited Users' },
+                  ].map(plan => (
+                    <button
+                      key={plan.id}
+                      type="button"
+                      onClick={() => setSelectedPlanType(plan.id)}
+                      className={`p-3 rounded-xl border text-left transition-all ${
+                        selectedPlanType === plan.id
+                          ? 'border-indigo-500 bg-indigo-500/20 text-white font-bold'
+                          : 'border-white/10 bg-white/5 text-slate-400 hover:bg-white/10'
+                      }`}
+                    >
+                      <div className="text-sm font-semibold">{plan.label}</div>
+                      <div className="text-[10px] text-slate-400">{plan.desc}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs uppercase tracking-wider text-theme-tertiary font-bold mb-2">Billing Cycle</label>
+                <div className="flex gap-2">
+                  {['monthly', 'yearly'].map(cycle => (
+                    <button
+                      key={cycle}
+                      type="button"
+                      onClick={() => setSelectedBillingCycle(cycle)}
+                      className={`flex-1 py-2 rounded-xl border text-center text-xs font-bold capitalize transition-all ${
+                        selectedBillingCycle === cycle
+                          ? 'border-indigo-500 bg-indigo-500/20 text-white'
+                          : 'border-white/10 bg-white/5 text-slate-400'
+                      }`}
+                    >
+                      {cycle}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex gap-3">
+              <button onClick={() => setRenewModalUser(null)} className="flex-1 py-2.5 rounded-xl border border-white/10 text-slate-400 hover:bg-white/5 text-sm font-semibold">Cancel</button>
+              <button
+                onClick={() => {
+                  handleSubscriptionAction(renewModalUser, renewModalUser.Subscription?.id, 'renew', {
+                    planType: selectedPlanType,
+                    billingCycle: selectedBillingCycle,
+                  });
+                  setRenewModalUser(null);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:opacity-90 text-white text-sm font-bold shadow-lg shadow-indigo-500/30"
+              >
+                Apply & Renew
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 }

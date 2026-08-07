@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Zap, Twitter, Linkedin, Github, Mail, Loader2, CheckCircle2, AlertCircle } from 'lucide-react'
+import Logo from '../ui/Logo'
 
 const footerSections = [
   {
@@ -191,13 +192,7 @@ export default function Footer() {
         <div className="flex flex-col sm:flex-row items-center justify-between pt-8 border-t gap-4"
              style={{ borderColor: 'var(--border-primary)' }}>
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg flex items-center justify-center"
-                 style={{ background: 'var(--accent-gradient)' }}>
-              <Zap size={14} className="text-white" />
-            </div>
-            <span className="font-outfit font-bold text-sm text-theme-primary">
-              AttendOS
-            </span>
+            <Logo size="small" />
             <span className="text-theme-tertiary text-xs">
               © {new Date().getFullYear()} All rights reserved.
             </span>

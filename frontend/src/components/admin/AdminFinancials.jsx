@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Skeleton from '../ui/Skeleton';
+import authStorage from '../../utils/authStorage';
 
 const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
 
@@ -28,7 +29,8 @@ export default function AdminFinancials() {
 
   const fetchFinancials = async () => {
     try {
-      const headers = { 'Authorization': `Bearer ${localStorage.getItem('token')}` };
+      const token = authStorage.getItem('token');
+      const headers = { 'Authorization': `Bearer ${token}` };
       const [analyticsRes, subStatsRes] = await Promise.all([
         fetch('/api/admin/payments/analytics', { headers }),
         fetch('/api/admin/subscriptions/stats', { headers }),

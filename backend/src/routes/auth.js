@@ -1,11 +1,13 @@
 import { Router } from 'express'
 import jwt from 'jsonwebtoken'
 import { User } from '../db.js'
+import { authLimiter } from '../middleware/rateLimiter.js'
+import { getJwtSecret } from '../utils/jwtSecret.js'
 
 const router = Router()
 
 // POST /api/register
-router.post('/register-company', async (req, res) => {
+router.post('/register-company', authLimiter, async (req, res) => {
   const { name, email, password } = req.body
 
   try {
@@ -14,9 +16,9 @@ router.post('/register-company', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Email already exists.' })
     }
 
-    const user = await User.create({ name, email, password })
+    const user = await User.create({ name, email, password, role: 'admin' })
     
-    const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET || 'secret', { expiresIn: '24h' })
+    const token = jwt.sign({ id: user.id, role: user.role || 'admin', tenantId: user.tenantId || user.id }, getJwtSecret(), { expiresIn: '24h' })
 
     res.status(201).json({
       success: true,
@@ -33,7 +35,7 @@ router.post('/register-company', async (req, res) => {
 })
 
 // POST /api/login
-router.post('/login', async (req, res) => {
+router.post('/login', authLimiter, async (req, res) => {
   const { email, password } = req.body
 
   try {
@@ -42,7 +44,7 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid email or password.' })
     }
 
-    const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET || 'secret', { expiresIn: '24h' })
+    const token = jwt.sign({ id: user.id, role: user.role || 'admin', tenantId: user.tenantId || user.id }, getJwtSecret(), { expiresIn: '24h' })
 
     res.json({
       success: true,
@@ -70,7 +72,7 @@ const euclideanDistance = (arr1, arr2) => {
 };
 
 // POST /api/face-login — Unrestricted face login for any registered user/admin
-router.post('/face-login', async (req, res) => {
+router.post('/face-login', authLimiter, async (req, res) => {
   const { descriptor } = req.body;
   if (!descriptor || !Array.isArray(descriptor) || descriptor.length !== 128) {
     return res.status(400).json({ success: false, message: 'Invalid face descriptor format.' });
@@ -111,7 +113,7 @@ router.post('/face-login', async (req, res) => {
       });
     }
 
-    const token = jwt.sign({ id: bestMatch.id }, process.env.JWT_SECRET || 'secret', { expiresIn: '24h' });
+    const token = jwt.sign({ id: bestMatch.id, role: bestMatch.role || 'user', tenantId: bestMatch.tenantId || bestMatch.id }, getJwtSecret(), { expiresIn: '24h' });
 
     res.json({
       success: true,
@@ -134,7 +136,7 @@ export const authenticateToken = (req, res, next) => {
 
   if (!token) return res.status(401).json({ success: false, message: 'Access denied. No token provided.' })
 
-  jwt.verify(token, process.env.JWT_SECRET || 'secret', (err, user) => {
+  jwt.verify(token, getJwtSecret(), (err, user) => {
     if (err) return res.status(403).json({ success: false, message: 'Invalid or expired token.' })
     req.user = user
     next()

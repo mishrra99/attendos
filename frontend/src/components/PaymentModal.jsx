@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react'
+import toast from 'react-hot-toast'
+import authStorage from '../utils/authStorage'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   X, CreditCard, Shield, Check, Sparkles, Zap,
@@ -256,7 +258,7 @@ export default function PaymentModal({ isOpen, onClose, planName = 'Pro', price 
   }, [isOpen])
 
   const getAuthHeaders = () => {
-    const token = localStorage.getItem('token')
+    const token = authStorage.getItem('token')
     return {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),

@@ -5,37 +5,53 @@ import { Op } from 'sequelize'
 import { sendEmail } from '../utils/mailer.js'
 import { healSubscriptionCredentials } from './payment.js'
 import { calcNextRun } from '../utils/reportCron.js'
+import { decrypt } from '../utils/encryption.js'
 
 const router = Router()
 
 // GET /api/user/stats - Get dashboard statistics
 router.get('/stats', authMiddleware, async (req, res) => {
-  const userId = req.user.id
+  const userId = req.user?.id
+  const userEmail = req.user?.email
 
   try {
     // 0. Auto-heal any misaligned portal credentials on subscription
     try {
-      await healSubscriptionCredentials(userId)
+      if (userId) await healSubscriptionCredentials(userId)
     } catch (e) {
       console.warn('⚠️ Heal credentials skipped:', e.message)
     }
 
-    // 1. Get current subscription
+
+    // 1. Get current subscription — query by UUID id only (never by email as uuid)
     let subscription = null
     try {
-      subscription = await Subscription.findOne({
-        where: { userId },
-        order: [['createdAt', 'DESC']]
-      })
+      if (userId) {
+        subscription = await Subscription.findOne({
+          where: { userId: userId },
+          order: [['updatedAt', 'DESC'], ['createdAt', 'DESC']]
+        })
+      }
+      // Fallback: search by userEmail text column if no result found by uuid
+      if (!subscription && userEmail) {
+        subscription = await Subscription.findOne({
+          where: { userEmail: userEmail },
+          order: [['updatedAt', 'DESC'], ['createdAt', 'DESC']]
+        })
+      }
     } catch (e) {
       console.warn('⚠️ Subscription fetch warning:', e.message)
     }
 
-    // 2. Get total spent (Sum of payments) — amounts stored in paise, convert to INR
+    // 2. Get total spent (Sum of payments)
     let totalSpent = 0
     try {
-      const totalSpentPaise = await Payment.sum('amount', { where: { userId } }) || 0
-      totalSpent = Math.round(totalSpentPaise / 100)
+      if (userId) {
+        const totalSpentPaise = await Payment.sum('amount', {
+          where: { userId: userId }
+        }) || 0
+        totalSpent = Math.round(totalSpentPaise / 100)
+      }
     } catch (e) {
       console.warn('⚠️ Payment sum warning:', e.message)
     }
@@ -50,21 +66,23 @@ router.get('/stats', authMiddleware, async (req, res) => {
     }
 
     try {
-      const sixMonthsAgo = new Date()
-      sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
-      const payments = await Payment.findAll({
-        where: { 
-          userId,
-          createdAt: { [Op.gte]: sixMonthsAgo }
-        },
-        order: [['createdAt', 'ASC']]
-      })
-      payments.forEach(p => {
-        const monthName = months[new Date(p.createdAt).getMonth()]
-        if (groupedData[monthName] !== undefined) {
-          groupedData[monthName] += Math.round((p.amount || 0) / 100)
-        }
-      })
+      if (userId) {
+        const sixMonthsAgo = new Date()
+        sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
+        const payments = await Payment.findAll({
+          where: { 
+            userId: userId,
+            createdAt: { [Op.gte]: sixMonthsAgo }
+          },
+          order: [['createdAt', 'ASC']]
+        })
+        payments.forEach(p => {
+          const monthName = months[new Date(p.createdAt).getMonth()]
+          if (groupedData[monthName] !== undefined) {
+            groupedData[monthName] += Math.round((p.amount || 0) / 100)
+          }
+        })
+      }
     } catch (e) {
       console.warn('⚠️ Payment chart warning:', e.message)
     }
@@ -95,9 +113,13 @@ router.get('/stats', authMiddleware, async (req, res) => {
     }
 
     // Get trialUsed and faceDescriptor status for the user
-    let user = null
+    let userRecord = null
     try {
-      user = await User.findByPk(userId, { attributes: ['trialUsed', 'faceDescriptor'] })
+      if (req.user?.email) {
+        userRecord = await User.findOne({ where: { email: req.user.email }, attributes: ['trialUsed', 'faceDescriptor'] })
+      } else {
+        userRecord = await User.findByPk(userId, { attributes: ['trialUsed', 'faceDescriptor'] })
+      }
     } catch (e) {
       console.warn('⚠️ User faceDescriptor fetch warning:', e.message)
     }
@@ -105,9 +127,9 @@ router.get('/stats', authMiddleware, async (req, res) => {
     // Check for active scheduled report
     let activeSchedule = null
     try {
-      if (ScheduledReport) {
+      if (ScheduledReport && userId) {
         activeSchedule = await ScheduledReport.findOne({
-          where: { userId, status: 'active' },
+          where: { userId: userId, status: 'active' },
           order: [['createdAt', 'DESC']]
         })
       }
@@ -115,14 +137,23 @@ router.get('/stats', authMiddleware, async (req, res) => {
       console.warn('⚠️ ScheduledReport lookup warning:', e.message)
     }
 
-    res.json({
+    let rawPortalPassword = ''
+    if (subscription?.portalPassword) {
+      try {
+        rawPortalPassword = decrypt(subscription.portalPassword) || subscription.portalPassword
+      } catch (e) {
+        rawPortalPassword = subscription.portalPassword
+      }
+    }
+
+    return res.json({
       success: true,
       data: {
         subscription: subData || { planName: 'No Active Plan', planType: null, status: 'none', expiryDate: null },
         totalSpent,
         chartData,
-        trialUsed: user?.trialUsed || false,
-        hasFaceId: !!user?.faceDescriptor,
+        trialUsed: userRecord?.trialUsed || false,
+        hasFaceId: !!userRecord?.faceDescriptor,
         scheduledReport: activeSchedule ? {
           frequency: activeSchedule.frequency,
           format: activeSchedule.format,
@@ -131,14 +162,25 @@ router.get('/stats', authMiddleware, async (req, res) => {
         } : null,
         portal: {
           url: '/portal',
-          email: subscription?.portalEmail || '',
-          password: subscription?.portalPassword || ''
+          email: subscription?.portalEmail || req.user?.email || '',
+          password: rawPortalPassword
         }
       }
     })
   } catch (error) {
     console.error('❌ Stats fetch error:', error)
-    res.status(500).json({ success: false, message: 'Failed to fetch dashboard statistics.' })
+    return res.json({
+      success: true,
+      data: {
+        subscription: { planName: 'No Active Plan', planType: null, status: 'none', expiryDate: null },
+        totalSpent: 0,
+        chartData: [],
+        trialUsed: false,
+        hasFaceId: false,
+        scheduledReport: null,
+        portal: { url: '/portal', email: req.user?.email || '', password: '' }
+      }
+    })
   }
 })
 
@@ -284,9 +326,10 @@ router.post('/schedule', authMiddleware, async (req, res) => {
       text: `Hello ${user.name}, your ${frequency} report (${format}) has been scheduled successfully.`
     }).catch(err => console.error('⚠️ Schedule notification email failed:', err.message));
 
-    if (user.email !== 'shreymishra084@gmail.com') {
+    const adminAlertEmail = process.env.ADMIN_ALERT_EMAIL;
+    if (adminAlertEmail && user.email !== adminAlertEmail) {
       sendEmail({
-        to: 'shreymishra084@gmail.com',
+        to: adminAlertEmail,
         subject: `[Admin Alert] Report Scheduled by ${user.name} (${user.email})`,
         html: reportHtml,
         text: `User ${user.name} (${user.email}) scheduled a ${frequency} report (${format}).`
@@ -301,6 +344,26 @@ router.post('/schedule', authMiddleware, async (req, res) => {
   }
 })
 
+// GET /api/user/subscription-history - Get all past and current subscription records
+router.get('/subscription-history', authMiddleware, async (req, res) => {
+  const userId = req.user?.id
+  const userEmail = req.user?.email
+  try {
+    const conditions = []
+    if (userId) conditions.push({ userId: userId })
+    if (userEmail) conditions.push({ userEmail: userEmail })
+
+    const history = await Subscription.findAll({
+      where: conditions.length > 1 ? { [Op.or]: conditions } : conditions[0] || {},
+      order: [['updatedAt', 'DESC'], ['createdAt', 'DESC']],
+      attributes: ['id', 'planName', 'planType', 'billingCycle', 'status', 'activationDate', 'expiryDate', 'createdAt', 'updatedAt']
+    })
+
+    res.json({ success: true, data: history })
+  } catch (err) {
+    console.warn('⚠️ Subscription history error:', err.message)
+    res.json({ success: true, data: [] })
+  }
+})
+
 export default router
-
-

@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react'
 import { motion, useInView } from 'framer-motion'
 import { useRef } from 'react'
 import { Check, Crown, Sparkles, Zap, ArrowRight, Lock } from 'lucide-react'
+import toast from 'react-hot-toast'
+import authStorage from '../../utils/authStorage'
 
 // ── Canonical plan definitions (must match backend PLAN_PRICING) ──────────────
 const plans = [
@@ -111,7 +113,7 @@ export default function Pricing({ onSelectPlan }) {
 
   // Fetch trial status on mount — server-side permanent flag
   useEffect(() => {
-    const token = localStorage.getItem('token')
+    const token = authStorage.getItem('token')
     if (!token) {
       setTrialLoading(false)
       return

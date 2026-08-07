@@ -29,6 +29,7 @@ import AdminCMS from './components/admin/AdminCMS'
 import AttendancePortal from './components/portal/AttendancePortal'
 import { useSoundEffect } from './hooks/useSoundEffect'
 
+
 // Scroll to top on route change
 function ScrollToTop() {
   const { pathname } = useLocation()

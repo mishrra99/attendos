@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { User, Mail, Lock, Building, ArrowRight, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
+import authStorage from '../../utils/authStorage';
 
 export default function Register() {
   const [formData, setFormData] = useState({ name: '', email: '', password: '' });
@@ -30,8 +31,8 @@ export default function Register() {
       const data = await res.json();
       if (data.success) {
         toast.success('Registration successful!');
-        localStorage.setItem('token', data.data.token);
-        localStorage.setItem('user', JSON.stringify(data.data.user));
+        authStorage.setItem('token', data.data.token);
+        authStorage.setItem('user', JSON.stringify(data.data.user));
         navigate('/dashboard');
         window.location.reload();
       } else {

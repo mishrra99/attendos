@@ -1823,7 +1823,7 @@ function BNav({ active, setActive, role, pendingLeaves, seenLeaves }) {
 }
 
 // ─── EMP DASHBOARD ────────────────────────────────────────────────────────────
-function EmpDash({ user, token, setActive, onUserUpdate }) {
+function EmpDash({ user, token, setActive, onUserUpdate, planInfo }) {
   const [att, setAtt] = useState([]); const [ld, setLd] = useState(true);
   const [photoPreview, setPhotoPreview] = useState(user?.photo || null);
   const [photoFile, setPhotoFile] = useState(null);
@@ -1833,6 +1833,8 @@ function EmpDash({ user, token, setActive, onUserUpdate }) {
   const [passPromptModal, setPassPromptModal] = useState(false);
   const [empPassInput, setEmpPassInput] = useState("");
   const [hasFaceEnrolled, setHasFaceEnrolled] = useState(!!user?.faceDescriptor);
+
+  const hasFaceIdFeature = !planInfo || planInfo.features?.aiRecognition !== false;
 
   const fileRef = useRef();
   useEffect(() => { apiCall("/attendance/my", "GET", null, token).then(setAtt).finally(() => setLd(false)); }, [token]);
@@ -2098,27 +2100,47 @@ function EmpDash({ user, token, setActive, onUserUpdate }) {
           <div>
             <div style={{ fontSize: 14, fontWeight: 900, color: "var(--txt)" }}>AI Face ID Registration</div>
             <div style={{ fontSize: 11, color: "var(--txt3)" }}>
-              {hasFaceEnrolled ? "✅ Face ID is registered and active" : "🔒 Face ID is not registered yet"}
+              {!hasFaceIdFeature 
+                ? "🔒 AI Face ID is locked on Starter Plan"
+                : (hasFaceEnrolled ? "✅ Face ID is registered and active" : "🔒 Face ID is not registered yet")
+              }
             </div>
           </div>
         </div>
-        <button
-          style={{
-            padding: "8px 16px", borderRadius: 12, border: "1px solid rgba(91,94,244,0.3)",
-            background: "linear-gradient(135deg,rgba(91,94,244,0.15),rgba(129,140,248,0.1))",
-            color: "var(--ac)", fontSize: 12, fontWeight: 800, cursor: "pointer",
-            fontFamily: "'Nunito',sans-serif", display: "flex", alignItems: "center", gap: 6
-          }}
-          onClick={() => {
-            if (hasFaceEnrolled) {
-              setPassPromptModal(true);
-            } else {
-              setShowSelfEnrollModal(true);
-            }
-          }}
-        >
-          📷 {hasFaceEnrolled ? "Update Face ID" : "Set Up Face ID Now"}
-        </button>
+        {hasFaceIdFeature ? (
+          <button
+            style={{
+              padding: "8px 16px", borderRadius: 12, border: "1px solid rgba(91,94,244,0.3)",
+              background: "linear-gradient(135deg,rgba(91,94,244,0.15),rgba(129,140,248,0.1))",
+              color: "var(--ac)", fontSize: 12, fontWeight: 800, cursor: "pointer",
+              fontFamily: "'Nunito',sans-serif", display: "flex", alignItems: "center", gap: 6
+            }}
+            onClick={() => {
+              if (hasFaceEnrolled) {
+                setPassPromptModal(true);
+              } else {
+                setShowSelfEnrollModal(true);
+              }
+            }}
+          >
+            📷 {hasFaceEnrolled ? "Update Face ID" : "Set Up Face ID Now"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            disabled
+            title="🔒 AI Face Recognition requires Pro or Enterprise Plan. Contact your company admin to upgrade."
+            style={{
+              padding: "8px 16px", borderRadius: 12, border: "1px solid var(--bdr)",
+              background: "var(--card2)", color: "var(--txt3)", fontSize: 11, fontWeight: 800,
+              cursor: "not-allowed", opacity: 0.6, fontFamily: "'Nunito',sans-serif",
+              display: "flex", alignItems: "center", gap: 6, pointerEvents: "auto"
+            }}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
+          >
+            🔒 Face ID (Pro Required)
+          </button>
+        )}
       </div>
 
       {passPromptModal && (
@@ -2248,19 +2270,37 @@ function EmpDash({ user, token, setActive, onUserUpdate }) {
           </div>
           {/* AI Face Checkin Button */}
           {!today?.checkIn ? (
-            <button
-              style={{
-                width: "100%", padding: "14px", borderRadius: 16, border: "none", cursor: "pointer",
-                fontFamily: "'Nunito',sans-serif", fontSize: 14, fontWeight: 900,
-                display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-                background: "linear-gradient(135deg,#5b5ef4,#818cf8)", color: "#fff",
-                boxShadow: "0 6px 20px rgba(91,94,244,0.35)",
-                transition: "all .2s"
-              }}
-              onClick={() => setShowFaceScanModal(true)}
-            >
-              📷 AI Face Check-in 🤖
-            </button>
+            hasFaceIdFeature ? (
+              <button
+                style={{
+                  width: "100%", padding: "14px", borderRadius: 16, border: "none", cursor: "pointer",
+                  fontFamily: "'Nunito',sans-serif", fontSize: 14, fontWeight: 900,
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+                  background: "linear-gradient(135deg,#5b5ef4,#818cf8)", color: "#fff",
+                  boxShadow: "0 6px 20px rgba(91,94,244,0.35)",
+                  transition: "all .2s"
+                }}
+                onClick={() => setShowFaceScanModal(true)}
+              >
+                📷 AI Face Check-in 🤖
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled
+                title="🔒 AI Face Recognition requires Pro or Enterprise Plan. Contact your company admin to upgrade."
+                style={{
+                  width: "100%", padding: "14px", borderRadius: 16, border: "1px solid var(--bdr)",
+                  cursor: "not-allowed", opacity: 0.6,
+                  fontFamily: "'Nunito',sans-serif", fontSize: 14, fontWeight: 900,
+                  display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+                  background: "var(--card2)", color: "var(--txt3)", pointerEvents: "auto"
+                }}
+                onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
+              >
+                🔒 AI Face Check-in (Pro Plan Required)
+              </button>
+            )
           ) : (
             <div style={{
               textAlign: "center", padding: "12px", borderRadius: 14,
@@ -3228,7 +3268,7 @@ function AdminHome({ token, dk }) {
 }
 
 // ─── ADMIN EMPLOYEES ──────────────────────────────────────────────────────────
-function AdminEmps({ token }) {
+function AdminEmps({ token, planInfo }) {
   const [emps, setEmps] = useState([]); const [att, setAtt] = useState([]); const [q, setQ] = useState("");
   const [showAdd, setShowAdd] = useState(false); const [firePop, setFirePop] = useState(null);
   const [delPop, setDelPop] = useState(null);
@@ -3237,8 +3277,17 @@ function AdminEmps({ token }) {
   const [form, setForm] = useState({ id: "", name: "", phone: "", password: "", department: "Engineering" });
   useEffect(() => { Promise.all([apiCall("/auth/employees", "GET", null, token), apiCall("/attendance", "GET", null, token)]).then(([e, a]) => { setEmps(e); setAtt(a); }).finally(() => setLd(false)); }, [token]);
   
+  const activeCount = emps.filter(e => e.status === "active").length;
+  const limit = planInfo?.employeeLimit ?? -1;
+  const isLimitReached = limit !== -1 && activeCount >= limit;
+  const hasFaceId = !planInfo || planInfo.features?.aiRecognition !== false;
+
   const handleEnrollFace = async (descriptor) => {
     if (!enrollEmpPop) return;
+    if (!hasFaceId) {
+      alert(`AI Face Recognition is not included in the ${planInfo?.planName || 'Starter'} plan. Please upgrade to Pro or Enterprise.`);
+      return;
+    }
     try {
       await apiCall(`/auth/employees/${enrollEmpPop.id}/face`, "PUT", { descriptor }, token);
       setAddOk(`Face ID enrolled successfully for ${enrollEmpPop.name}!`);
@@ -3249,7 +3298,12 @@ function AdminEmps({ token }) {
     }
   };
   const add = async () => {
-    setAddErr(""); if (!form.id || !form.name || !form.password) { setAddErr("ID, Name & Password required."); return; }
+    setAddErr("");
+    if (isLimitReached) {
+      setAddErr(`Your ${planInfo?.planName || 'Starter'} plan permits a maximum of ${limit} active employees. Please upgrade to Pro or Enterprise.`);
+      return;
+    }
+    if (!form.id || !form.name || !form.password) { setAddErr("ID, Name & Password required."); return; }
     if (form.password.length < 4) { setAddErr("Password min 4 chars."); return; }
     try { const e = await apiCall("/auth/employees", "POST", form, token); setEmps(p => [e, ...p]); setForm({ id: "", name: "", phone: "", password: "", department: "Engineering" }); setShowAdd(false); setAddOk(`${e.name} (${e.id}) added! Share ID & password with them.`); setTimeout(() => setAddOk(""), 6000); } catch (e) { setAddErr(e.message); }
   };
@@ -3290,12 +3344,25 @@ function AdminEmps({ token }) {
             <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(91,94,244,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic n="users" s={15} c="var(--ac)" /></div>
             <div>
               <div style={{ fontSize: 14, fontWeight: 900 }}>All Employees</div>
-              <div style={{ fontSize: 11, color: "var(--txt3)" }}>{rows.length} total · {rows.filter(e => e.status === "active").length} active</div>
+              <div style={{ fontSize: 11, color: "var(--txt3)" }}>
+                {rows.length} total · {activeCount} active
+                {limit !== -1 && (
+                  <span style={{ marginLeft: 6, color: isLimitReached ? "#f87171" : "#5b5ef4", fontWeight: 800 }}>
+                    · {activeCount}/{limit} {planInfo?.planName || 'Plan'} Limit {isLimitReached ? "(Reached)" : ""}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
           <div className="frow">
             <div className="sbar"><Ic n="search" s={13} c="var(--txt3)" /><input className="sinp" placeholder="Search..." value={q} onChange={e => setQ(e.target.value)} /></div>
-            <button className="btn btn-g btn-sm" style={{ boxShadow: "0 4px 12px rgba(34,212,160,0.25)" }} onClick={() => { setShowAdd(true); setAddErr(""); }}><Ic n="plus" s={13} />Add Employee</button>
+            {isLimitReached ? (
+              <button className="btn btn-sm" style={{ background: "rgba(248,113,113,0.15)", color: "#f87171", border: "1px solid rgba(248,113,113,0.3)", boxShadow: "0 4px 12px rgba(248,113,113,0.15)", fontWeight: 800 }} onClick={() => { setAddErr(`Your ${planInfo?.planName || 'Starter'} plan permits up to ${limit} active employees. Please upgrade to Pro or Enterprise.`); setShowAdd(true); }}>
+                <Ic n="plus" s={13} />Limit Reached ({activeCount}/{limit})
+              </button>
+            ) : (
+              <button className="btn btn-g btn-sm" style={{ boxShadow: "0 4px 12px rgba(34,212,160,0.25)" }} onClick={() => { setShowAdd(true); setAddErr(""); }}><Ic n="plus" s={13} />Add Employee</button>
+            )}
           </div>
         </div>
         <div className="table-wrap">
@@ -3375,12 +3442,24 @@ function AdminEmps({ token }) {
                             <Ic n="trash" s={10} c="var(--re)" />Delete
                           </button>
                         </> : <>
-                            <button title="Enroll Face ID" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(56,189,248,0.3)", background: "rgba(56,189,248,0.1)", color: "#38bdf8", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
-                              onClick={() => setEnrollEmpPop(emp)}
-                              onMouseEnter={e => e.currentTarget.style.background = "rgba(56,189,248,0.22)"}
-                              onMouseLeave={e => e.currentTarget.style.background = "rgba(56,189,248,0.1)"}>
-                              📷 Face ID
-                            </button>
+                            {hasFaceId ? (
+                              <button title="Enroll Face ID" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(56,189,248,0.3)", background: "rgba(56,189,248,0.1)", color: "#38bdf8", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
+                                onClick={() => setEnrollEmpPop(emp)}
+                                onMouseEnter={e => e.currentTarget.style.background = "rgba(56,189,248,0.22)"}
+                                onMouseLeave={e => e.currentTarget.style.background = "rgba(56,189,248,0.1)"}>
+                                📷 Face ID
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled
+                                title={`🔒 AI Face Recognition requires Pro or Enterprise Plan. Upgrade to Pro or Enterprise to unlock Face ID.`}
+                                style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid var(--bdr)", background: "var(--card2)", color: "var(--txt3)", fontSize: 10, fontWeight: 700, cursor: "not-allowed", opacity: 0.55, display: "inline-flex", alignItems: "center", gap: 3, flexShrink: 0, pointerEvents: "auto" }}
+                                onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                              >
+                                🔒 Face ID (Pro)
+                              </button>
+                            )}
                             <button title="Reset Device Binding" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(167,139,250,0.3)", background: "rgba(167,139,250,0.1)", color: "#a78bfa", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
                               onClick={() => resetDevice(emp.id)}
                               onMouseEnter={e => e.currentTarget.style.background = "rgba(167,139,250,0.22)"}
@@ -3410,14 +3489,28 @@ function AdminEmps({ token }) {
         <div className="m-bg" onClick={e => e.target === e.currentTarget && setShowAdd(false)}>
           <div className="m-box">
             <div className="m-title">➕ Add New Employee</div>
+            {isLimitReached && (
+              <div className="alert-err" style={{ marginBottom: 14, background: "rgba(248,113,113,0.12)", border: "1px solid rgba(248,113,113,0.25)" }}>
+                🔒 <b>Plan Limit Reached:</b> Your {planInfo?.planName || 'Starter'} plan allows up to {limit} active employees. Please upgrade your subscription plan to add more.
+              </div>
+            )}
             {addErr && <div className="alert-err"><Ic n="x" s={13} />{addErr}</div>}
-            <div className="fg"><label className="fl">Employee ID *</label><input className="fi" placeholder="e.g. EMP005" value={form.id} onChange={e => setForm(f => ({ ...f, id: e.target.value.toUpperCase() }))} /></div>
-            <div className="fg"><label className="fl">Full Name *</label><input className="fi" placeholder="e.g. Rahul Sharma" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></div>
-            <div className="fg"><label className="fl">Phone Number</label><input className="fi" placeholder="9876543210" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} /></div>
-            <div className="fg"><label className="fl">Department</label><select className="fsel" value={form.department} onChange={e => setForm(f => ({ ...f, department: e.target.value }))}>{["Tech Intern", "Non-Tech Intern", "Engineering", "Sales",].map(d => <option key={d}>{d}</option>)}</select></div>
-            <div className="fg"><label className="fl">Login Password *</label><PwdIn value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} placeholder="Employee's password" /></div>
+            <div className="fg"><label className="fl">Employee ID *</label><input className="fi" disabled={isLimitReached} placeholder="e.g. EMP005" value={form.id} onChange={e => setForm(f => ({ ...f, id: e.target.value.toUpperCase() }))} /></div>
+            <div className="fg"><label className="fl">Full Name *</label><input className="fi" disabled={isLimitReached} placeholder="e.g. Rahul Sharma" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></div>
+            <div className="fg"><label className="fl">Phone Number</label><input className="fi" disabled={isLimitReached} placeholder="9876543210" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} /></div>
+            <div className="fg"><label className="fl">Department</label><select className="fsel" disabled={isLimitReached} value={form.department} onChange={e => setForm(f => ({ ...f, department: e.target.value }))}>{["Tech Intern", "Non-Tech Intern", "Engineering", "Sales",].map(d => <option key={d}>{d}</option>)}</select></div>
+            <div className="fg"><label className="fl">Login Password *</label><PwdIn disabled={isLimitReached} value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} placeholder="Employee's password" /></div>
             {/* <div className="infobox">Employee logs in with ID: <strong>{form.id || "EMP_ID"}</strong> and this password.</div> */}
-            <div className="m-foot"><button className="btn btn-s" onClick={() => setShowAdd(false)}>Cancel</button><button className="btn btn-p" style={{ width: "auto" }} onClick={add}><Ic n="plus" s={14} />Add Employee</button></div>
+            <div className="m-foot">
+              <button className="btn btn-s" onClick={() => setShowAdd(false)}>Cancel</button>
+              {isLimitReached ? (
+                <button className="btn btn-s" style={{ opacity: 0.6, cursor: "not-allowed", background: "rgba(248,113,113,0.2)", color: "#f87171" }} disabled>
+                  🔒 Limit Reached ({activeCount}/{limit})
+                </button>
+              ) : (
+                <button className="btn btn-p" style={{ width: "auto" }} onClick={add}><Ic n="plus" s={14} />Add Employee</button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -4320,14 +4413,20 @@ function AdminAllEmployees({ token }) {
 
 // ─── ADMIN SETTINGS ───────────────────────────────────────────────────────────
 
-function CompanySettings({ token, user, onUpdate }) {
+function CompanySettings({ token, user, onUpdate, planInfo }) {
   const [form, setForm] = useState({ companyName: user.companyName || "", companyLogo: user.companyLogo || "" });
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState("");
   const [delPassword, setDelPassword] = useState("");
   const [delModal, setDelModal] = useState(false);
 
+  const hasBranding = planInfo?.features?.customBranding === true || planInfo?.planType === 'enterprise' || planInfo?.planType === 'free_trial';
+
   const handleLogoUpload = (e) => {
+    if (!hasBranding) {
+      alert("🔒 Custom Logo Upload is an Enterprise Plan feature. Upgrade to Enterprise to upload custom logos.");
+      return;
+    }
     const file = e.target.files[0];
     if(!file) return;
     if(file.size > 2 * 1024 * 1024) return setMsg("Logo too large (Max 2MB)");
@@ -4337,6 +4436,10 @@ function CompanySettings({ token, user, onUpdate }) {
   };
 
   const saveBranding = async () => {
+    if (!hasBranding) {
+      alert("🔒 Custom Branding is available exclusively on the Enterprise Plan. Upgrade to Enterprise to save custom branding.");
+      return;
+    }
     setLoading(true); setMsg("");
     try {
       const r = await apiCall('/auth/company/branding', 'PUT', form, token);
@@ -4364,21 +4467,37 @@ function CompanySettings({ token, user, onUpdate }) {
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, alignItems: "start" }}>
         <div className="l-card">
-          <h3 className="m-title">Branding</h3>
-        {msg && <div style={{ background: "rgba(167,139,250,0.1)", color: "var(--ac)", padding: 12, borderRadius: 8, marginBottom: 15, fontSize: 13, fontWeight: 700 }}>{msg}</div>}
-        
-        <label className="fl">Company Name</label>
-        <input className="fi" value={form.companyName} onChange={e => setForm(p => ({...p, companyName: e.target.value}))} placeholder="e.g. Acme Corp" />
+          <h3 className="m-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <span>Branding</span>
+            {!hasBranding && <span style={{ fontSize: 11, background: "rgba(248,113,113,0.12)", color: "#f87171", border: "1px solid rgba(248,113,113,0.25)", padding: "2px 8px", borderRadius: 6, fontWeight: 800 }}>🔒 Enterprise Feature</span>}
+          </h3>
 
-        <label className="fl" style={{ marginTop: 15 }}>Company Logo</label>
-        <div style={{ display: "flex", alignItems: "center", gap: 15, marginTop: 5 }}>
-          <div style={{ width: 60, height: 60, borderRadius: 12, border: "1px dashed var(--bdr)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", background: "var(--bg)" }}>
-            {form.companyLogo ? <img src={form.companyLogo} style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <Ic n="image" s={20} c="var(--txt3)" />}
+          {!hasBranding && (
+            <div style={{ background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.2)", borderRadius: 10, padding: 12, marginBottom: 15, fontSize: 12, color: "#f87171", fontWeight: 700 }}>
+              🔒 Custom Branding (Logo & Domain) is locked on your current plan ({planInfo?.planName || 'Starter'}). Upgrade to <strong>Enterprise</strong> to unlock custom branding.
+            </div>
+          )}
+
+          {msg && <div style={{ background: "rgba(167,139,250,0.1)", color: "var(--ac)", padding: 12, borderRadius: 8, marginBottom: 15, fontSize: 13, fontWeight: 700 }}>{msg}</div>}
+          
+          <label className="fl">Company Name</label>
+          <input className="fi" disabled={!hasBranding} value={form.companyName} onChange={e => setForm(p => ({...p, companyName: e.target.value}))} placeholder="e.g. Acme Corp" />
+
+          <label className="fl" style={{ marginTop: 15 }}>Company Logo</label>
+          <div style={{ display: "flex", alignItems: "center", gap: 15, marginTop: 5 }}>
+            <div style={{ width: 60, height: 60, borderRadius: 12, border: "1px dashed var(--bdr)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", background: "var(--bg)" }}>
+              {form.companyLogo ? <img src={form.companyLogo} style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <Ic n="image" s={20} c="var(--txt3)" />}
+            </div>
+            <input type="file" accept="image/*" disabled={!hasBranding} onChange={handleLogoUpload} style={{ fontSize: 12, opacity: hasBranding ? 1 : 0.5, cursor: hasBranding ? "pointer" : "not-allowed" }} />
           </div>
-          <input type="file" accept="image/*" onChange={handleLogoUpload} style={{ fontSize: 12 }} />
-        </div>
 
-          <button className="btn btn-p" style={{ width: "100%", marginTop: 20 }} onClick={saveBranding} disabled={loading}>{loading ? "Saving..." : "Save Branding"}</button>
+          {hasBranding ? (
+            <button className="btn btn-p" style={{ width: "100%", marginTop: 20 }} onClick={saveBranding} disabled={loading}>{loading ? "Saving..." : "Save Branding"}</button>
+          ) : (
+            <button className="btn" style={{ width: "100%", marginTop: 20, background: "rgba(248,113,113,0.15)", color: "#f87171", border: "1px solid rgba(248,113,113,0.3)", cursor: "not-allowed", opacity: 0.8, fontWeight: 800 }} title="🔒 Upgrade to Enterprise to unlock Custom Branding" onClick={saveBranding}>
+              🔒 Custom Branding Locked (Enterprise)
+            </button>
+          )}
         </div>
 
         <div className="l-card" style={{ border: "1px solid rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.03)" }}>
@@ -4786,7 +4905,7 @@ function AdminSettings({ token, user, onUpdate }) {
 }
 
 // ─── ANALYTICS PAGE ──────────────────────────────────────────────────────────
-function AnalyticsPg({ token, dark }) {
+function AnalyticsPg({ token, dark, planInfo }) {
   const [overview, setOverview] = useState(null);
   const [daily, setDaily] = useState([]);
   const [dept, setDept] = useState([]);
@@ -4856,13 +4975,37 @@ function AnalyticsPg({ token, dark }) {
     </div>
   );
 
+  const isAnalyticsLocked = planInfo && planInfo.features?.analytics === false;
+
   return (
     <div className="page" style={{ animation: "fadeUp .3s ease" }}>
       {/* Header */}
-      <div className="ph">
-        <div className="ph-t">Analytics</div>
-        <div className="ph-s">Real-time attendance insights for your team.</div>
+      <div className="ph" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div>
+          <div className="ph-t">Analytics</div>
+          <div className="ph-s">Real-time attendance insights for your team.</div>
+        </div>
+        {isAnalyticsLocked && (
+          <div style={{ background: "rgba(248,113,113,0.12)", color: "#f87171", border: "1px solid rgba(248,113,113,0.3)", padding: "4px 12px", borderRadius: 8, fontSize: 11, fontWeight: 800 }}>
+            🔒 Pro & Enterprise Feature
+          </div>
+        )}
       </div>
+
+      {isAnalyticsLocked && (
+        <div style={{ padding: "20px 24px", borderRadius: 18, background: "linear-gradient(135deg,rgba(248,113,113,0.12),rgba(251,191,36,0.08))", border: "1px solid rgba(248,113,113,0.25)", marginBottom: 24, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <div style={{ width: 44, height: 44, borderRadius: 12, background: "rgba(248,113,113,0.15)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, flexShrink: 0 }}>🔒</div>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 900, color: "var(--txt)" }}>Analytics Dashboard is Locked on {planInfo?.planName || 'Starter'} Plan</div>
+              <div style={{ fontSize: 12, color: "var(--txt2)", marginTop: 2 }}>Upgrade to <strong>Pro Plan</strong> or <strong>Enterprise Plan</strong> to unlock real-time attendance analytics, 30-day trend charts, and department breakdowns.</div>
+            </div>
+          </div>
+          <button className="btn btn-g btn-sm" style={{ boxShadow: "0 4px 12px rgba(34,212,160,0.25)", fontWeight: 800 }} onClick={() => window.open('/#pricing', '_blank')}>
+            🚀 Upgrade Plan to Unlock
+          </button>
+        </div>
+      )}
 
       {/* ── KPI Cards ── */}
       {overview && (
@@ -5079,6 +5222,7 @@ function AttendancePortal() {
   const [showWelcome, setShowWelcome] = useState(false);
   const [pendingLeaves, setPendingLeaves] = useState(0);
   const [seenLeaves, setSeenLeaves] = useState(false);
+  const [planInfo, setPlanInfo] = useState(null);
 
   const toggleDark = () => { setDark(!dark); localStorage.setItem("ams_dark", !dark); };
   const login = (u) => { setUser(u); setShowWelcome(true); setPg("dashboard"); };
@@ -5086,30 +5230,34 @@ function AttendancePortal() {
   const handleSetPg = (k) => { setPg(k); if (k === "admin-leaves") setSeenLeaves(true); };
 
   useEffect(() => {
-    if (user && user.role === "admin") {
-      apiCall("/leave", "GET", null, localStorage.getItem("ams_token")).then(l => {
-        const count = l.filter(r => r.status === "Pending").length;
-        setPendingLeaves(count);
-      }).catch(() => {});
+    const t = localStorage.getItem("ams_token");
+    if (t && user) {
+      apiCall("/auth/my-plan", "GET", null, t).then(d => setPlanInfo(d)).catch(() => {});
+      if (user.role === "admin") {
+        apiCall("/leave", "GET", null, t).then(l => {
+          const count = l.filter(r => r.status === "Pending").length;
+          setPendingLeaves(count);
+        }).catch(() => {});
+      }
     }
   }, [user]);
 
   const token = localStorage.getItem("ams_token");
 
   const pages = {
-    "dashboard": <EmpDash user={user} token={token} setActive={handleSetPg} />,
+    "dashboard": <EmpDash user={user} token={token} setActive={handleSetPg} planInfo={planInfo} />,
     "attendance": <MarkAttend user={user} token={token} />,
     "leave": <LeavePg user={user} token={token} />,
     "history": <HistPg user={user} token={token} />,
-    "admin-dashboard": <AdminHome token={token} dk={dark} />,
-    "admin-employees": <AdminEmps token={token} />,
+    "admin-dashboard": <AdminHome token={token} dk={dark} planInfo={planInfo} />,
+    "admin-employees": <AdminEmps token={token} planInfo={planInfo} />,
     "admin-attendance": <AdminAtt token={token} />,
-    "admin-analytics": <AnalyticsPg token={token} dark={dark} />,
+    "admin-analytics": <AnalyticsPg token={token} dark={dark} planInfo={planInfo} />,
     "about": <AboutPg user={user} />,
-    "admin-allemployees": <AdminAllEmployees token={token} />,
+    "admin-allemployees": <AdminAllEmployees token={token} planInfo={planInfo} />,
     "admin-leaves": <AdminLeaves token={token} onPendingUpdate={(n) => { setPendingLeaves(n); if (n === 0) { setSeenLeaves(false); } }} />,
     "admin-settings": <AdminSettings token={token} user={user} onUpdate={u => setUser(u)} />,
-    "admin-company": <CompanySettings token={token} user={user} onUpdate={u => { setUser(u); localStorage.setItem("ams_user", JSON.stringify(u)); }} />,
+    "admin-company": <CompanySettings token={token} user={user} onUpdate={u => { setUser(u); localStorage.setItem("ams_user", JSON.stringify(u)); }} planInfo={planInfo} />,
   };
 
   if (fired) return <><style>{CSS(dark)}</style><Fired onBack={() => setFired(false)} /></>;
@@ -5123,12 +5271,13 @@ function AttendancePortal() {
         <Topbar user={user} dark={dark} toggleDark={toggleDark} onLogout={logout} onSettings={() => setPg("admin-settings")} onCompanySettings={() => setPg("admin-company")} />
         <ServerStatus />
         {(() => {
+          const isAnalyticsLocked = planInfo && planInfo.features?.analytics === false;
           const tabs = user.role === "admin" ? [
             { k: "admin-dashboard", i: "home", l: "Dashboard" },
             { k: "admin-employees", i: "users", l: "Staff" },
             { k: "admin-allemployees", i: "users", l: "All Employees" },
             { k: "admin-attendance", i: "clock", l: "Records" },
-            { k: "admin-analytics", i: "hist", l: "Analytics" },
+            { k: "admin-analytics", i: "hist", l: isAnalyticsLocked ? "Analytics 🔒" : "Analytics", isLocked: isAnalyticsLocked, lockMsg: "🔒 Analytics Dashboard requires Pro or Enterprise Plan. Upgrade your plan to view real-time analytics." },
             { k: "admin-leaves", i: "doc", l: "Leaves" },
           ] : [
             { k: "dashboard", i: "home", l: "Home" },
@@ -5143,8 +5292,27 @@ function AttendancePortal() {
             <div className="sidebar">
               {activeIdx >= 0 && <div className="sb-pill" style={{ top: pillTop }} />}
               {tabs.map(t => (
-                <button key={t.k} className={`sb-tab${pg === t.k ? " on" : ""}`} onClick={() => handleSetPg(t.k)}>
-                  <Ic n={t.i} s={16} /><span style={{ flex: 1 }}>{t.l}</span>
+                <button
+                  key={t.k}
+                  className={`sb-tab${pg === t.k ? " on" : ""}`}
+                  title={t.isLocked ? t.lockMsg : t.l}
+                  style={{
+                    cursor: t.isLocked ? "not-allowed" : "pointer",
+                    opacity: t.isLocked ? 0.65 : 1
+                  }}
+                  onClick={(e) => {
+                    if (t.isLocked) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      return;
+                    }
+                    handleSetPg(t.k);
+                  }}
+                >
+                  <Ic n={t.i} s={16} /><span style={{ flex: 1, color: t.isLocked ? "var(--txt3)" : "inherit" }}>{t.l}</span>
+                  {t.isLocked && (
+                    <span style={{ fontSize: 10, background: "rgba(248,113,113,0.15)", color: "#f87171", border: "1px solid rgba(248,113,113,0.3)", padding: "1px 5px", borderRadius: 4, fontWeight: 800 }}>Pro</span>
+                  )}
                   {user.role === "admin" && t.k === "admin-leaves" && pendingLeaves > 0 && (
                     <span style={{ minWidth: 17, height: 17, borderRadius: 99, background: "var(--re)", color: "#fff", fontSize: 9, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px", border: "2px solid var(--card)" }}>{pendingLeaves}</span>
                   )}

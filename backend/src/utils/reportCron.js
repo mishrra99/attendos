@@ -8,6 +8,11 @@ import { Op } from 'sequelize';
  */
 export const calcNextRun = (frequency) => {
   const now = new Date();
+  if (frequency === 'daily') {
+    const nextDay = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    nextDay.setHours(9, 0, 0, 0); // Run at 9 AM
+    return nextDay;
+  }
   if (frequency === 'monthly') {
     const nextMonth = new Date(now);
     nextMonth.setMonth(nextMonth.getMonth() + 1);
@@ -25,7 +30,7 @@ export const calcNextRun = (frequency) => {
  */
 const generateReportData = async (tenantId, frequency) => {
   const now = new Date();
-  const daysBack = frequency === 'monthly' ? 30 : 7;
+  const daysBack = frequency === 'monthly' ? 30 : (frequency === 'daily' ? 1 : 7);
   const startDate = new Date(now.getTime() - daysBack * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
   const endDate = now.toISOString().split('T')[0];
 

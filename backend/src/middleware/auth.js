@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken'
 import { User } from '../db.js'
+import { getJwtSecret } from '../utils/jwtSecret.js'
 
 export const authMiddleware = async (req, res, next) => {
   const authHeader = req.headers.authorization
@@ -11,14 +12,24 @@ export const authMiddleware = async (req, res, next) => {
   const token = authHeader.split(' ')[1]
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret')
-    const user = await User.findByPk(decoded.id)
+    const decoded = jwt.verify(token, getJwtSecret())
+    let user = null
 
-    if (!user) {
-      return res.status(401).json({ success: false, message: 'User not found.' })
+    if (decoded.id) {
+      try {
+        user = await User.findByPk(decoded.id)
+      } catch (e) {}
+
+      if (!user) {
+        return res.status(401).json({ success: false, message: 'User account no longer exists.' })
+      }
+    } else {
+      return res.status(401).json({ success: false, message: 'Invalid token structure.' })
     }
 
-    req.user = user
+    const userObj = user.toJSON ? user.toJSON() : user
+    if (!userObj.tenantId) userObj.tenantId = userObj.id
+    req.user = userObj
     next()
   } catch (error) {
     console.error('❌ Auth middleware error:', error)

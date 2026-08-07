@@ -5,6 +5,7 @@ import {
   Trash2, Save, CheckCircle2, History, AlertCircle, RefreshCw, Layers
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import authStorage from '../../utils/authStorage';
 
 export default function AdminCMS() {
   const [activeTab, setActiveTab] = useState('legal');
@@ -42,11 +43,10 @@ export default function AdminCMS() {
       setLoading(false);
     }
   };
-
   // Fetch Contact Messages
   const fetchContactInbox = async () => {
     try {
-      const token = localStorage.getItem('token');
+      const token = authStorage.getItem('token');
       const res = await fetch('/api/cms/admin/contact-inbox', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
@@ -60,7 +60,7 @@ export default function AdminCMS() {
   // Fetch Job Applications
   const fetchApplications = async () => {
     try {
-      const token = localStorage.getItem('token');
+      const token = authStorage.getItem('token');
       const res = await fetch('/api/cms/admin/job-applications', {
         headers: { 'Authorization': `Bearer ${token}` }
       });
@@ -81,7 +81,7 @@ export default function AdminCMS() {
     e.preventDefault();
     setLoading(true);
     try {
-      const token = localStorage.getItem('token');
+      const token = authStorage.getItem('token');
       const res = await fetch('/api/cms/admin/legal', {
         method: 'POST',
         headers: {

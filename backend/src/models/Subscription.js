@@ -11,6 +11,10 @@ const Subscription = sequelize.define('Subscription', {
     type: DataTypes.UUID,
     allowNull: false
   },
+  userEmail: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
   // Canonical plan identifier
   planType: {
     type: DataTypes.ENUM('free_trial', 'starter', 'pro', 'enterprise'),

@@ -4,6 +4,8 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Menu, X, Zap, User, LogOut, LogIn } from 'lucide-react'
 import ThemeToggle from '../ThemeToggle'
 import toast from 'react-hot-toast'
+import Logo from '../ui/Logo'
+import authStorage from '../../utils/authStorage'
 
 const navLinks = [
   { label: 'Features', href: '/#features' },
@@ -20,7 +22,7 @@ export default function Navbar() {
   const [user, setUser] = useState(null)
 
   const loadUser = () => {
-    const storedUser = localStorage.getItem('user')
+    const storedUser = authStorage.getItem('user')
     try {
       if (storedUser && storedUser !== 'undefined' && storedUser !== 'null') {
         setUser(JSON.parse(storedUser))
@@ -29,7 +31,7 @@ export default function Navbar() {
       }
     } catch (e) {
       console.error('Safe parsing failed in Navbar:', e);
-      localStorage.removeItem('user');
+      authStorage.removeItem('user');
       setUser(null)
     }
   }
@@ -52,7 +54,7 @@ export default function Navbar() {
   }, [])
 
   const handleLogout = () => {
-    localStorage.clear()
+    authStorage.clear()
     setUser(null)
     window.dispatchEvent(new Event('user-updated'))
     toast.success('Logged out securely')
@@ -74,14 +76,8 @@ export default function Navbar() {
     >
       <div className="container-narrow mx-auto flex items-center justify-between h-16 lg:h-18 px-4 sm:px-6 lg:px-8">
         {/* Logo */}
-        <Link to="/" className="flex items-center gap-2.5 group" id="navbar-logo">
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center"
-               style={{ background: 'var(--accent-gradient)' }}>
-            <Zap size={18} className="text-white" />
-          </div>
-          <span className="font-outfit font-bold text-xl tracking-tight text-theme-primary">
-            Attend<span className="gradient-text">OS</span>
-          </span>
+        <Link to="/" id="navbar-logo">
+          <Logo />
         </Link>
 
         {/* Desktop Nav Links */}

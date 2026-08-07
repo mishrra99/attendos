@@ -1,4 +1,8 @@
 // AttendOS Production Server — Updated 2026-07-29
+
+import dotenv from 'dotenv';
+
+dotenv.config();
 import express from 'express'
 import cors from 'cors'
 import authRoutes, { authenticateToken } from './routes/auth.js'
@@ -29,12 +33,12 @@ const allowedOrigins = [
 
 app.use(cors({
   origin: (origin, callback) => {
-    // Allow requests with no origin (like mobile apps, Postman, curl)
-    if (!origin) return callback(null, true)
+    // Allow requests with no origin (like mobile apps, server-to-server, Postman)
+    if (!origin) return callback(null, true);
     if (allowedOrigins.some(o => origin === o || origin.endsWith('.vercel.app'))) {
-      callback(null, true)
+      callback(null, true);
     } else {
-      callback(null, true) // Allow all in case of subdomain/preview URLs
+      callback(new Error(`CORS policy: Origin ${origin} is not allowed`));
     }
   },
   credentials: true,
@@ -98,12 +102,15 @@ async function healAllSubscriptions() {
   }
 }
 
+import { startReportCron } from './utils/reportCron.js'
+
 // Initialize Database and Start Intervals
 Promise.all([initDB(), initPortalDB()]).then(async () => {
   console.log('📈 Starting Portal background jobs...');
   setInterval(checkAndMarkAbsent, 5 * 60 * 1000);
   setInterval(checkAndMarkHalfDay, 5 * 60 * 1000);
   startSubscriptionCron();
+  startReportCron();
   await healAllSubscriptions();
 });
 

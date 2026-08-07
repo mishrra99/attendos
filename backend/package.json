@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "node src/index.js",
-    "start": "node src/index.js"
+    "start": "node src/index.js",
+    "kill-port": "powershell -Command \"$p=(Get-NetTCPConnection -LocalPort 5001 -EA SilentlyContinue | Where-Object {$_.OwningProcess -gt 4}).OwningProcess | Select-Object -First 1; if($p){Stop-Process -Id $p -Force; Write-Host 'Killed PID '$p}else{Write-Host 'Port 5001 is free'}\""
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

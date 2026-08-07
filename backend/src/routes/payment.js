@@ -18,7 +18,7 @@ import crypto from 'crypto'
 import dotenv from 'dotenv'
 import { Payment, Subscription, User } from '../db.js'
 import bcrypt from 'bcryptjs'
-import { decrypt } from '../utils/encryption.js'
+import { encrypt, decrypt } from '../utils/encryption.js'
 import { portalExecute, portalQuery } from '../config/portalDb.js'
 import { authenticateToken } from './auth.js'
 import {
@@ -73,6 +73,7 @@ const calculateExpiry = (billingCycle, planType) => {
 export const provisionPortalAdmin = async (credentials, tenantId) => {
   try {
     const hashed = bcrypt.hashSync(credentials.password, 10);
+    const encPass = encrypt(credentials.password);
     const namePrefix = credentials.email.split('@')[0];
     const adminId = 'ADM_' + Math.random().toString(36).substring(2, 8).toUpperCase();
 
@@ -85,7 +86,7 @@ export const provisionPortalAdmin = async (credentials, tenantId) => {
          "plainPassword" = EXCLUDED."plainPassword",
          "tenantId" = EXCLUDED."tenantId",
          status = 'active'`,
-      [adminId, namePrefix, credentials.email, hashed, credentials.password, 'admin', 'active', tenantId]
+      [adminId, namePrefix, credentials.email, hashed, encPass, 'admin', 'active', tenantId]
     );
 
     // 2. Provision in users table (used by portalOriginal.js /api/auth/admin-login)
@@ -97,7 +98,7 @@ export const provisionPortalAdmin = async (credentials, tenantId) => {
          "plainPassword" = EXCLUDED."plainPassword",
          "tenantId" = EXCLUDED."tenantId",
          status = 'active'`,
-      [adminId, namePrefix, credentials.email, hashed, credentials.password, 'admin', 'active', tenantId]
+      [adminId, namePrefix, credentials.email, hashed, encPass, 'admin', 'active', tenantId]
     );
 
     console.log(`✅ Portal admin provisioned in both tables for: ${credentials.email}`);
@@ -150,11 +151,12 @@ export const healSubscriptionCredentials = async (userId) => {
     if (!user) return sub;
 
     const { credentials } = await getOrProvisionPortalCredentials(userId, user.email);
+    const encPass = encrypt(credentials.password);
 
-    if (sub.portalEmail !== credentials.email || sub.portalPassword !== credentials.password) {
+    if (sub.portalEmail !== credentials.email || !sub.portalPassword) {
       await sub.update({
         portalEmail: credentials.email,
-        portalPassword: credentials.password,
+        portalPassword: encPass,
       });
       console.log(`🔧 Healed subscription portal credentials for ${user.email}`);
     }
@@ -169,40 +171,77 @@ export const healSubscriptionCredentials = async (userId) => {
 // ── GET /api/payment/trial-status ─────────────────────────────────────────────
 router.get('/trial-status', authenticateToken, async (req, res) => {
   try {
-    const user = await User.findByPk(req.user.id, { attributes: ['id', 'trialUsed'] });
-    if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
+    let trialUsed = false;
+    try {
+      if (req.user?.email) {
+        const u = await User.findOne({ where: { email: req.user.email }, attributes: ['trialUsed'] });
+        if (u) trialUsed = u.trialUsed === true;
+      } else if (req.user?.id) {
+        const u = await User.findByPk(req.user.id, { attributes: ['trialUsed'] });
+        if (u) trialUsed = u.trialUsed === true;
+      }
+    } catch (e) {}
 
-    res.json({
+    return res.json({
       success: true,
-      trialUsed: user.trialUsed === true,
+      trialUsed,
     });
   } catch (err) {
     console.error('❌ Trial status error:', err);
-    res.status(500).json({ success: false, message: 'Failed to fetch trial status.' });
+    return res.json({
+      success: true,
+      trialUsed: false,
+    });
   }
 });
 
 // ── GET /api/payment/subscription-status ──────────────────────────────────────
 router.get('/subscription-status', authenticateToken, async (req, res) => {
   try {
-    // Run auto-heal to ensure user's portal credentials match their real admin account
-    await healSubscriptionCredentials(req.user.id);
+    try {
+      if (req.user?.id) await healSubscriptionCredentials(req.user.id);
+    } catch (e) {}
 
-    const sub = await getUserSubscription(req.user.id);
+    const sub = await getUserSubscription(req.user?.id || req.user?.email);
+
+    let trialUsed = false;
+    try {
+      if (req.user?.email) {
+        const u = await User.findOne({ where: { email: req.user.email }, attributes: ['trialUsed'] });
+        if (u) trialUsed = u.trialUsed === true;
+      } else if (req.user?.id) {
+        const u = await User.findByPk(req.user.id, { attributes: ['trialUsed'] });
+        if (u) trialUsed = u.trialUsed === true;
+      }
+    } catch (e) {}
 
     if (!sub) {
       return res.json({
         success: true,
-        subscription: null,
-        features: PLAN_FEATURES.starter,
-        trialUsed: (await User.findByPk(req.user.id, { attributes: ['trialUsed'] }))?.trialUsed || false,
+        subscription: {
+          id: null,
+          planType: null,
+          planName: 'No Active Plan',
+          billingCycle: null,
+          status: 'none',
+          employeeLimit: 0,
+        },
+        features: {
+          aiRecognition: false,
+          autoMarkAbsent: false,
+          pdfReports: false,
+          customBranding: false,
+          scheduledReports: false,
+          deviceBinding: false,
+          unlimitedHistory: false
+        },
+        trialUsed,
       });
     }
 
-    const user = await User.findByPk(req.user.id, { attributes: ['trialUsed'] });
     const features = PLAN_FEATURES[sub.planType] || PLAN_FEATURES.starter;
 
-    res.json({
+    return res.json({
       success: true,
       subscription: {
         id: sub.id,
@@ -216,15 +255,35 @@ router.get('/subscription-status', authenticateToken, async (req, res) => {
         lastPaymentDate: sub.lastPaymentDate,
         renewalDate: sub.renewalDate,
         employeeLimit: sub.employeeLimit,
-        portalEmail: sub.portalEmail,
-        portalPassword: sub.portalPassword,
+        portalEmail: sub.portalEmail || req.user?.email || '',
+        portalPassword: sub.portalPassword || '',
       },
       features,
-      trialUsed: user?.trialUsed || false,
+      trialUsed,
     });
   } catch (err) {
     console.error('❌ Subscription status error:', err);
-    res.status(500).json({ success: false, message: 'Failed to fetch subscription status.' });
+    return res.json({
+      success: true,
+      subscription: {
+        id: null,
+        planType: null,
+        planName: 'No Active Plan',
+        billingCycle: null,
+        status: 'none',
+        employeeLimit: 0,
+      },
+      features: {
+        aiRecognition: false,
+        autoMarkAbsent: false,
+        pdfReports: false,
+        customBranding: false,
+        scheduledReports: false,
+        deviceBinding: false,
+        unlimitedHistory: false
+      },
+      trialUsed: false,
+    });
   }
 });
 
@@ -412,9 +471,20 @@ router.post('/verify-subscription', authenticateToken, async (req, res) => {
 
     const amountPaise = pricing[cycle] * 100;
 
-    if (!isDemo && razorpay_payment_id && !razorpay_payment_id.startsWith('pay_mock')) {
+    const isProd = process.env.NODE_ENV === 'production';
+    const hasRazorpaySecret = !!process.env.RAZORPAY_KEY_SECRET;
+
+    if (isDemo && (isProd || hasRazorpaySecret)) {
+      return res.status(400).json({ success: false, message: 'Demo payment mode is disabled. Real payment signature required.' });
+    }
+
+    if (hasRazorpaySecret || !isDemo) {
       const secret = process.env.RAZORPAY_KEY_SECRET;
       if (!secret) return res.status(500).json({ success: false, message: 'Payment secret not configured.' });
+
+      if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+        return res.status(400).json({ success: false, message: 'Missing Razorpay payment verification details.' });
+      }
 
       const expectedSignature = crypto
         .createHmac('sha256', secret)

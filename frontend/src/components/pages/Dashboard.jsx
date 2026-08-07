@@ -1,6 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { User, CreditCard, Calendar, TrendingUp, Zap, Clock, ShieldCheck, X, Mail, Lock, Settings, FileText, CheckCircle2, Copy, ExternalLink, Eye, EyeOff, AlertTriangle, ArrowRight, Camera } from 'lucide-react';
+import { User, CreditCard, Calendar, TrendingUp, Zap, Clock, ShieldCheck, X, Mail, Lock, Settings, FileText, CheckCircle2, Copy, ExternalLink, Eye, EyeOff, AlertTriangle, ArrowRight, Camera, History, ChevronDown, ChevronUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -10,6 +10,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { useSoundEffect } from '../../hooks/useSoundEffect';
 import FaceScannerModal from '../ui/FaceScannerModal';
+import authStorage from '../../utils/authStorage';
 
 export default function Dashboard() {
   const [currentUser, setCurrentUser] = useState(null);
@@ -31,6 +32,8 @@ export default function Dashboard() {
     trialUsed: false,
     portal: { url: '', email: '', password: '' }
   });
+  const [subHistory, setSubHistory] = useState([]);
+  const [showFullHistory, setShowFullHistory] = useState(false);
   
   const [profileForm, setProfileForm] = useState({ name: '', email: '', password: '' });
   const [scheduleForm, setScheduleForm] = useState({ frequency: 'weekly', format: 'pdf' });
@@ -39,17 +42,16 @@ export default function Dashboard() {
 
   const fetchStats = async () => {
     try {
-      const token = localStorage.getItem('token');
+      const token = authStorage.getItem('token');
       if (!token) {
         setIsInitialLoading(false);
         return;
       }
-      const res = await fetch('/api/user/stats', {
-        headers: { 
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      const data = await res.json();
+      const [statsRes, historyRes] = await Promise.all([
+        fetch('/api/user/stats', { headers: { 'Authorization': `Bearer ${token}` } }),
+        fetch('/api/user/subscription-history', { headers: { 'Authorization': `Bearer ${token}` } })
+      ]);
+      const data = await statsRes.json();
       if (data.success && data.data) {
         setStats(prev => ({
           ...prev,
@@ -61,6 +63,8 @@ export default function Dashboard() {
           hasFaceId: !!data.data.hasFaceId
         }));
       }
+      const histData = await historyRes.json();
+      if (histData.success) setSubHistory(histData.data || []);
     } catch (err) {
       console.error('Failed to fetch stats:', err);
     } finally {
@@ -70,7 +74,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     try {
-      const userStr = localStorage.getItem('user');
+      const userStr = authStorage.getItem('user');
       if (!userStr || userStr === 'undefined') {
         navigate('/login');
       } else {
@@ -94,6 +98,28 @@ export default function Dashboard() {
     e.preventDefault();
     const loginToast = toast.loading('Authenticating portal session...');
     try {
+      const token = authStorage.getItem('token');
+      // 1. Try seamless SSO auto-login via main platform session
+      if (token) {
+        const ssoRes = await fetch('/api/auth/portal-sso', {
+          method: 'POST',
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          }
+        });
+        const ssoData = await ssoRes.json();
+        if (ssoRes.ok && ssoData.token) {
+          localStorage.setItem('ams_token', ssoData.token);
+          localStorage.setItem('ams_user', JSON.stringify(ssoData.user));
+          toast.success('Portal access granted!', { id: loginToast });
+          playSound('success');
+          window.open('/portal', '_blank');
+          return;
+        }
+      }
+
+      // 2. Fallback to password-based admin login if needed
       const res = await fetch('/api/auth/admin-login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -197,7 +223,7 @@ export default function Dashboard() {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
+          'Authorization': `Bearer ${authStorage.getItem('token')}`
         },
         body: JSON.stringify(profileForm),
       });
@@ -208,9 +234,9 @@ export default function Dashboard() {
           ...(currentUser || {}), 
           ...(data.data?.user || {}) 
         };
-        // Ensure we don't save 'undefined' into localStorage
+        // Ensure we don't save 'undefined' into storage
         if (updatedUser && updatedUser.id) {
-          localStorage.setItem('user', JSON.stringify(updatedUser));
+          authStorage.setItem('user', JSON.stringify(updatedUser));
           setCurrentUser(updatedUser);
         }
         setShowProfileModal(false);
@@ -232,7 +258,7 @@ export default function Dashboard() {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
+          'Authorization': `Bearer ${authStorage.getItem('token')}`
         },
         body: JSON.stringify({ descriptor, password: pass }),
       });
@@ -257,7 +283,7 @@ export default function Dashboard() {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
+          'Authorization': `Bearer ${authStorage.getItem('token')}`
         },
         body: JSON.stringify(scheduleForm),
       });
@@ -446,7 +472,13 @@ export default function Dashboard() {
           )}
           <p className="text-theme-secondary text-sm mt-6 flex items-center gap-1.5 p-3 rounded-xl bg-white/5 border border-white/5">
             <Clock size={16} />
-            {stats?.subscription?.expiryDate ? (daysLeft > 0 ? `Subscription expires in exactly ${daysLeft} days` : 'Renew now to maintain access') : 'No active subscription detected'}
+            {stats?.subscription?.status === 'active' || stats?.subscription?.status === 'trial'
+              ? (stats?.subscription?.expiryDate 
+                  ? (daysLeft > 0 ? `Subscription expires in ${daysLeft} day${daysLeft === 1 ? '' : 's'}` : 'Expiring today')
+                  : 'Active Subscription — Full Access'
+                )
+              : 'No active subscription detected'
+            }
           </p>
         </motion.div>
 
@@ -573,6 +605,112 @@ export default function Dashboard() {
           )}
         </div>
       </div>
+
+      {/* ── Subscription History ────────────────────────────────── */}
+      {subHistory.length > 0 && (
+        <motion.div
+          layout
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass-card p-8 mb-10"
+        >
+          <div className="flex items-center justify-between mb-6">
+            <h3 className="text-xl font-bold text-theme-primary font-outfit flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-indigo-500/10 flex items-center justify-center">
+                <History size={18} className="text-indigo-400" />
+              </div>
+              Subscription History
+            </h3>
+            {subHistory.length > 3 && (
+              <button
+                onClick={() => setShowFullHistory(v => !v)}
+                className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1 transition-colors"
+              >
+                {showFullHistory ? <><ChevronUp size={14} /> Show Less</> : <><ChevronDown size={14} /> View All ({subHistory.length})</>}
+              </button>
+            )}
+          </div>
+
+          <div className="relative">
+            {/* Timeline line */}
+            <div className="absolute left-[19px] top-0 bottom-0 w-px bg-white/5" />
+
+            <div className="space-y-3">
+              {(showFullHistory ? subHistory : subHistory.slice(0, 3)).map((sub, i) => {
+                const isPlan = sub.status === 'active' || sub.status === 'trial';
+                const isCancelled = sub.status === 'cancelled';
+                const isExpired = sub.status === 'expired';
+                const planColors = {
+                  free_trial: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
+                  starter: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
+                  pro: 'text-indigo-400 bg-indigo-500/10 border-indigo-500/20',
+                  enterprise: 'text-purple-400 bg-purple-500/10 border-purple-500/20',
+                };
+                const dotColor = isPlan ? 'bg-emerald-500' : isCancelled ? 'bg-slate-500' : 'bg-red-400';
+                const statusBadge = {
+                  active: 'bg-emerald-500/10 text-emerald-400',
+                  trial: 'bg-amber-500/10 text-amber-400',
+                  cancelled: 'bg-slate-500/10 text-slate-400',
+                  expired: 'bg-red-500/10 text-red-400',
+                }[sub.status] || 'bg-slate-500/10 text-slate-400';
+
+                const activatedOn = sub.activationDate || sub.createdAt;
+                const expiresOn = sub.expiryDate;
+
+                return (
+                  <motion.div
+                    key={sub.id}
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: i * 0.05 }}
+                    className="flex items-start gap-4 pl-1"
+                  >
+                    {/* dot */}
+                    <div className="relative flex-shrink-0 mt-3">
+                      <div className={`w-5 h-5 rounded-full border-2 border-slate-900 ${i === 0 ? dotColor : 'bg-slate-700'} ${i === 0 ? 'shadow-lg shadow-emerald-500/20' : ''}`} />
+                    </div>
+
+                    {/* card */}
+                    <div className={`flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border bg-white/[0.02] hover:bg-white/[0.04] transition-all ${i === 0 ? (planColors[sub.planType] || 'border-white/10') : 'border-white/5'}`}>
+                      <div className="flex items-center gap-3">
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-theme-primary text-sm">{sub.planName || 'Unknown Plan'}</span>
+                            {sub.billingCycle && sub.billingCycle !== 'trial' && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/5 text-theme-tertiary capitalize border border-white/5">
+                                {sub.billingCycle}
+                              </span>
+                            )}
+                            {i === 0 && <span className="text-[10px] px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-400 font-bold">Current</span>}
+                          </div>
+                          <div className="flex items-center gap-3 mt-1 flex-wrap">
+                            {activatedOn && (
+                              <span className="text-[11px] text-theme-tertiary flex items-center gap-1">
+                                <Calendar size={10} />
+                                Activated: {new Date(activatedOn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                              </span>
+                            )}
+                            {expiresOn && (
+                              <span className="text-[11px] text-theme-tertiary flex items-center gap-1">
+                                <Clock size={10} />
+                                {sub.status === 'expired' || sub.status === 'cancelled' ? 'Expired' : 'Expires'}:{' '}
+                                {new Date(expiresOn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <span className={`text-[10px] px-3 py-1.5 rounded-full font-bold uppercase tracking-wider whitespace-nowrap self-start sm:self-center ${statusBadge}`}>
+                        {sub.status}
+                      </span>
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          </div>
+        </motion.div>
+      )}
 
       {createPortal(
         <AnimatePresence>

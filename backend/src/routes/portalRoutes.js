@@ -4,9 +4,11 @@ import bcrypt from 'bcryptjs';
 import { portalQuery, portalExecute } from '../config/portalDb.js';
 import { Subscription } from '../db.js';
 import { PLAN_FEATURES, getUserSubscription } from '../middleware/subscription.js';
+import { getJwtSecret } from '../utils/jwtSecret.js';
+import { encrypt, decrypt } from '../utils/encryption.js';
 
 const router = Router();
-const JWT_SECRET = process.env.JWT_SECRET || 'supersecretkey123';
+const JWT_SECRET = getJwtSecret();
 
 // ─── HELPERS ─────────────────────────────────────────────────────────────────
 const getTodayStr = () => { const n = new Date(); const ist = new Date(n.getTime() + (5.5 * 60 * 60 * 1000)); return ist.toISOString().split('T')[0]; };
@@ -29,7 +31,9 @@ const auth = (req, res, next) => {
   if (!token) return res.status(401).json({ msg: 'No token' });
   try { 
     req.user = jwt.verify(token, JWT_SECRET); 
-    if (!req.user.tenantId) return res.status(401).json({ msg: 'Incomplete session (No Tenant)' });
+    if (!req.user.tenantId) {
+      req.user.tenantId = req.user.id;
+    }
     next(); 
   }
   catch { res.status(401).json({ msg: 'Invalid token' }); }
@@ -205,7 +209,8 @@ router.put('/auth/employees/:id/password', auth, adminOnly, async (req, res) => 
     try {
       const { password } = req.body;
       const hashed = bcrypt.hashSync(password, 10);
-      await portalExecute('UPDATE portal_users SET password=$1, "plainPassword"=$2 WHERE id=$3', [hashed, password, req.params.id]);
+      const encPass = encrypt(password);
+      await portalExecute('UPDATE portal_users SET password=$1, "plainPassword"=$2 WHERE id=$3', [hashed, encPass, req.params.id]);
       res.json({ msg: 'Password updated successfully' });
     } catch (e) { res.status(500).json({ msg: e.message }); }
 });
@@ -242,7 +247,11 @@ router.delete('/auth/employees/:id', auth, adminOnly, async (req, res) => {
 router.get('/auth/employees', auth, async (req, res) => {
   try {
     const r = await portalQuery('SELECT id,name,email,phone,role,department,avatar,photo,status,"createdAt","plainPassword","deviceId" FROM portal_users WHERE role=$1 AND "tenantId"=$2 ORDER BY "createdAt" DESC', ['employee', req.user.tenantId]);
-    res.json(r.rows);
+    const safeRows = r.rows.map(row => ({
+      ...row,
+      plainPassword: row.plainPassword ? (decrypt(row.plainPassword) || row.plainPassword) : null
+    }));
+    res.json(safeRows);
   } catch (e) { res.status(500).json({ msg: e.message }); }
 });
 
@@ -250,11 +259,12 @@ router.post('/auth/employees', auth, adminOnly, subscriptionCheck, checkPortalEm
   try {
     const { id, name, phone, password, department } = req.body;
     const hashed = bcrypt.hashSync(password, 10);
+    const encPass = encrypt(password);
     const avatar = makeAvatar(name);
     const email = `${id.toLowerCase()}_${req.user.tenantId}@attendos.portal`;
     await portalExecute(
       'INSERT INTO portal_users (id,name,email,phone,password,"plainPassword",role,department,avatar,status,"tenantId") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
-      [id, name, email, phone || '', hashed, password, 'employee', department || 'General', avatar, 'active', req.user.tenantId]
+      [id, name, email, phone || '', hashed, encPass, 'employee', department || 'General', avatar, 'active', req.user.tenantId]
     );
     res.json({ id, name, email, role: 'employee' });
   } catch (e) { res.status(500).json({ msg: e.message }); }

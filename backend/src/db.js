@@ -39,9 +39,13 @@ const runMigrations = async () => {
     `ALTER TABLE "Subscriptions" ADD COLUMN IF NOT EXISTS "employeeLimit" INTEGER DEFAULT -1`,
     `ALTER TABLE "Subscriptions" ADD COLUMN IF NOT EXISTS "features" JSONB DEFAULT '{}'`,
     `ALTER TABLE "Subscriptions" ADD COLUMN IF NOT EXISTS "razorpayOrderId" VARCHAR(255)`,
+    `ALTER TABLE "Subscriptions" ADD COLUMN IF NOT EXISTS "userEmail" VARCHAR(255)`,
 
     // Backfill expiryDate from old endDate for existing records
     `UPDATE "Subscriptions" SET "expiryDate" = "endDate" WHERE "expiryDate" IS NULL AND "endDate" IS NOT NULL`,
+
+    // Backfill userEmail from Users table join for existing subscription rows
+    `UPDATE "Subscriptions" s SET "userEmail" = u.email FROM "Users" u WHERE s."userId"::uuid = u.id AND s."userEmail" IS NULL`,
 
     // Payment model: new fields
     `ALTER TABLE "Payments" ADD COLUMN IF NOT EXISTS "planType" VARCHAR(255)`,

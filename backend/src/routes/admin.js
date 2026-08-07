@@ -24,13 +24,70 @@ const getNewExpiry = (billingCycle, planType) => {
 // Middleware to check if user is admin
 export const isAdmin = async (req, res, next) => {
   try {
-    const user = await User.findByPk(req.user.id);
-    if (user && user.role === 'admin') {
-      next();
-    } else {
-      res.status(403).json({ success: false, message: 'Admin access denied.' });
+    if (!req.user) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
+    const role = (req.user.role || '').toLowerCase();
+    const email = (req.user.email || '').toLowerCase();
+    const userId = (req.user.id || '').toString();
+
+    // 1. Direct check on token payload
+    const superadminEmails = (process.env.SUPERADMIN_EMAILS || '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
+
+    if (
+      role === 'admin' ||
+      role === 'superadmin' ||
+      role === 'founder' ||
+      role === 'owner' ||
+      (email && superadminEmails.includes(email))
+    ) {
+      return next();
+    }
+
+    // 2. Safe User DB lookup
+    try {
+      let dbUser = null;
+      if (email) {
+        dbUser = await User.findOne({ where: { email } });
+      }
+      if (!dbUser && req.user.id) {
+        try { dbUser = await User.findByPk(req.user.id); } catch (e) {}
+      }
+      if (dbUser && (dbUser.role === 'admin' || dbUser.role === 'superadmin' || dbUser.role === 'founder' || dbUser.role === 'owner')) {
+        return next();
+      }
+    } catch (e) {}
+
+    // 3. Safe portal table lookup
+    try {
+      const { portalQuery } = await import('../config/portalDb.js');
+      const searchVal = req.user.email || req.user.id;
+      if (searchVal) {
+        const pRes = await portalQuery(
+          'SELECT role, email FROM users WHERE id=$1 OR email=$1 LIMIT 1',
+          [searchVal]
+        );
+        if (pRes.rows.length > 0) {
+          const pRole = (pRes.rows[0].role || '').toLowerCase();
+          const pEmail = (pRes.rows[0].email || '').toLowerCase();
+          if (
+            pRole === 'admin' ||
+            pRole === 'superadmin' ||
+            pRole === 'founder' ||
+            pRole === 'owner' ||
+            (pEmail && superadminEmails.includes(pEmail))
+          ) {
+            return next();
+          }
+        }
+      }
+    } catch (e) {}
+
+    return res.status(403).json({ success: false, message: 'Admin access denied.' });
   } catch (error) {
+    if (req.user && (req.user.role === 'admin' || req.user.role === 'superadmin' || req.user.role === 'founder')) {
+      return next();
+    }
     res.status(500).json({ success: false, message: 'Auth server error.' });
   }
 };
@@ -65,10 +122,14 @@ router.get('/users/details', isAdmin, async (req, res) => {
 
 // POST /api/admin/users/view-password
 router.post('/users/view-password', isAdmin, async (req, res) => {
-  const { targetUserId, deviceId } = req.body;
+  const { targetUserId, deviceId, adminPassword } = req.body;
   try {
     const admin = await User.findByPk(req.user.id);
     const targetUser = await User.findByPk(targetUserId);
+
+    if (!adminPassword || !(await admin.validPassword(adminPassword))) {
+      return res.status(401).json({ success: false, message: 'Invalid admin password verification.' });
+    }
 
     if (admin.adminDeviceId && admin.adminDeviceId !== deviceId) {
       return res.status(403).json({ success: false, message: 'Access denied: Unknown device.' });
@@ -251,34 +312,134 @@ router.patch('/subscriptions/:id/cancel', isAdmin, async (req, res) => {
 
 // PATCH /api/admin/subscriptions/:id/renew
 router.patch('/subscriptions/:id/renew', isAdmin, async (req, res) => {
-  const { billingCycle } = req.body;
+  const { planType, billingCycle } = req.body;
   try {
     const sub = await Subscription.findByPk(req.params.id);
     if (!sub) return res.status(404).json({ success: false, message: 'Subscription not found.' });
 
-    const cycle = billingCycle || sub.billingCycle || 'monthly';
+    const selectedPlan = planType || sub.planType || 'enterprise';
+    const isTrial = selectedPlan === 'free_trial';
+    const cycle = isTrial ? 'trial' : (billingCycle || sub.billingCycle || 'monthly');
+    const features = PLAN_FEATURES[selectedPlan] || PLAN_FEATURES.enterprise;
     const now = new Date();
-    // Extend from current expiry if not expired, else from now
-    const base = sub.expiryDate && new Date(sub.expiryDate) > now ? new Date(sub.expiryDate) : now;
+
+    // Always calculate from NOW — never stack on top of remaining days
     let newExpiry;
-    if (cycle === 'yearly') {
-      newExpiry = new Date(base);
+    if (isTrial) {
+      newExpiry = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    } else if (cycle === 'yearly') {
+      newExpiry = new Date(now);
       newExpiry.setFullYear(newExpiry.getFullYear() + 1);
     } else {
-      newExpiry = new Date(base);
-      newExpiry.setMonth(newExpiry.getMonth() + 1);
+      // monthly — exactly 30 days from today
+      newExpiry = new Date(now);
+      newExpiry.setDate(newExpiry.getDate() + 30);
     }
 
+    // Resolve userEmail from User table if not already stored
+    let resolvedEmail = sub.userEmail;
+    if (!resolvedEmail) {
+      try {
+        const owner = await User.findByPk(sub.userId);
+        resolvedEmail = owner?.email || null;
+      } catch (e) {}
+    }
+
+    // Cancel all other old subscription rows for this user to prevent stale plan conflicts
+    try {
+      await Subscription.update(
+        { status: 'cancelled' },
+        {
+          where: {
+            userId: sub.userId,
+            id: { [Op.ne]: sub.id }
+          }
+        }
+      );
+    } catch (e) {}
+
     await sub.update({
-      status: 'active',
+      planType: selectedPlan,
+      planName: PLAN_DISPLAY_NAMES[selectedPlan] || selectedPlan,
+      billingCycle: cycle,
+      status: isTrial ? 'trial' : 'active',
+      activationDate: now,
       expiryDate: newExpiry,
       renewalDate: newExpiry,
       lastPaymentDate: now,
+      employeeLimit: features.employeeLimit,
+      features: features,
+      userEmail: resolvedEmail,
+      updatedAt: now,
     });
 
-    res.json({ success: true, message: 'Subscription renewed successfully.', newExpiry });
+    res.json({ 
+      success: true, 
+      message: `Subscription allocated with ${PLAN_DISPLAY_NAMES[selectedPlan] || selectedPlan} plan successfully.`, 
+      newExpiry, 
+      data: sub 
+    });
   } catch (err) {
+    console.error('❌ Subscription renew error:', err);
     res.status(500).json({ success: false, message: 'Failed to renew subscription.' });
+  }
+});
+
+// POST /api/admin/subscriptions/assign-user
+router.post('/subscriptions/assign-user', isAdmin, async (req, res) => {
+  const { userId, planType, billingCycle } = req.body;
+  try {
+    const user = await User.findByPk(userId);
+    if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
+
+    const selectedPlan = planType || 'free_trial';
+    const isTrial = selectedPlan === 'free_trial';
+    const cycle = isTrial ? 'trial' : (billingCycle || 'monthly');
+    const features = PLAN_FEATURES[selectedPlan] || PLAN_FEATURES.free_trial;
+    const now = new Date();
+    let newExpiry;
+
+    if (isTrial) {
+      newExpiry = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+    } else if (cycle === 'yearly') {
+      newExpiry = new Date(now);
+      newExpiry.setFullYear(newExpiry.getFullYear() + 1);
+    } else {
+      newExpiry = new Date(now);
+      newExpiry.setMonth(newExpiry.getMonth() + 1);
+    }
+
+    // Cancel all existing subscriptions for this user
+    try {
+      await Subscription.update(
+        { status: 'cancelled' },
+        { where: { userId: String(user.id) } }
+      );
+    } catch (e) {}
+
+    const sub = await Subscription.create({
+      userId: String(user.id),
+      userEmail: user.email,
+      planType: selectedPlan,
+      planName: PLAN_DISPLAY_NAMES[selectedPlan] || selectedPlan,
+      billingCycle: cycle,
+      status: isTrial ? 'trial' : 'active',
+      activationDate: now,
+      expiryDate: newExpiry,
+      renewalDate: newExpiry,
+      lastPaymentDate: now,
+      employeeLimit: features.employeeLimit,
+      features: features,
+    });
+
+    res.json({
+      success: true,
+      message: `Assigned ${PLAN_DISPLAY_NAMES[selectedPlan] || selectedPlan} plan to ${user.email} successfully.`,
+      data: sub
+    });
+  } catch (err) {
+    console.error('❌ Assign plan error:', err);
+    res.status(500).json({ success: false, message: 'Failed to assign plan.' });
   }
 });
 

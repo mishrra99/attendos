@@ -82,20 +82,31 @@ export const isSubscriptionActive = (subscription) => {
 
 // ── Helper: Get subscription for user (auto-expires if needed) ───────────────
 export const getUserSubscription = async (userId) => {
-  const sub = await Subscription.findOne({
-    where: { userId },
-    order: [['createdAt', 'DESC']],
-  });
+  try {
+    const { Op } = await import('sequelize');
+    const sub = await Subscription.findOne({
+      where: {
+        [Op.or]: [
+          { userId: String(userId) },
+          ...(typeof userId === 'string' && userId.includes('@') ? [{ userId }] : [])
+        ]
+      },
+      order: [['updatedAt', 'DESC'], ['createdAt', 'DESC']],
+    });
 
-  if (!sub) return null;
+    if (!sub) return null;
 
-  // Auto-expire: if expiryDate has passed and status is still active/trial
-  if (['active', 'trial'].includes(sub.status) && sub.expiryDate && new Date(sub.expiryDate) <= new Date()) {
-    await sub.update({ status: 'expired' });
-    sub.status = 'expired';
+    // Check expiry for active or trial subscriptions
+    if (['active', 'trial'].includes(sub.status) && sub.expiryDate && new Date(sub.expiryDate) <= new Date()) {
+      await sub.update({ status: 'expired' });
+      sub.status = 'expired';
+    }
+
+    return sub;
+  } catch (err) {
+    console.warn('⚠️ getUserSubscription error:', err.message);
+    return null;
   }
-
-  return sub;
 };
 
 // ── Middleware: Require any active subscription ───────────────────────────────
@@ -221,6 +232,10 @@ export const checkExpiredSubscriptions = async () => {
       console.log(`⏰ Auto-expired ${expired.length} subscription(s).`);
     }
   } catch (err) {
-    console.error('❌ Subscription expiry cron error:', err);
+    if (err.code === 'ENOTFOUND' || (err.message && err.message.includes('ENOTFOUND')) || err.name === 'SequelizeHostNotFoundError') {
+      console.warn('⚠️ Subscription cron network warning: Database host temporarily unreachable (DNS/Network lookup failed).');
+    } else {
+      console.error('❌ Subscription expiry cron error:', err.message || err);
+    }
   }
 };

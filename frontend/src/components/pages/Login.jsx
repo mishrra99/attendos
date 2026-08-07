@@ -4,6 +4,7 @@ import { Mail, Lock, LogIn, ArrowRight, Loader2, AlertCircle, Sparkles, Camera }
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import FaceScannerModal from '../ui/FaceScannerModal';
+import authStorage from '../../utils/authStorage';
 
 export default function Login() {
   const [formData, setFormData] = useState({ email: '', password: '' });
@@ -27,8 +28,8 @@ export default function Login() {
       const data = await res.json();
       if (data.success) {
         toast.success(data.message || 'Face matched! Welcome back.', { id: toastId });
-        localStorage.setItem('token', data.data.token);
-        localStorage.setItem('user', JSON.stringify(data.data.user));
+        authStorage.setItem('token', data.data.token);
+        authStorage.setItem('user', JSON.stringify(data.data.user));
 
         // Redirect based on role
         window.location.href = data.data.user.role === 'admin' ? '/admin/overview' : '/dashboard';
@@ -65,8 +66,8 @@ export default function Login() {
       const data = await res.json();
       if (data.success) {
         toast.success('Welcome back!');
-        localStorage.setItem('token', data.data.token);
-        localStorage.setItem('user', JSON.stringify(data.data.user));
+        authStorage.setItem('token', data.data.token);
+        authStorage.setItem('user', JSON.stringify(data.data.user));
         
         // Redirect based on role
         window.location.href = data.data.user.role === 'admin' ? '/admin/overview' : '/dashboard';

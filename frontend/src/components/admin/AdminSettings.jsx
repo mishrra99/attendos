@@ -13,6 +13,7 @@ import {
   Unlock
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import authStorage from '../../utils/authStorage';
 
 export default function AdminSettings() {
   const [admin, setAdmin] = useState(null);
@@ -28,11 +29,14 @@ export default function AdminSettings() {
   const [resetPassword, setResetPassword] = useState('');
 
   useEffect(() => {
-    const user = JSON.parse(localStorage.getItem('user'));
-    if (user) {
-      setAdmin(user);
-      setForm(prev => ({ ...prev, name: user.name, email: user.email }));
-    }
+    try {
+      const uStr = authStorage.getItem('user');
+      const user = uStr ? JSON.parse(uStr) : null;
+      if (user) {
+        setAdmin(user);
+        setForm(prev => ({ ...prev, name: user.name, email: user.email }));
+      }
+    } catch (e) {}
   }, []);
 
   const handleUpdate = async (e) => {
@@ -44,7 +48,7 @@ export default function AdminSettings() {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
+          'Authorization': `Bearer ${authStorage.getItem('token')}`
         },
         body: JSON.stringify({
           name: form.name,
@@ -79,7 +83,7 @@ export default function AdminSettings() {
         method: 'PATCH',
         headers: { 
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
+          'Authorization': `Bearer ${authStorage.getItem('token')}`
         },
         body: JSON.stringify({ deviceId })
       });
@@ -106,7 +110,7 @@ export default function AdminSettings() {
         method: 'PATCH',
         headers: { 
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
+          'Authorization': `Bearer ${authStorage.getItem('token')}`
         },
         body: JSON.stringify({ password: hardwarePassword, currentPassword: currentAdminPassword })
       });
@@ -132,7 +136,7 @@ export default function AdminSettings() {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
+          'Authorization': `Bearer ${authStorage.getItem('token')}`
         },
         body: JSON.stringify({ password: resetPassword })
       });

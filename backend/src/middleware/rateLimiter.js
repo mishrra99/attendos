@@ -35,6 +35,19 @@ export const createRateLimiter = (options = {}) => {
   };
 };
 
+// Periodic cleanup of stale IP logs to prevent memory leaks
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, timestamps] of requestLog.entries()) {
+    const valid = timestamps.filter(ts => now - ts < 15 * 60 * 1000);
+    if (valid.length === 0) {
+      requestLog.delete(ip);
+    } else {
+      requestLog.set(ip, valid);
+    }
+  }
+}, 10 * 60 * 1000);
+
 // Standard limiters
 export const contactFormLimiter = createRateLimiter({
   windowMs: 10 * 60 * 1000, // 10 mins
@@ -52,4 +65,10 @@ export const communityPostLimiter = createRateLimiter({
   windowMs: 5 * 60 * 1000, // 5 mins
   max: 10,
   message: 'You are posting too quickly. Please slow down.'
+});
+
+export const authLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000, // 15 mins
+  max: 10,
+  message: 'Too many login attempts from this IP. Please try again after 15 minutes.'
 });

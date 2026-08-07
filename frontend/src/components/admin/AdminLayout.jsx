@@ -16,11 +16,18 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import FaceScannerModal from '../ui/FaceScannerModal';
+import Logo from '../ui/Logo';
+import authStorage from '../../utils/authStorage';
 
 export default function AdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [user, setUser] = useState(() => JSON.parse(localStorage.getItem('user') || '{}'));
+  const [user, setUser] = useState(() => {
+    try {
+      const u = authStorage.getItem('user');
+      return u ? JSON.parse(u) : {};
+    } catch (e) { return {}; }
+  });
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [hasFaceId, setHasFaceId] = useState(true);
   const [showEnrollModal, setShowEnrollModal] = useState(false);
@@ -29,7 +36,7 @@ export default function AdminLayout() {
 
   const fetchFaceStatus = async () => {
     try {
-      const token = localStorage.getItem('token');
+      const token = authStorage.getItem('token');
       if (!token) return;
       const res = await fetch('/api/user/stats', {
         headers: { 'Authorization': `Bearer ${token}` }
@@ -52,7 +59,7 @@ export default function AdminLayout() {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
+          'Authorization': `Bearer ${authStorage.getItem('token')}`
         },
         body: JSON.stringify({ descriptor, password: passInput }),
       });
@@ -72,7 +79,10 @@ export default function AdminLayout() {
 
   useEffect(() => {
     const handleUserUpdate = () => {
-      setUser(JSON.parse(localStorage.getItem('user') || '{}'));
+      try {
+        const u = authStorage.getItem('user');
+        setUser(u ? JSON.parse(u) : {});
+      } catch (e) { setUser({}); }
     };
 
     // Listen to purely custom local events and cross-tab storage events
@@ -154,13 +164,10 @@ export default function AdminLayout() {
           <div>
             <div className="p-6 pb-4 flex items-center justify-between border-b lg:border-none border-theme">
               <NavLink to="/" className="flex items-center gap-3 group">
-                <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-lg shadow-indigo-600/30 group-hover:scale-110 transition-transform">
-                  <ShieldCheck size={24} />
-                </div>
-                <div>
-                  <span className="text-xl font-bold text-theme-primary tracking-tight">AttendOS</span>
-                  <span className="block text-sm font-medium text-indigo-400 -mt-1">Admin</span>
-                </div>
+                <Logo />
+                <span className="text-xs font-bold text-indigo-400 bg-indigo-500/10 border border-indigo-500/20 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                  Admin
+                </span>
               </NavLink>
 
               {/* Close Button for Mobile Drawer */}

@@ -6,12 +6,32 @@ import pg from 'pg';
 const { Pool } = pg;
 import dotenv from 'dotenv';
 dotenv.config();
+import { encrypt, decrypt } from './utils/encryption.js';
+import { getUserSubscription, PLAN_FEATURES, PLAN_DISPLAY_NAMES } from './middleware/subscription.js';
 
 const app = express();
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:3000',
+  'https://attendos.vercel.app',
+  'https://attendos.io',
+  'https://www.attendos.io',
+  process.env.FRONTEND_URL,
+].filter(Boolean);
+
 app.use(cors({
-  origin: "*",
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.some(o => origin === o || origin.endsWith('.vercel.app'))) {
+      callback(null, true);
+    } else {
+      callback(new Error(`CORS policy: Origin ${origin} is not allowed on portal API`));
+    }
+  },
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"]
+  allowedHeaders: ["Content-Type", "Authorization"],
+  credentials: true
 }));
 app.use(express.json({ limit: '5mb' }));
 
@@ -37,8 +57,10 @@ const pool = new Pool({
 
 const query = (text, params) => pool.query(text, params);
 
+import { getJwtSecret } from './utils/jwtSecret.js';
+
 // ─── HELPERS ─────────────────────────────────────────────────────────────────
-const JWT_SECRET  = process.env.JWT_SECRET || 'supersecretkey123';
+const JWT_SECRET  = getJwtSecret();
 const getTodayStr = () => { const n = new Date(); const ist = new Date(n.getTime() + (5.5*60*60*1000)); return ist.toISOString().split('T')[0]; };
 const getTimeStr  = () => { const n = new Date(); const ist = new Date(n.getTime() + (5.5*60*60*1000)); return `${String(ist.getUTCHours()).padStart(2,'0')}:${String(ist.getUTCMinutes()).padStart(2,'0')}`; };
 const getAttendanceStatus = (t) => {
@@ -202,7 +224,13 @@ await query(
 }
     }
     console.log(`✅ Absent auto-mark done for ${todayStr}`);
-  } catch(e) { console.log('Absent auto-mark err:', e.message); }
+  } catch(e) {
+    if (e.code === 'ENOTFOUND' || (e.message && e.message.includes('ENOTFOUND'))) {
+      console.warn('⚠️ Absent auto-mark network warning: Database host temporarily unreachable (DNS/Network).');
+    } else {
+      console.log('Absent auto-mark err:', e.message);
+    }
+  }
 };
 
 
@@ -246,8 +274,7 @@ const auth = (req, res, next) => {
   try { 
     req.user = jwt.verify(token, JWT_SECRET); 
     if (!req.user.tenantId) {
-      // Logic for older tokens or edge cases
-      return res.status(401).json({ msg: 'Invalid token context (tenantId missing)' });
+      req.user.tenantId = req.user.id;
     }
     next(); 
   }
@@ -367,9 +394,43 @@ app.post('/api/auth/portal-face-login', async (req, res) => {
   } catch (e) { res.status(500).json({ msg: e.message }); }
 });
 
+// Get subscription plan details & feature limits for portal UI
+app.get('/api/auth/my-plan', auth, async (req, res) => {
+  try {
+    const sub = await getUserSubscription(req.user.tenantId);
+    const planType = sub?.planType || 'starter';
+    const features = PLAN_FEATURES[planType] || PLAN_FEATURES.starter;
+
+    const countRes = await query(
+      'SELECT COUNT(*) as count FROM users WHERE role=$1 AND "tenantId"=$2 AND status!=$3',
+      ['employee', req.user.tenantId, 'fired']
+    );
+    const employeeCount = parseInt(countRes.rows[0]?.count || 0, 10);
+
+    res.json({
+      planType,
+      planName: PLAN_DISPLAY_NAMES[planType] || 'Starter',
+      employeeLimit: features.employeeLimit,
+      employeeCount,
+      features
+    });
+  } catch (e) {
+    res.status(500).json({ msg: e.message });
+  }
+});
+
 // Employee self-enroll face descriptor (with password check if updating)
 app.put('/api/auth/employee/my-face', auth, async (req, res) => {
   try {
+    const sub = await getUserSubscription(req.user.tenantId);
+    const planType = sub?.planType || 'starter';
+    const features = PLAN_FEATURES[planType] || PLAN_FEATURES.starter;
+    if (!features.aiRecognition) {
+      return res.status(403).json({
+        msg: `AI Face Recognition is not included in the ${PLAN_DISPLAY_NAMES[planType] || 'Starter'} plan. Please upgrade to Pro or Enterprise to unlock Face ID.`
+      });
+    }
+
     const { descriptor, password } = req.body;
     if (!descriptor || !Array.isArray(descriptor) || descriptor.length !== 128) {
       return res.status(400).json({ msg: 'Invalid face descriptor format.' });
@@ -396,6 +457,15 @@ app.put('/api/auth/employee/my-face', auth, async (req, res) => {
 // Admin/Employee enroll face descriptor
 app.put('/api/auth/employees/:id/face', auth, async (req, res) => {
   try {
+    const sub = await getUserSubscription(req.user.tenantId);
+    const planType = sub?.planType || 'starter';
+    const features = PLAN_FEATURES[planType] || PLAN_FEATURES.starter;
+    if (!features.aiRecognition) {
+      return res.status(403).json({
+        msg: `AI Face Recognition is not included in the ${PLAN_DISPLAY_NAMES[planType] || 'Starter'} plan. Please upgrade to Pro or Enterprise to unlock Face ID.`
+      });
+    }
+
     const { descriptor } = req.body;
     if (!descriptor || !Array.isArray(descriptor) || descriptor.length !== 128) {
       return res.status(400).json({ msg: 'Invalid face descriptor format.' });
@@ -414,6 +484,29 @@ app.post('/api/auth/admin-login', async (req, res) => {
     const r = await query('SELECT * FROM users WHERE email=$1 AND role=$2', [email, 'admin']);
     const user = r.rows[0];
     if (!user || !bcrypt.compareSync(password, user.password)) return res.status(400).json({ msg: 'Invalid email or password' });
+    const token = jwt.sign({ id: user.id, role: user.role, tenantId: user.tenantId }, JWT_SECRET, { expiresIn: '8h' });
+    const { password: _, ...safeUser } = user;
+    res.json({ token, user: safeUser });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// Portal SSO Login (seamless authentication for main SaaS platform users)
+app.post('/api/auth/portal-sso', auth, async (req, res) => {
+  try {
+    const tenantId = req.user.tenantId || req.user.id;
+    const userEmail = req.user.email;
+    
+    let r = await query('SELECT * FROM users WHERE email=$1 AND role=$2 AND "tenantId"=$3', [userEmail, 'admin', tenantId]);
+    if (r.rows.length === 0) {
+      r = await query('SELECT * FROM users WHERE "tenantId"=$1 AND role=$2 LIMIT 1', [tenantId, 'admin']);
+    }
+    if (r.rows.length === 0) {
+      r = await query('SELECT * FROM portal_users WHERE "tenantId"=$1 AND role=$2 LIMIT 1', [tenantId, 'admin']);
+    }
+    
+    const user = r.rows[0];
+    if (!user) return res.status(404).json({ msg: 'Portal user not provisioned yet.' });
+    
     const token = jwt.sign({ id: user.id, role: user.role, tenantId: user.tenantId }, JWT_SECRET, { expiresIn: '8h' });
     const { password: _, ...safeUser } = user;
     res.json({ token, user: safeUser });
@@ -546,25 +639,55 @@ app.put('/api/auth/change-photo', auth, adminOnly, async (req, res) => {
   // Get all employees
 app.get('/api/auth/employees', auth, async (req, res) => {
   try {
- const r = await query('SELECT id,name,email,phone,role,department,avatar,photo,status,"createdAt","plainPassword","deviceId" FROM users WHERE role=$1 AND "tenantId"=$2 ORDER BY "createdAt" DESC', ['employee', req.user.tenantId]);
-    res.json(r.rows);
+    const r = await query('SELECT id,name,email,phone,role,department,avatar,photo,status,"createdAt","plainPassword","deviceId" FROM users WHERE role=$1 AND "tenantId"=$2 ORDER BY "createdAt" DESC', ['employee', req.user.tenantId]);
+    const safeRows = r.rows.map(row => ({
+      ...row,
+      plainPassword: row.plainPassword ? (decrypt(row.plainPassword) || row.plainPassword) : null
+    }));
+    res.json(safeRows);
   } catch (e) { res.status(500).json({ msg: e.message }); }
 });
 
 // Add employee
 app.post('/api/auth/employees', auth, adminOnly, async (req, res) => {
   try {
-    const { id, name, phone, password, department } = req.body;
+    const { id, name, phone, password, department, email: customEmail } = req.body;
     if (!id || !name || !password) return res.status(400).json({ msg: 'ID, Name & Password required' });
+
+    // Enforce Plan Employee Limit
+    const sub = await getUserSubscription(req.user.tenantId);
+    const planType = sub?.planType || 'starter';
+    const features = PLAN_FEATURES[planType] || PLAN_FEATURES.starter;
+    const limit = features.employeeLimit;
+
+    if (limit !== -1) {
+      const countRes = await query(
+        'SELECT COUNT(*) as count FROM users WHERE role=$1 AND "tenantId"=$2 AND status!=$3',
+        ['employee', req.user.tenantId, 'fired']
+      );
+      const currentCount = parseInt(countRes.rows[0]?.count || 0, 10);
+      if (currentCount >= limit) {
+        return res.status(403).json({
+          msg: `Your ${PLAN_DISPLAY_NAMES[planType] || 'Starter'} plan allows a maximum of ${limit} employees. Upgrade your subscription plan to add more.`,
+          code: 'EMPLOYEE_LIMIT_REACHED',
+          limit,
+          current: currentCount
+        });
+      }
+    }
+
     const exists = await query('SELECT id FROM users WHERE id=$1 AND "tenantId"=$2', [id, req.user.tenantId]);
     if (exists.rows.length > 0) return res.status(400).json({ msg: `Employee ID "${id}" already exists` });
     const hashed = bcrypt.hashSync(password, 10);
+    const encPass = encrypt(password);
     const avatar = makeAvatar(name);
-    const email  = `${id.toLowerCase()}_${req.user.tenantId}@mssquaretechnologies.com`;
+    const email  = (customEmail && typeof customEmail === 'string' && customEmail.includes('@'))
+      ? customEmail.trim()
+      : `${id.toLowerCase()}_${req.user.tenantId}@mssquaretechnologies.com`;
     await query(
-  'INSERT INTO users (id,name,email,phone,password,"plainPassword",role,department,avatar,status,"tenantId") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
-  [id, name, email, phone || '', hashed, password, 'employee', department || 'General', avatar, 'active', req.user.tenantId]
-);
+      'INSERT INTO users (id,name,email,phone,password,"plainPassword",role,department,avatar,status,"tenantId") VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+      [id, name, email, phone || '', hashed, encPass, 'employee', department || 'General', avatar, 'active', req.user.tenantId]
+    );
     const r = await query('SELECT id,name,email,phone,role,department,avatar,photo,status,"createdAt" FROM users WHERE id=$1 AND "tenantId"=$2', [id, req.user.tenantId]);
     res.json(r.rows[0]);
   } catch (e) { res.status(500).json({ msg: e.message }); }
@@ -576,7 +699,8 @@ app.put('/api/auth/employees/:id/password', auth, adminOnly, async (req, res) =>
     const { password } = req.body;
     if (!password || password.length < 4) return res.status(400).json({ msg: 'Min 4 characters' });
     const hashed = await bcrypt.hash(password, 10);
-    await query('UPDATE users SET password=$1, "plainPassword"=$2 WHERE id=$3 AND "tenantId"=$4', [hashed, password, req.params.id, req.user.tenantId]);
+    const encPass = encrypt(password);
+    await query('UPDATE users SET password=$1, "plainPassword"=$2 WHERE id=$3 AND "tenantId"=$4', [hashed, encPass, req.params.id, req.user.tenantId]);
     res.json({ msg: 'Password updated' });
   } catch(e) { res.status(500).json({ msg: e.message }); }
 });
@@ -605,15 +729,6 @@ app.put('/api/auth/employees/:id/reactivate', auth, adminOnly, async (req, res) 
   try {
     await query("UPDATE users SET status='active' WHERE id=$1 AND \"tenantId\"=$2", [req.params.id, req.user.tenantId]);
     res.json({ msg: 'Employee reactivated', id: req.params.id });
-  } catch (e) { res.status(500).json({ msg: e.message }); }
-});
-
-// Reset device lock
-app.put('/api/auth/employees/:id/reset-device', auth, adminOnly, async (req, res) => {
-  try {
-    await query('UPDATE users SET "deviceId" = NULL WHERE id=$1 AND "tenantId"=$2', [req.params.id, req.user.tenantId]);
-    await query('UPDATE portal_users SET "deviceId" = NULL WHERE id=$1 AND "tenantId"=$2', [req.params.id, req.user.tenantId]);
-    res.json({ msg: 'Device reset successfully' });
   } catch (e) { res.status(500).json({ msg: e.message }); }
 });
 
@@ -658,7 +773,15 @@ app.get('/api/attendance', auth, async (req, res) => {
 
 app.get('/api/attendance/my', auth, async (req, res) => {
   try {
-    const r = await query('SELECT * FROM attendance WHERE "employeeId"=$1 AND "tenantId"=$2 ORDER BY date DESC', [req.user.id, req.user.tenantId]);
+    const userEmail = req.user.email || '';
+    const userId    = req.user.id || '';
+    const r = await query(
+      `SELECT * FROM attendance 
+       WHERE ("employeeId"=$1 OR "employeeId"=$3 OR "employeeName"=(SELECT name FROM users WHERE id=$1 AND "tenantId"=$2 LIMIT 1))
+         AND "tenantId"=$2 
+       ORDER BY date DESC`,
+      [userId, req.user.tenantId, userEmail]
+    );
     res.json(r.rows.map(row => ({ ...row, markedByAdmin: !!row.markedByAdmin })));
   } catch (e) { res.status(500).json({ msg: e.message }); }
 });
@@ -812,6 +935,45 @@ app.put('/api/attendance/:id', auth, adminOnly, async (req, res) => {
       [checkIn, checkOut, status, req.params.id, req.user.tenantId]
     );
     res.json(r.rows[0]);
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// Admin mark employee attendance (Present, Late, Half Day, Absent) for today or date
+app.post('/api/attendance/mark-admin', auth, adminOnly, async (req, res) => {
+  try {
+    const { employeeId, employeeName, department, status, date, checkIn, checkOut } = req.body;
+    if (!employeeId) return res.status(400).json({ msg: 'Employee ID is required.' });
+
+    const targetDate = date || getTodayStr();
+    const time = checkIn || getTimeStr();
+    const markStatus = status || 'Present';
+
+    let empName = employeeName;
+    let empDept = department;
+    if (!empName) {
+      const uRes = await query('SELECT name, department FROM users WHERE id=$1 AND "tenantId"=$2', [employeeId, req.user.tenantId]);
+      if (uRes.rows.length > 0) {
+        empName = uRes.rows[0].name;
+        empDept = uRes.rows[0].department;
+      }
+    }
+
+    const rec = await query('SELECT * FROM attendance WHERE "employeeId"=$1 AND date=$2 AND "tenantId"=$3', [employeeId, targetDate, req.user.tenantId]);
+    let result;
+    if (rec.rows.length > 0) {
+      result = await query(
+        'UPDATE attendance SET status=$1, "checkIn"=COALESCE("checkIn", $2), "checkOut"=COALESCE($3, "checkOut"), "markedByAdmin"=true WHERE id=$4 AND "tenantId"=$5 RETURNING *',
+        [markStatus, time, checkOut || null, rec.rows[0].id, req.user.tenantId]
+      );
+    } else {
+      const id = uid();
+      result = await query(
+        'INSERT INTO attendance (id, "employeeId", "employeeName", department, date, "checkIn", "checkOut", status, "markedByAdmin", "tenantId") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true, $9) RETURNING *',
+        [id, employeeId, empName || 'Employee', empDept || 'General', targetDate, time, checkOut || null, markStatus, req.user.tenantId]
+      );
+    }
+
+    res.json(result.rows[0]);
   } catch (e) { res.status(500).json({ msg: e.message }); }
 });
 
