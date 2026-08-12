@@ -175,6 +175,13 @@ await query(`ALTER TABLE attendance DROP CONSTRAINT IF EXISTS attendance_employe
 await query(`ALTER TABLE attendance DROP CONSTRAINT IF EXISTS attendance_tenant_unique`);
 await query(`ALTER TABLE attendance ADD CONSTRAINT attendance_tenant_unique UNIQUE ("employeeId", date, "tenantId")`);
 
+  // ── PostgreSQL Performance Indexing ──
+  await query(`CREATE INDEX IF NOT EXISTS idx_att_tenant_emp_date ON attendance ("tenantId", "employeeId", date)`);
+  await query(`CREATE INDEX IF NOT EXISTS idx_att_tenant_date ON attendance ("tenantId", date)`);
+  await query(`CREATE INDEX IF NOT EXISTS idx_portal_users_tenant_role ON portal_users ("tenantId", role)`);
+  await query(`CREATE INDEX IF NOT EXISTS idx_users_tenant_role ON users ("tenantId", role)`);
+  await query(`CREATE INDEX IF NOT EXISTS idx_leaves_tenant_emp ON leaves ("tenantId", "employeeId")`);
+
   console.log('✅ Tables ready');
   await seedUsers();
 };
@@ -412,7 +419,9 @@ app.get('/api/auth/my-plan', auth, async (req, res) => {
       planName: PLAN_DISPLAY_NAMES[planType] || 'Starter',
       employeeLimit: features.employeeLimit,
       employeeCount,
-      features
+      features,
+      status: sub?.status || 'active',
+      expiryDate: sub?.expiryDate || null
     });
   } catch (e) {
     res.status(500).json({ msg: e.message });
@@ -436,8 +445,14 @@ app.put('/api/auth/employee/my-face', auth, async (req, res) => {
       return res.status(400).json({ msg: 'Invalid face descriptor format.' });
     }
 
-    const empRes = await query('SELECT password, "faceDescriptor" FROM portal_users WHERE id=$1 AND "tenantId"=$2', [req.user.id, req.user.tenantId]);
-    const emp = empRes.rows[0];
+    // Check in both tables for the employee record
+    let empRes = await query('SELECT password, "faceDescriptor" FROM portal_users WHERE id=$1 AND "tenantId"=$2', [req.user.id, req.user.tenantId]);
+    let emp = empRes.rows[0];
+    if (!emp) {
+      // Fallback: check users table
+      const empRes2 = await query('SELECT password, "faceDescriptor" FROM users WHERE id=$1 AND "tenantId"=$2', [req.user.id, req.user.tenantId]);
+      emp = empRes2.rows[0];
+    }
     if (emp && emp.faceDescriptor) {
       if (!password) {
         return res.status(400).json({ msg: 'Current password required to update existing Face ID.' });
@@ -448,7 +463,8 @@ app.put('/api/auth/employee/my-face', auth, async (req, res) => {
     }
 
     const descStr = JSON.stringify(descriptor);
-    await query('UPDATE portal_users SET "faceDescriptor"=$1 WHERE id=$2 AND "tenantId"=$3', [descStr, req.user.id, req.user.tenantId]);
+    // Update both tables so face descriptor is always in sync
+    const puRes = await query('UPDATE portal_users SET "faceDescriptor"=$1 WHERE id=$2 AND "tenantId"=$3', [descStr, req.user.id, req.user.tenantId]);
     await query('UPDATE users SET "faceDescriptor"=$1 WHERE id=$2 AND "tenantId"=$3', [descStr, req.user.id, req.user.tenantId]);
     res.json({ msg: 'Face ID enrolled successfully!' });
   } catch (e) { res.status(500).json({ msg: e.message }); }
@@ -851,11 +867,19 @@ app.post('/api/attendance/face-checkin', auth, async (req, res) => {
       return res.status(403).json({ msg: 'AI Face Recognition requires Pro or Enterprise plan. Upgrade to unlock.' });
     }
 
-    // Verify employee's stored face descriptor
-    const empRes = await query('SELECT "faceDescriptor", name, department FROM portal_users WHERE id=$1 AND "tenantId"=$2', [req.user.id, req.user.tenantId]);
-    const emp = empRes.rows[0];
+    // Verify employee's stored face descriptor — check portal_users first, then users table as fallback
+    let empRes = await query('SELECT "faceDescriptor", name, department FROM portal_users WHERE id=$1 AND "tenantId"=$2', [req.user.id, req.user.tenantId]);
+    let emp = empRes.rows[0];
     if (!emp || !emp.faceDescriptor) {
-      return res.status(400).json({ msg: 'No Face ID enrolled for your account. Please ask Admin to enroll your Face ID first.' });
+      // Fallback: check users table (employee may have enrolled via main app)
+      const empRes2 = await query('SELECT "faceDescriptor", name, department FROM users WHERE id=$1 AND "tenantId"=$2', [req.user.id, req.user.tenantId]);
+      const emp2 = empRes2.rows[0];
+      if (emp2 && emp2.faceDescriptor) {
+        emp = emp2;
+      }
+    }
+    if (!emp || !emp.faceDescriptor) {
+      return res.status(400).json({ msg: 'No Face ID enrolled for your account. Please set up your Face ID from your profile settings first.' });
     }
 
     const stored = typeof emp.faceDescriptor === 'string' ? JSON.parse(emp.faceDescriptor) : emp.faceDescriptor;

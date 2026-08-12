@@ -80,9 +80,27 @@ export const isSubscriptionActive = (subscription) => {
   return new Date(subscription.expiryDate) > new Date();
 };
 
+// ── Memory Cache for Subscriptions (30s TTL for fast API responses) ──────────
+const subCache = new Map();
+const CACHE_TTL_MS = 30000;
+
+export const clearSubscriptionCache = (userId) => {
+  if (userId) {
+    subCache.delete(String(userId));
+  } else {
+    subCache.clear();
+  }
+};
+
 // ── Helper: Get subscription for user (auto-expires if needed) ───────────────
 export const getUserSubscription = async (userId) => {
   try {
+    const key = String(userId);
+    const cached = subCache.get(key);
+    if (cached && (Date.now() - cached.timestamp < CACHE_TTL_MS)) {
+      return cached.data;
+    }
+
     const { Op } = await import('sequelize');
     const sub = await Subscription.findOne({
       where: {
@@ -94,7 +112,10 @@ export const getUserSubscription = async (userId) => {
       order: [['updatedAt', 'DESC'], ['createdAt', 'DESC']],
     });
 
-    if (!sub) return null;
+    if (!sub) {
+      subCache.set(key, { data: null, timestamp: Date.now() });
+      return null;
+    }
 
     // Check expiry for active or trial subscriptions
     if (['active', 'trial'].includes(sub.status) && sub.expiryDate && new Date(sub.expiryDate) <= new Date()) {
@@ -102,6 +123,7 @@ export const getUserSubscription = async (userId) => {
       sub.status = 'expired';
     }
 
+    subCache.set(key, { data: sub, timestamp: Date.now() });
     return sub;
   } catch (err) {
     console.warn('⚠️ getUserSubscription error:', err.message);

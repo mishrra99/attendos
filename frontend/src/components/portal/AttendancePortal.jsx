@@ -117,34 +117,44 @@ const Ic = ({ n, s = 18, c = "currentColor" }) => {
   return <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{P[n]}</svg>;
 };
 
+const DAILY_QUOTES = [
+  { text: "Success is the sum of small efforts, repeated day in and day out.", author: "Robert Collier" },
+  { text: "Quality is not an act, it is a habit. Show up every day with passion.", author: "Aristotle" },
+  { text: "The secret of getting ahead is getting started.", author: "Mark Twain" },
+  { text: "Consistency is what transforms average into excellence.", author: "Tony Robbins" },
+  { text: "Believe you can and you're halfway there.", author: "Theodore Roosevelt" },
+  { text: "Your dedication today determines your achievement tomorrow.", author: "Ralph Marston" },
+  { text: "Focus on being productive instead of busy.", author: "Tim Ferriss" },
+];
+
 // ─── THEME CSS ────────────────────────────────────────────────────────────────
 const CSS = (dk) => `
 :root {
-  --bg:     ${dk ? "#0f1117" : "#FFF8E7"};
-  --bg2:    ${dk ? "#161922" : "#FFF3D6"};
-  --card:   ${dk ? "#1c2030" : "#FFFBEC"};
-  --card2:  ${dk ? "#232840" : "#FFEEC2"};
-  --bdr:    ${dk ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.06)"};
-  --bdr2:   ${dk ? "rgba(255,255,255,0.13)" : "rgba(0,0,0,0.1)"};
-  --txt:    ${dk ? "#e8ecf8" : "#1a1a2e"};
-  --txt2:   ${dk ? "#7585a8" : "#5a6480"};
-  --txt3:   ${dk ? "#7a82aa" : "#8890b8"};
-  --ac:     ${dk ? "#5b5ef4" : "#4DA6FF"};
-  --acl:    ${dk ? "#818cf8" : "#38BDF8"};
-  --acg:    ${dk ? "rgba(91,94,244,0.14)" : "rgba(77,166,255,0.06)"};
-  --acg2:   ${dk ? "rgba(91,94,244,0.07)" : "rgba(77,166,255,0.03)"};
-  --gr:     ${dk ? "#22d4a0" : "#059669"};
-  --grd:    rgba(34,212,160,0.12);
-  --grb:    rgba(34,212,160,0.25);
-  --ye:     ${dk ? "#fbbf24" : "#d97706"};
-  --yed:    rgba(251,191,36,0.12);
-  --yeb:    rgba(251,191,36,0.25);
-  --re:     ${dk ? "#f87171" : "#dc2626"};
-  --red:    rgba(248,113,113,0.12);
-  --reb:    rgba(248,113,113,0.25);
-  --sh:     ${dk ? "0 4px 32px rgba(0,0,0,0.45)" : "0 4px 32px rgba(0,0,0,0.03)"};
-  --sh2:    ${dk ? "0 8px 48px rgba(0,0,0,0.55)" : "0 8px 48px rgba(0,0,0,0.07)"};
-  --r: 18px; --rs: 12px; --rx: 8px;
+  --bg:     ${dk ? "#070913" : "#f8fafc"};
+  --bg2:    ${dk ? "#0d101f" : "#f1f5f9"};
+  --card:   ${dk ? "rgba(20,24,42,0.85)" : "#ffffff"};
+  --card2:  ${dk ? "rgba(26,30,52,0.9)" : "#f8fafc"};
+  --bdr:    ${dk ? "rgba(255,255,255,0.08)" : "rgba(226,232,240,0.9)"};
+  --bdr2:   ${dk ? "rgba(255,255,255,0.14)" : "rgba(203,213,225,0.9)"};
+  --txt:    ${dk ? "#f1f5f9" : "#0f172a"};
+  --txt2:   ${dk ? "#94a3b8" : "#475569"};
+  --txt3:   ${dk ? "#64748b" : "#64748b"};
+  --ac:     ${dk ? "#6366f1" : "#4f46e5"};
+  --acl:    ${dk ? "#818cf8" : "#6366f1"};
+  --acg:    ${dk ? "rgba(99,102,241,0.2)" : "rgba(79,70,229,0.12)"};
+  --acg2:   ${dk ? "rgba(99,102,241,0.08)" : "rgba(79,70,229,0.05)"};
+  --gr:     ${dk ? "#00e5a8" : "#059669"};
+  --grd:    rgba(0,229,168,0.12);
+  --grb:    rgba(0,229,168,0.25);
+  --ye:     ${dk ? "#ffbe00" : "#d97706"};
+  --yed:    rgba(255,190,0,0.12);
+  --yeb:    rgba(255,190,0,0.25);
+  --re:     ${dk ? "#ff6b6b" : "#dc2626"};
+  --red:    rgba(255,107,107,0.12);
+  --reb:    rgba(255,107,107,0.25);
+  --sh:     ${dk ? "0 8px 32px rgba(0,0,0,0.45)" : "0 4px 20px rgba(148,163,184,0.12)"};
+  --sh2:    ${dk ? "0 16px 48px rgba(0,0,0,0.55)" : "0 8px 32px rgba(148,163,184,0.18)"};
+  --r: 20px; --rs: 14px; --rx: 8px;
 }
 * { box-sizing: border-box; }
 body { 
@@ -303,26 +313,38 @@ html { scroll-behavior:smooth; height:100%; }
 @media (min-width:769px) {
   .bnav { display:none !important; }
 }
-@media (max-width:768px) {
+@media (max-width:900px) {
   .sidebar { display:none !important; }
   .centered {
     margin-left:0 !important;
     width:100% !important;
-    padding:14px 10px 90px !important;
+    padding:12px 10px 90px !important;
     align-items:stretch !important;
   }
   .centered > .page {
     width:100% !important;
     max-width:100% !important;
   }
+  .hero-grid-row { grid-template-columns:1fr !important; gap:12px !important; }
+  .analytics-3col-row { grid-template-columns:1fr !important; gap:12px !important; }
+  .stats-row { grid-template-columns:repeat(2,1fr) !important; gap:10px !important; }
+  .stats-row.emp-stats-row > div:nth-child(5) { grid-column:span 2 !important; }
+  .bottom-sparkline-row { grid-template-columns:repeat(2,1fr) !important; gap:10px !important; }
   .hide-mobile { display:none !important; }
   th, td { padding:8px 6px !important; font-size:11px !important; }
   .ph-t { font-size:20px !important; }
   .ph-s { font-size:12px !important; }
   .hero { padding:20px 16px !important; border-radius:20px !important; }
   .hero-row { grid-template-columns:repeat(2,1fr) !important; gap:8px !important; }
-  .stats-row { grid-template-columns:repeat(2,1fr) !important; gap:8px !important; }
   .fgrid { grid-template-columns:1fr !important; }
+}
+@media (max-width:500px) {
+  .tb-search { display:none !important; }
+  .topbar { padding:0 12px !important; }
+  .tb-logo { width:36px !important; height:36px !important; }
+  .tb-name { font-size:15px !important; }
+  .bottom-sparkline-row { grid-template-columns:repeat(2,1fr) !important; gap:8px !important; }
+  .bottom-sparkline-row > div { padding:12px 10px !important; }
 }
 
 /* ── BOTTOM NAV ── */
@@ -418,10 +440,49 @@ tr:hover td { background:var(--bg2); }
 .mono { font-family:'JetBrains Mono',monospace; font-size:11px; }
 
 /* ── BADGES ── */
-.b-hd{ background:linear-gradient(135deg,rgba(245,158,11,0.2),rgba(180,83,9,0.15)); color:#b45309; border:1px solid rgba(245,158,11,0.35); }
-.b-ol{ background:linear-gradient(135deg,rgba(99,102,241,0.2),rgba(79,70,229,0.15)); color:#6366f1; border:1px solid rgba(99,102,241,0.35); }
-.b-vc{ background:rgba(56,189,248,0.12); color:#0ea5e9; border:1px solid rgba(56,189,248,0.25); }
-.b-admin { background:rgba(77,166,255,0.12); color:var(--ac); border:1px solid rgba(77,166,255,.2); font-size:9px; padding:2px 8px; }
+@keyframes bdgIn { from { opacity:0; transform:scale(0.85) translateY(2px); } to { opacity:1; transform:scale(1) translateY(0); } }
+@keyframes bdgDot { 0%,100%{transform:scale(1);opacity:1;} 50%{transform:scale(1.4);opacity:0.5;} }
+@keyframes barGrow { from { transform:scaleY(0); transform-origin:bottom; opacity:0.4; } to { transform:scaleY(1); transform-origin:bottom; opacity:1; } }
+@keyframes donutSpin { from { transform:rotate(-90deg) scale(0.7); opacity:0; } to { transform:rotate(0deg) scale(1); opacity:1; } }
+
+.bdg { display:inline-flex; align-items:center; gap:6px; padding:4px 12px 4px 9px; border-radius:99px; font-size:11px; font-weight:800; letter-spacing:.03em; white-space:nowrap; animation:bdgIn .25s cubic-bezier(.34,1.56,.64,1); transition:all .2s; position:relative; }
+.bdg:hover { transform:scale(1.06); }
+.bdg-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; animation:bdgDot 2.4s ease-in-out infinite; }
+
+.b-p  { background:linear-gradient(135deg,rgba(34,212,160,0.22),rgba(5,150,105,0.15)); color:#22d4a0; border:1px solid rgba(34,212,160,0.45); box-shadow:0 2px 10px rgba(34,212,160,0.2); }
+.b-p .bdg-dot  { background:#22d4a0; box-shadow:0 0 6px #22d4a0; }
+
+.b-l  { background:linear-gradient(135deg,rgba(251,191,36,0.22),rgba(217,119,6,0.15)); color:#fbbf24; border:1px solid rgba(251,191,36,0.45); box-shadow:0 2px 10px rgba(251,191,36,0.2); }
+.b-l .bdg-dot  { background:#fbbf24; box-shadow:0 0 6px #fbbf24; }
+
+.b-hd { background:linear-gradient(135deg,rgba(249,115,22,0.22),rgba(180,83,9,0.15)); color:#f97316; border:1px solid rgba(249,115,22,0.45); box-shadow:0 2px 10px rgba(249,115,22,0.2); }
+.b-hd .bdg-dot { background:#f97316; box-shadow:0 0 6px #f97316; }
+
+.b-a  { background:linear-gradient(135deg,rgba(248,113,113,0.22),rgba(220,38,38,0.15)); color:#f87171; border:1px solid rgba(248,113,113,0.45); box-shadow:0 2px 10px rgba(248,113,113,0.2); }
+.b-a .bdg-dot  { background:#f87171; box-shadow:0 0 6px #f87171; }
+
+.b-ol { background:linear-gradient(135deg,rgba(129,140,248,0.22),rgba(79,70,229,0.15)); color:#818cf8; border:1px solid rgba(129,140,248,0.45); box-shadow:0 2px 10px rgba(129,140,248,0.2); }
+.b-ol .bdg-dot { background:#818cf8; box-shadow:0 0 6px #818cf8; }
+
+.b-vc { background:rgba(56,189,248,0.2); color:#38bdf8; border:1px solid rgba(56,189,248,0.4); box-shadow:0 2px 10px rgba(56,189,248,0.2); }
+.b-vc .bdg-dot { background:#38bdf8; box-shadow:0 0 6px #38bdf8; }
+
+.b-pn { background:linear-gradient(135deg,rgba(251,191,36,0.18),rgba(217,119,6,0.12)); color:#fbbf24; border:1px solid rgba(251,191,36,0.35); }
+.b-pn .bdg-dot { background:#fbbf24; }
+
+.b-ap { background:linear-gradient(135deg,rgba(34,212,160,0.18),rgba(5,150,105,0.12)); color:#22d4a0; border:1px solid rgba(34,212,160,0.35); }
+.b-ap .bdg-dot { background:#22d4a0; }
+
+.b-rj { background:linear-gradient(135deg,rgba(248,113,113,0.18),rgba(220,38,38,0.12)); color:#f87171; border:1px solid rgba(248,113,113,0.35); }
+.b-rj .bdg-dot { background:#f87171; }
+
+.b-ac { background:linear-gradient(135deg,rgba(34,212,160,0.18),rgba(5,150,105,0.12)); color:#22d4a0; border:1px solid rgba(34,212,160,0.35); }
+.b-ac .bdg-dot { background:#22d4a0; }
+
+.b-fr { background:linear-gradient(135deg,rgba(248,113,113,0.18),rgba(220,38,38,0.12)); color:#f87171; border:1px solid rgba(248,113,113,0.35); }
+.b-fr .bdg-dot { background:#f87171; }
+
+.b-admin { background:rgba(77,166,255,0.15); color:var(--ac); border:1px solid rgba(77,166,255,.3); font-size:9px; padding:2px 8px; }
 
 /* ── BUTTONS ── */
 .btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:10px 18px; border-radius:var(--rs); font-family:'Nunito',sans-serif; font-size:14px; font-weight:800; cursor:pointer; border:none; transition:all .2s; position:relative; overflow:hidden; }
@@ -495,10 +556,65 @@ tr:hover td { background:var(--bg2); }
 .selbox { background:var(--card2); border:1px solid var(--bdr2); border-radius:var(--rx); padding:8px 11px; color:var(--txt); font-family:'Nunito',sans-serif; font-size:13px; outline:none; cursor:pointer; font-weight:600; }
 .frow { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 
-/* ── PAGE HEADER ── */
-.ph { margin-bottom:22px; }
-.ph-t { font-size:26px; font-weight:900; letter-spacing:-0.03em; background:linear-gradient(135deg,var(--txt),var(--ac)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
-.ph-s { color:var(--txt2); font-size:14px; margin-top:3px; }
+/* ── PAGE HEADER (COSMIC 3D BANNER FOR ALL PAGES) ── */
+.ph {
+  margin-bottom: 22px;
+  border-radius: 24px;
+  padding: 24px 26px 22px;
+  background: ${dk
+    ? "linear-gradient(135deg, #0d0e1f 0%, #1a1638 40%, #2a1b54 70%, #3b1d75 100%)"
+    : "linear-gradient(135deg, #ffffff 0%, #f4f6ff 100%)"};
+  border: 1px solid ${dk ? "rgba(123, 97, 255, 0.25)" : "rgba(226,232,240,0.9)"};
+  box-shadow: ${dk ? "0 16px 40px rgba(107, 47, 189, 0.25)" : "0 6px 24px rgba(148,163,184,0.12)"};
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.ph::before {
+  content: '';
+  position: absolute;
+  top: -40px; right: 20px;
+  width: 120px; height: 120px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #7B61FF 0%, #4DA6FF 50%, transparent 80%);
+  opacity: ${dk ? 0.6 : 0.2};
+  filter: blur(16px);
+  pointer-events: none;
+  animation: heroPulse 6s ease-in-out infinite;
+}
+.ph::after {
+  content: '';
+  position: absolute;
+  bottom: -30px; right: 100px;
+  width: 80px; height: 80px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #00e5a8 0%, transparent 70%);
+  opacity: ${dk ? 0.5 : 0.15};
+  filter: blur(14px);
+  pointer-events: none;
+  animation: heroPulse 4s ease-in-out infinite;
+}
+.ph-t {
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  color: ${dk ? "#ffffff" : "#0f172a"};
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ph-s {
+  color: ${dk ? "rgba(255,255,255,0.7)" : "#475569"};
+  font-size: 13px;
+  margin-top: 4px;
+  font-weight: 600;
+  position: relative;
+  z-index: 2;
+}
 
 /* ── LOAD / EMPTY ── */
 .ld { display:flex; align-items:center; justify-content:center; padding:50px; gap:10px; color:var(--txt3); font-size:13px; }
@@ -780,6 +896,8 @@ tr:hover td { background:var(--bg2); }
 .hero-lbl { font-size:9px; color:rgba(255,255,255,0.7); font-weight:800; text-transform:uppercase; letter-spacing:.08em; margin-top:6px; }
 @keyframes heroPulse { 0%,100% { transform:scale(1); opacity:1; } 50% { transform:scale(1.08); opacity:0.7; } }
 @keyframes heroShine { 0% { left:-100%; } 50%,100% { left:200%; } }
+@keyframes barGrow { from { transform:scaleY(0); transform-origin:bottom; opacity:0.4; } to { transform:scaleY(1); transform-origin:bottom; opacity:1; } }
+@keyframes donutSpin { from { transform:rotate(-90deg) scale(0.7); opacity:0; } to { transform:rotate(0deg) scale(1); opacity:1; } }
 
 /* ── TODAY CARD ── */
 .card { background:var(--card); border:1px solid var(--bdr); border-radius:var(--r); padding:24px; margin-bottom:20px; box-shadow:var(--sh); transition:all .25s; }
@@ -1165,8 +1283,9 @@ function Clock() {
 function ServerStatus() {
   const [online, setOnline] = useState(null);
   useEffect(() => {
-    const check = () => fetch(`${API}/attendance/my`, { headers: { Authorization: `Bearer ${localStorage.getItem("ams_token") || "x"}` } })
-      .then(() => setOnline(true)).catch(() => setOnline(false));
+    const token = localStorage.getItem("ams_token");
+    const check = () => fetch(`${API}/auth/my-plan`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      .then(res => setOnline(res.status < 500)).catch(() => setOnline(false));
     check();
     const iv = setInterval(check, 15000);
     return () => clearInterval(iv);
@@ -1185,13 +1304,13 @@ function Login({ onLogin, onFired, dark, toggleDark }) {
   const [mode, setMode] = useState("employee");
   const [form, setForm] = useState({ id: "", pw: "" });
   const [branding, setBranding] = useState(null);
-  
+
   const [brandingLd, setBrandingLd] = useState(false);
   const lookupBranding = async (valOrEvent) => {
     // If called from onBlur, it might receive an event object. We want the string value.
     const idToLookup = (typeof valOrEvent === "string") ? valOrEvent : form.id;
-    
-    if(!idToLookup || idToLookup.length < 3) {
+
+    if (!idToLookup || idToLookup.length < 3) {
       setBranding(null);
       return;
     }
@@ -1199,7 +1318,7 @@ function Login({ onLogin, onFired, dark, toggleDark }) {
     try {
       const data = await apiCall("/auth/company/branding-lookup", "POST", { id: idToLookup });
       setBranding(data);
-    } catch(e) {
+    } catch (e) {
       setBranding(null);
     } finally {
       setBrandingLd(false);
@@ -1315,52 +1434,269 @@ function Fired({ onBack }) {
 }
 
 // ─── TOPBAR ───────────────────────────────────────────────────────────────────
-function Topbar({ user, dark, toggleDark, onLogout, onSettings, onCompanySettings }) {
+function Topbar({ user, dark, toggleDark, onLogout, onSettings, onCompanySettings, onSearch, emps = [], onNavigate }) {
   const [open, setOpen] = useState(false);
+  const [searchVal, setSearchVal] = useState("");
   const ref = useRef();
+  const searchRef = useRef();
+
   useEffect(() => {
-    const h = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const h = e => {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+      if (searchRef.current && !searchRef.current.contains(e.target)) {
+        // outer click handler
+      }
+    };
     document.addEventListener("mousedown", h);
     return () => document.removeEventListener("mousedown", h);
   }, []);
+
+  const todayFormatted = new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+
+  const matchingResults = (emps || []).filter(e => {
+    if (!searchVal || !searchVal.trim()) return false;
+    const q = searchVal.toLowerCase().trim();
+    const name = (e.name || "").toLowerCase();
+    const id = (e.id || "").toLowerCase();
+    const dept = (e.department || "").toLowerCase();
+    const email = (e.email || "").toLowerCase();
+    return name.includes(q) || id.includes(q) || dept.includes(q) || email.includes(q);
+  }).slice(0, 8);
+
   return (
-    <div className="topbar">
-      <div className="tb-brand">
-        <div className={`tb-logo ${!user.companyLogo ? 'has-bg' : ''}`}>
+    <div className="topbar" style={{
+      position: "fixed", top: 0, left: 0, right: 0, zIndex: 200, height: 66,
+      background: dark ? "rgba(10, 13, 24, 0.85)" : "rgba(255, 255, 255, 0.92)",
+      backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
+      borderBottom: `1px solid ${dark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.08)"}`,
+      display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 22px",
+      boxShadow: dark ? "0 8px 32px rgba(0,0,0,0.5)" : "0 8px 32px rgba(91,94,244,0.08)"
+    }}>
+      {/* Brand & Logo */}
+      <div className="tb-brand" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <div className={`tb-logo ${!user.companyLogo ? 'has-bg' : ''}`} style={{
+          width: 40, height: 40, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center",
+          overflow: "hidden", background: "linear-gradient(135deg,#5b5ef4,#818cf8)",
+          boxShadow: "0 4px 16px rgba(91,94,244,0.38)", border: "1px solid rgba(255,255,255,0.2)"
+        }}>
           {user.companyLogo
-            ? <img src={user.companyLogo} alt="Logo" />
-            : <Ic n="briefcase" s={20} c="#fff" />}
+            ? <img src={user.companyLogo} alt="Logo" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+            : <div style={{ fontSize: 18, fontWeight: 900, color: "#fff", fontFamily: "'Inter', sans-serif" }}>A</div>}
         </div>
-        <span className="tb-name">{user.companyName || "AttendOS"}</span>
-      </div>
-      <div className="tb-right">
-        <Clock />
-        <button className="icon-btn" onClick={toggleDark} title={dark ? "Light mode" : "Dark mode"}><Ic n={dark ? "sun" : "moon"} s={16} /></button>
-        <div className="drop-wrap" ref={ref}>
-          <div className="tb-user" onClick={() => setOpen(x => !x)}>
-            {user.photo
-              ? <img src={user.photo} alt="av" style={{ width: 28, height: 28, borderRadius: "50%", objectFit: "cover" }} />
-              : <div className="tb-av">{user.avatar}</div>}
-            <div>
-              <div className="tb-uname">{user.name.split(" ")[0]}</div>
-              <div className="tb-urole">{user.role === "admin" ? "Admin" : user.id}</div>
-            </div>
+        <div>
+          <div style={{ fontSize: 16, fontWeight: 900, letterSpacing: "-0.03em", color: "var(--txt)", lineHeight: 1.1 }}>
+            {user.companyName || "AttendOS"}
           </div>
-          {open && (
-            <div className="drop-panel">
-              {/* Profile Header */}
-              <div className="drop-head">
-                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                  <div style={{ position: "relative", flexShrink: 0 }}>
-                    {user.photo
-                      ? <img src={user.photo} alt="av" style={{ width: 48, height: 48, borderRadius: "50%", objectFit: "cover", border: "2px solid var(--ac)", boxShadow: "0 4px 12px rgba(91,94,244,0.3)" }} />
-                      : <div style={{ width: 48, height: 48, borderRadius: "50%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, fontWeight: 900, color: "#fff", border: "2px solid var(--ac)", boxShadow: "0 4px 12px rgba(91,94,244,0.3)" }}>{user.avatar}</div>}
-                    <div style={{ position: "absolute", bottom: 1, right: 1, width: 10, height: 10, borderRadius: "50%", background: "#22d4a0", border: "2px solid var(--card)" }} />
+          <div style={{ fontSize: 10, fontWeight: 600, color: "var(--txt3)", letterSpacing: "0.02em" }}>
+            Smart Attendance System
+          </div>
+        </div>
+      </div>
+
+      {/* Global Search Bar (⌘K) — Rendered ONLY for Admin Dashboard */}
+      {user.role === "admin" && (
+        <div ref={searchRef} style={{ flex: 1, maxWidth: 420, margin: "0 24px", position: "relative" }}>
+          <div style={{
+            display: "flex", alignItems: "center", gap: 10,
+            background: dark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)",
+            border: `1px solid ${dark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)"}`,
+            borderRadius: 14, padding: "8px 14px", transition: "all 0.2s ease"
+          }}>
+            <Ic n="search" s={15} c="var(--txt3)" />
+            <input
+              type="text"
+              placeholder="Search employees by name, ID, or department..."
+              value={searchVal}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSearchVal(val);
+                if (onSearch) onSearch(val);
+              }}
+              style={{
+                background: "transparent", border: "none", outline: "none", width: "100%",
+                fontSize: 12, fontWeight: 600, color: "var(--txt)", fontFamily: "'Nunito', sans-serif"
+              }}
+            />
+            {searchVal ? (
+              <span
+                onClick={() => { setSearchVal(""); if (onSearch) onSearch(""); }}
+                style={{ fontSize: 12, cursor: "pointer", color: "var(--txt3)", fontWeight: 800 }}
+              >✕</span>
+            ) : (
+              <span style={{
+                fontSize: 10, fontWeight: 800, color: "var(--txt3)",
+                background: dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)",
+                border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
+                borderRadius: 6, padding: "2px 6px", fontFamily: "'JetBrains Mono', monospace", flexShrink: 0
+              }}>⌘K</span>
+            )}
+          </div>
+
+          {/* Floating Live Search Dropdown Popover */}
+          {searchVal.trim() !== "" && (
+            <div style={{
+              position: "absolute", top: "calc(100% + 8px)", left: 0, right: 0,
+              background: dark ? "rgba(15, 18, 33, 0.98)" : "#ffffff",
+              backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
+              border: `1px solid ${dark ? "rgba(123, 97, 255, 0.3)" : "rgba(226, 232, 240, 0.9)"}`,
+              borderRadius: 18, boxShadow: "0 20px 60px rgba(0,0,0,0.5)",
+              padding: "12px", zIndex: 1000, overflow: "hidden",
+              animation: "fadeUp 0.2s cubic-bezier(0.34,1.56,0.64,1)"
+            }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8, padding: "0 4px" }}>
+                <span style={{ fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>
+                  Matching Employees ({matchingResults.length})
+                </span>
+                <span
+                  onClick={() => { setSearchVal(""); if (onSearch) onSearch(""); }}
+                  style={{ fontSize: 10, color: "var(--ac)", fontWeight: 700, cursor: "pointer" }}
+                >Close ✕</span>
+              </div>
+
+              <div style={{ maxHeight: 280, overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
+                {matchingResults.length > 0 ? (
+                  matchingResults.map(emp => (
+                    <div
+                      key={emp.id}
+                      onClick={() => {
+                        setSearchVal("");
+                        if (onSearch) onSearch("");
+                        if (onNavigate) onNavigate("admin-employees");
+                      }}
+                      style={{
+                        display: "flex", alignItems: "center", gap: 10, padding: "8px 10px",
+                        borderRadius: 12, cursor: "pointer", transition: "all 0.15s ease",
+                        background: dark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)",
+                        border: `1px solid ${dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)"}`
+                      }}
+                      onMouseEnter={e => {
+                        e.currentTarget.style.background = dark ? "rgba(123,97,255,0.15)" : "rgba(91,94,244,0.08)";
+                        e.currentTarget.style.borderColor = "rgba(123,97,255,0.3)";
+                      }}
+                      onMouseLeave={e => {
+                        e.currentTarget.style.background = dark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)";
+                        e.currentTarget.style.borderColor = dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)";
+                      }}
+                    >
+                      <div style={{ width: 32, height: 32, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(129,140,248,0.3)" }}>
+                        {emp.photo
+                          ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                          : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 900, color: "#fff" }}>{emp.avatar || emp.name?.slice(0, 2).toUpperCase()}</div>}
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 12, fontWeight: 800, color: "var(--txt)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{emp.name}</div>
+                        <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace" }}>{emp.id} · {emp.department || "General"}</div>
+                      </div>
+                      <span style={{
+                        fontSize: 9, fontWeight: 800, padding: "2px 7px", borderRadius: 6,
+                        background: emp.status === "active" ? "rgba(0,229,168,0.15)" : "rgba(248,113,113,0.15)",
+                        color: emp.status === "active" ? "#00e5a8" : "#f87171",
+                        border: emp.status === "active" ? "1px solid rgba(0,229,168,0.3)" : "1px solid rgba(248,113,113,0.3)"
+                      }}>
+                        {emp.status || "active"}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <div style={{ padding: "16px", textAlign: "center", color: "var(--txt3)", fontSize: 12 }}>
+                    🔍 No employees found for "{searchVal}"
                   </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Right Navbar Controls */}
+      <div className="tb-right" style={{ display: "flex", alignItems: "center", gap: 14 }}>
+        {/* Live Clock & Date Pill */}
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", lineHeight: 1.2 }} className="hide-mobile">
+          <Clock />
+          <span style={{ fontSize: 10, fontWeight: 700, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", marginTop: 2 }}>
+            {todayFormatted}
+          </span>
+        </div>
+
+        {/* Theme Toggle Button */}
+        <button
+          className="icon-btn"
+          onClick={toggleDark}
+          title={dark ? "Switch to Light mode" : "Switch to Dark mode"}
+          style={{
+            width: 38, height: 38, borderRadius: 12,
+            border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
+            background: dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)",
+            color: dark ? "#fbbf24" : "#4f46e5", cursor: "pointer", transition: "all 0.2s ease"
+          }}
+        >
+          <Ic n={dark ? "sun" : "moon"} s={16} />
+        </button>
+
+        {/* Notification Bell Button */}
+        <div style={{ position: "relative" }}>
+          <button
+            className="icon-btn"
+            title="Notifications"
+            style={{
+              width: 38, height: 38, borderRadius: 12,
+              border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
+              background: dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)",
+              color: "var(--txt2)", cursor: "pointer", transition: "all 0.2s ease"
+            }}
+          >
+            <Ic n="bell" s={16} />
+          </button>
+          <span style={{
+            position: "absolute", top: -3, right: -3,
+            minWidth: 16, height: 16, borderRadius: 99,
+            background: "linear-gradient(135deg, #f87171, #dc2626)",
+            color: "#fff", fontSize: 9, fontWeight: 900,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            padding: "0 3px", border: "2px solid var(--card)",
+            boxShadow: "0 0 8px rgba(248,113,113,0.6)"
+          }}>12</span>
+        </div>
+
+        {/* User Profile Dropdown Pill */}
+        <div className="drop-wrap" ref={ref}>
+          <div
+            className="tb-user"
+            onClick={() => setOpen(x => !x)}
+            style={{
+              display: "flex", alignItems: "center", gap: 10, padding: "5px 12px 5px 6px",
+              borderRadius: 14, border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
+              background: dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)",
+              cursor: "pointer", transition: "all 0.2s ease"
+            }}
+          >
+            {user.photo
+              ? <img src={user.photo} alt="av" style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover", border: "1px solid var(--ac)" }} />
+              : <div className="tb-av" style={{ width: 32, height: 32, borderRadius: "50%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900 }}>{user.avatar}</div>}
+            <div style={{ textAlign: "left" }} className="hide-mobile">
+              <div style={{ fontSize: 12, fontWeight: 900, color: "var(--txt)", lineHeight: 1.1 }}>{user.name}</div>
+              <div style={{ fontSize: 9, color: "var(--txt3)", fontWeight: 700, marginTop: 2 }}>{user.role === "admin" ? "Admin" : user.id}</div>
+            </div>
+            <span style={{ fontSize: 10, color: "var(--txt3)", marginLeft: 2 }}>▾</span>
+          </div>
+
+          {open && (
+            <div className="drop-panel" style={{
+              position: "absolute", top: "calc(100% + 10px)", right: 0, width: 230,
+              background: dark ? "rgba(20, 24, 42, 0.95)" : "#ffffff",
+              border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
+              borderRadius: 18, boxShadow: "0 16px 40px rgba(0,0,0,0.5)", overflow: "hidden", zIndex: 300
+            }}>
+              {/* Profile Header */}
+              <div className="drop-head" style={{ padding: "16px", borderBottom: `1px solid ${dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)"}`, background: dark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  {user.photo
+                    ? <img src={user.photo} alt="av" style={{ width: 44, height: 44, borderRadius: "50%", objectFit: "cover", border: "2px solid var(--ac)" }} />
+                    : <div style={{ width: 44, height: 44, borderRadius: "50%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, fontWeight: 900, color: "#fff" }}>{user.avatar}</div>}
                   <div>
-                    <div style={{ fontSize: 14, fontWeight: 900, letterSpacing: "-0.02em" }}>{user.name}</div>
-                    <div style={{ fontSize: 11, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", marginTop: 2 }}>{user.email}</div>
-                    <div style={{ marginTop: 5 }}>
+                    <div style={{ fontSize: 13, fontWeight: 900, color: "var(--txt)" }}>{user.name}</div>
+                    <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", marginTop: 2 }}>{user.email}</div>
+                    <div style={{ marginTop: 4 }}>
                       <span className={`bdg ${user.role === "admin" ? "b-pn" : "b-ac"}`} style={{ fontSize: 9, padding: "2px 7px" }}>
                         {user.role === "admin" ? "👑 Admin" : "👤 Employee"}
                       </span>
@@ -1370,17 +1706,17 @@ function Topbar({ user, dark, toggleDark, onLogout, onSettings, onCompanySetting
               </div>
               {/* Menu Items */}
               {user.role === "admin" && (
-                  <>
-                    <div className="drop-item" onClick={() => { onSettings(); setOpen(false); }}>
-                      <Ic n="gear" s={14} />Settings
-                    </div>
-                    <div className="drop-item" onClick={() => { onCompanySettings(); setOpen(false); }}>
-                      <Ic n="briefcase" s={14} />Company Settings
-                    </div>
-                  </>
-                )}
-              <div className="drop-sep" />
-              <div className="drop-item red" onClick={onLogout}>
+                <>
+                  <div className="drop-item" onClick={() => { onSettings(); setOpen(false); }}>
+                    <Ic n="gear" s={14} />Settings
+                  </div>
+                  <div className="drop-item" onClick={() => { onCompanySettings(); setOpen(false); }}>
+                    <Ic n="briefcase" s={14} />Company Settings
+                  </div>
+                </>
+              )}
+              <div className="drop-sep" style={{ height: 1, background: dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)", margin: "4px 0" }} />
+              <div className="drop-item red" onClick={onLogout} style={{ color: "#f87171" }}>
                 <Ic n="out" s={14} />Sign Out
               </div>
             </div>
@@ -1823,11 +2159,15 @@ function BNav({ active, setActive, role, pendingLeaves, seenLeaves }) {
 }
 
 // ─── EMP DASHBOARD ────────────────────────────────────────────────────────────
-function EmpDash({ user, token, setActive, onUserUpdate, planInfo }) {
-  const [att, setAtt] = useState([]); const [ld, setLd] = useState(true);
+function EmpDash({ user, token, setActive, onUserUpdate, planInfo, dk }) {
+  const [att, setAtt] = useState([]);
+  const [myLeaves, setMyLeaves] = useState([]);
+  const [ld, setLd] = useState(true);
   const [photoPreview, setPhotoPreview] = useState(user?.photo || null);
   const [photoFile, setPhotoFile] = useState(null);
-  const [phOk, setPhOk] = useState(""); const [phErr, setPhErr] = useState(""); const [phLd, setPhLd] = useState(false);
+  const [phOk, setPhOk] = useState("");
+  const [phErr, setPhErr] = useState("");
+  const [phLd, setPhLd] = useState(false);
   const [showFaceScanModal, setShowFaceScanModal] = useState(false);
   const [showSelfEnrollModal, setShowSelfEnrollModal] = useState(false);
   const [passPromptModal, setPassPromptModal] = useState(false);
@@ -1835,10 +2175,22 @@ function EmpDash({ user, token, setActive, onUserUpdate, planInfo }) {
   const [hasFaceEnrolled, setHasFaceEnrolled] = useState(!!user?.faceDescriptor);
 
   const hasFaceIdFeature = !planInfo || planInfo.features?.aiRecognition !== false;
-
   const fileRef = useRef();
-  useEffect(() => { apiCall("/attendance/my", "GET", null, token).then(setAtt).finally(() => setLd(false)); }, [token]);
-  useEffect(() => { if (!photoFile) setPhotoPreview(user.photo || null); }, [user.photo]);
+
+  useEffect(() => {
+    Promise.all([
+      apiCall("/attendance/my", "GET", null, token).catch(() => []),
+      apiCall("/leave", "GET", null, token).catch(() => [])
+    ]).then(([a, l]) => {
+      setAtt(a || []);
+      const userLeaves = (l || []).filter(item => item.employeeId === user?.id || item.employeeName === user?.name);
+      setMyLeaves(userLeaves);
+    }).finally(() => setLd(false));
+  }, [token, user]);
+
+  useEffect(() => {
+    if (!photoFile) setPhotoPreview(user?.photo || null);
+  }, [user?.photo]);
 
   const handleFaceCheckin = async (descriptor) => {
     try {
@@ -1910,481 +2262,317 @@ function EmpDash({ user, token, setActive, onUserUpdate, planInfo }) {
   };
 
   if (ld) return <Ld />;
+
   const p = att.filter(a => a.status === "Present").length;
   const l = att.filter(a => a.status === "Late").length;
   const ab = att.filter(a => a.status === "Absent").length;
   const hd = att.filter(a => a.status === "Half Day").length;
   const rate = att.length ? Math.round(((p + l + hd * 0.5) / att.length) * 100) : 0;
+  const approvedLeavesCount = myLeaves.filter(lev => lev.status === "Approved").length;
+
   const hr = new Date().getHours();
   const today = att.find(r => r.date === getTodayStr());
+
+  // Calculate average working hours for employee
+  const completedRecs = att.filter(a => a.checkIn && a.checkOut);
+  let avgHoursStr = "N/A";
+  if (completedRecs.length > 0) {
+    let totalMinutes = 0;
+    completedRecs.forEach(r => {
+      const [inH, inM] = r.checkIn.split(":").map(Number);
+      const [outH, outM] = r.checkOut.split(":").map(Number);
+      const diff = (outH * 60 + outM) - (inH * 60 + inM);
+      if (diff > 0) totalMinutes += diff;
+    });
+    const avgM = Math.round(totalMinutes / completedRecs.length);
+    const hrs = Math.floor(avgM / 60);
+    const mins = avgM % 60;
+    avgHoursStr = `${hrs}h ${mins}m`;
+  }
+
+  // Last 7 days personal trend
+  const last7 = Array.from({ length: 7 }).map((_, i) => {
+    const d = new Date(); d.setDate(d.getDate() - (6 - i));
+    const dateStr = d.toISOString().split('T')[0];
+    const rec = att.find(a => a.date === dateStr);
+    return {
+      day: d.toLocaleDateString("en-IN", { weekday: "short" }),
+      status: rec ? rec.status : "Absent",
+      checkIn: rec?.checkIn || null,
+      val: rec ? (rec.status === "Present" ? 100 : rec.status === "Late" ? 80 : rec.status === "Half Day" ? 50 : 20) : 0
+    };
+  });
+
+  const cardBg = dk ? "linear-gradient(135deg, rgba(20,24,42,0.85), rgba(15,18,33,0.95))" : "#ffffff";
+  const cardBorder = dk ? "rgba(255,255,255,0.08)" : "rgba(226,232,240,0.9)";
+  const cardShadow = dk ? "0 10px 32px rgba(0,0,0,0.4)" : "0 6px 20px rgba(148,163,184,0.1)";
+
   return (
-    <div className="page">
-      {/* Profile Photo Card — Liquid Glass Premium */}
+    <div className="page" style={{ width: "100%", maxWidth: 1200, margin: "0 auto" }}>
+      {/* ── 1. COSMIC HERO BANNER + QUICK ACTIONS CARD ── */}
       <div style={{
-        position: "relative", overflow: "hidden",
-        borderRadius: 28, marginBottom: 16,
-        padding: "26px 24px 22px",
-        background: "linear-gradient(135deg,rgba(255,255,255,0.07) 0%,rgba(129,140,248,0.04) 40%,rgba(91,94,244,0.08) 100%)",
-        backdropFilter: "blur(32px) saturate(1.8)",
-        WebkitBackdropFilter: "blur(32px) saturate(1.8)",
-        border: "1px solid rgba(255,255,255,0.18)",
-        boxShadow: "0 8px 48px rgba(91,94,244,0.18),0 2px 0 rgba(255,255,255,0.28) inset,0 -1px 0 rgba(91,94,244,0.12) inset",
-      }}>
-        {/* Liquid orb top-right */}
-        <div style={{ position: "absolute", top: -55, right: -45, width: 180, height: 180, borderRadius: "50%", background: "radial-gradient(circle at 40% 40%,rgba(129,140,248,0.25),rgba(91,94,244,0.07) 60%,transparent 80%)", filter: "blur(2px)", pointerEvents: "none", animation: "heroPulse 8s ease-in-out infinite" }} />
-        {/* Liquid orb bottom-left */}
-        <div style={{ position: "absolute", bottom: -50, left: -30, width: 140, height: 140, borderRadius: "50%", background: "radial-gradient(circle,rgba(91,94,244,0.16),transparent 70%)", filter: "blur(4px)", pointerEvents: "none", animation: "heroPulse 10s ease-in-out infinite", animationDelay: "-4s" }} />
-        {/* Prismatic shimmer sweep */}
-        <div style={{ position: "absolute", inset: 0, borderRadius: 28, background: "linear-gradient(105deg,transparent 35%,rgba(255,255,255,0.07) 50%,transparent 65%)", animation: "heroShine 5s ease-in-out infinite", pointerEvents: "none" }} />
-        {/* Top highlight edge */}
-        <div style={{ position: "absolute", top: 0, left: "8%", right: "8%", height: 1, background: "linear-gradient(90deg,transparent,rgba(255,255,255,0.65),transparent)", pointerEvents: "none", borderRadius: 99 }} />
+        display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 16, marginBottom: 20
+      }} className="hero-grid-row">
+        {/* Welcome Planet Banner */}
+        <div style={{
+          borderRadius: 26, padding: "28px 24px 24px",
+          background: "linear-gradient(135deg, #0d0e1f 0%, #1a1638 35%, #2a1b54 65%, #3b1d75 100%)",
+          position: "relative", overflow: "hidden",
+          border: "1px solid rgba(123, 97, 255, 0.25)",
+          boxShadow: "0 20px 50px rgba(107, 47, 189, 0.35)"
+        }}>
+          {/* Floating planet spheres */}
+          <div style={{ position: "absolute", top: -40, right: 30, width: 130, height: 130, borderRadius: "50%", background: "radial-gradient(circle, #7B61FF 0%, #4DA6FF 50%, transparent 80%)", opacity: 0.8, filter: "blur(20px)", animation: "heroPulse 6s ease-in-out infinite" }} />
+          <div style={{ position: "absolute", bottom: -30, right: -10, width: 150, height: 150, borderRadius: "50%", background: "radial-gradient(circle, #818cf8 0%, #2d1b69 70%)", opacity: 0.85, boxShadow: "0 0 40px rgba(129, 140, 248, 0.4)" }} />
+          <div className="hero-shine" />
 
-        {/* Content row */}
-        <div style={{ display: "flex", alignItems: "center", gap: 20, position: "relative" }}>
-
-          {/* Avatar with iridescent animated ring */}
-          <div style={{ position: "relative", flexShrink: 0 }}>
-            {/* Spinning iridescent outer ring */}
-            <div style={{
-              position: "absolute", inset: -5, borderRadius: "50%",
-              background: "conic-gradient(from 0deg,#5b5ef4,#818cf8,#a78bfa,#c4b5fd,#38bdf8,#5b5ef4)",
-              animation: "spin 4s linear infinite",
-              opacity: 0.75,
-              filter: "blur(1px)",
-            }} />
-            {/* Inner gap ring */}
-            <div style={{ position: "absolute", inset: -2, borderRadius: "50%", background: "var(--card)", opacity: 0.95 }} />
-            {/* Avatar image or initial */}
-            {photoPreview
-              ? <img src={photoPreview} alt="avatar" style={{ position: "relative", zIndex: 1, width: 82, height: 82, borderRadius: "50%", objectFit: "cover", display: "block", boxShadow: "0 8px 32px rgba(91,94,244,0.38)" }} />
-              : <div style={{ position: "relative", zIndex: 1, width: 82, height: 82, borderRadius: "50%", background: "linear-gradient(135deg,#5b5ef4,#818cf8,#a78bfa)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30, fontWeight: 900, color: "#fff", boxShadow: "0 8px 32px rgba(91,94,244,0.4),inset 0 2px 0 rgba(255,255,255,0.3)" }}>{user.avatar}</div>}
-            {/* Floating camera edit button */}
-            <button
-              onClick={() => fileRef.current.click()}
-              style={{
-                position: "absolute", bottom: -2, right: -2, zIndex: 2,
-                width: 30, height: 30, borderRadius: "50%", border: "none", cursor: "pointer",
-                background: "linear-gradient(135deg,#5b5ef4,#818cf8)",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                boxShadow: "0 4px 14px rgba(91,94,244,0.55),0 1px 0 rgba(255,255,255,0.3) inset",
-                transition: "transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .2s",
-              }}
-              onMouseEnter={e => { e.currentTarget.style.transform = "scale(1.2)"; e.currentTarget.style.boxShadow = "0 6px 22px rgba(91,94,244,0.7),0 1px 0 rgba(255,255,255,0.3) inset"; }}
-              onMouseLeave={e => { e.currentTarget.style.transform = "scale(1)"; e.currentTarget.style.boxShadow = "0 4px 14px rgba(91,94,244,0.55),0 1px 0 rgba(255,255,255,0.3) inset"; }}
-            >
-              <Ic n="edit" s={13} c="#fff" />
-            </button>
-          </div>
-
-          {/* Name, ID, department & action buttons */}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 20, fontWeight: 900, letterSpacing: "-0.03em", marginBottom: 6, background: "linear-gradient(135deg,var(--txt),var(--acl))", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text" }}>
-              {user.name}
+          <div style={{ position: "relative", zIndex: 2 }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: "rgba(255,255,255,0.75)", letterSpacing: ".02em", marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
+              <span>{hr < 12 ? "☀️" : hr < 17 ? "🌤️" : "🌙"}</span>
+              {hr < 12 ? "Good Morning" : hr < 17 ? "Good Afternoon" : "Good Evening"}
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 14, flexWrap: "wrap" }}>
-              {/* ID chip */}
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "linear-gradient(135deg,rgba(91,94,244,0.18),rgba(129,140,248,0.1))", border: "1px solid rgba(91,94,244,0.28)", borderRadius: 8, padding: "3px 10px", fontSize: 11, fontWeight: 800, color: "var(--ac)", backdropFilter: "blur(8px)", boxShadow: "0 2px 8px rgba(91,94,244,0.15)", letterSpacing: ".03em" }}>
-                <Ic n="key" s={9} c="var(--ac)" />
-                {user.id}
-              </span>
-              {/* Department chip */}
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.16)", borderRadius: 8, padding: "3px 10px", fontSize: 11, fontWeight: 700, color: "var(--txt2)", backdropFilter: "blur(4px)" }}>
-                {user.department}
-              </span>
+            <div style={{ fontSize: 26, fontWeight: 900, color: "#fff", letterSpacing: "-0.03em", lineHeight: 1.2, marginBottom: 8 }}>
+              Welcome back, <span style={{ background: "linear-gradient(90deg,#e0c3fc,#ffffff)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>{(user?.name || "Employee").split(" ")[0]}! 👋</span>
             </div>
-            {/* Buttons */}
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button
-                onClick={() => fileRef.current.click()}
-                style={{
-                  display: "inline-flex", alignItems: "center", gap: 6,
-                  padding: "7px 15px", borderRadius: 12, border: "1px solid rgba(34,212,160,0.3)", cursor: "pointer",
-                  fontFamily: "'Nunito',sans-serif", fontSize: 12, fontWeight: 800,
-                  background: "linear-gradient(135deg,rgba(34,212,160,0.2),rgba(5,150,105,0.1))",
-                  color: "var(--gr)",
-                  backdropFilter: "blur(8px)",
-                  boxShadow: "0 4px 12px rgba(34,212,160,0.12),inset 0 1px 0 rgba(255,255,255,0.2)",
-                  transition: "all .2s cubic-bezier(.34,1.56,.64,1)",
-                }}
-                onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-2px) scale(1.04)"; e.currentTarget.style.boxShadow = "0 8px 20px rgba(34,212,160,0.28),inset 0 1px 0 rgba(255,255,255,0.2)"; }}
-                onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 4px 12px rgba(34,212,160,0.12),inset 0 1px 0 rgba(255,255,255,0.2)"; }}
-              >
-                <Ic n="edit" s={11} c="var(--gr)" />Change Photo
-              </button>
-              {(photoPreview || user.photo) && (
-                <button
-                  onClick={removePhoto}
-                  disabled={phLd}
-                  style={{
-                    display: "inline-flex", alignItems: "center", gap: 5,
-                    padding: "7px 13px", borderRadius: 12, border: "1px solid rgba(248,113,113,0.28)", cursor: "pointer",
-                    fontFamily: "'Nunito',sans-serif", fontSize: 12, fontWeight: 800,
-                    background: "linear-gradient(135deg,rgba(248,113,113,0.16),rgba(220,38,38,0.07))",
-                    color: "var(--re)",
-                    backdropFilter: "blur(8px)",
-                    boxShadow: "0 4px 12px rgba(248,113,113,0.1),inset 0 1px 0 rgba(255,255,255,0.15)",
-                    transition: "all .2s", opacity: phLd ? 0.5 : 1,
-                  }}
-                  onMouseEnter={e => { if (!phLd) { e.currentTarget.style.transform = "translateY(-2px)"; e.currentTarget.style.boxShadow = "0 8px 20px rgba(248,113,113,0.25),inset 0 1px 0 rgba(255,255,255,0.15)"; } }}
-                  onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 4px 12px rgba(248,113,113,0.1),inset 0 1px 0 rgba(255,255,255,0.15)"; }}
-                >
-                  <Ic n="trash" s={11} c="var(--re)" />Remove
-                </button>
-              )}
+            <div style={{ fontSize: 12, color: "rgba(255,255,255,0.65)", fontWeight: 600, maxWidth: 360, lineHeight: 1.5 }}>
+              Here's your attendance overview and daily activity summary.
             </div>
           </div>
         </div>
 
-        <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={onPhotoSelect} />
+        {/* Quick Actions Card */}
+        <div style={{
+          borderRadius: 26, padding: "20px 20px",
+          background: cardBg,
+          backdropFilter: "blur(20px)",
+          border: `1px solid ${cardBorder}`,
+          boxShadow: cardShadow,
+          display: "flex", flexDirection: "column", justifyContent: "space-between"
+        }}>
+          <div style={{ fontSize: 13, fontWeight: 900, color: "var(--txt)", marginBottom: 12 }}>
+            Quick Actions
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <button
+              onClick={() => setActive("attendance")}
+              style={{
+                padding: "9px 10px", borderRadius: 12, border: "1px solid rgba(0,229,168,0.25)",
+                background: "rgba(0,229,168,0.08)", color: "var(--gr)",
+                fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 6
+              }}
+            >
+              ⏱️ Mark Attendance
+            </button>
+            <button
+              onClick={() => setActive("leave")}
+              style={{
+                padding: "9px 10px", borderRadius: 12, border: "1px solid rgba(255,190,0,0.25)",
+                background: "rgba(255,190,0,0.08)", color: "#ffbe00",
+                fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 6
+              }}
+            >
+              📅 Apply Leave
+            </button>
+            <button
+              onClick={() => setActive("leave")}
+              style={{
+                padding: "9px 10px", borderRadius: 12, border: "1px solid rgba(129,140,248,0.25)",
+                background: "rgba(129,140,248,0.08)", color: "var(--ac)",
+                fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 6
+              }}
+            >
+              📋 View My Leaves
+            </button>
+            <button
+              onClick={() => setActive("history")}
+              style={{
+                padding: "9px 10px", borderRadius: 12, border: "1px solid rgba(56,189,248,0.25)",
+                background: "rgba(56,189,248,0.08)", color: "#38bdf8",
+                fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 6
+              }}
+            >
+              📜 View History
+            </button>
+          </div>
+        </div>
+      </div>
 
-        {/* Save bar — liquid glass pill */}
-        {photoFile && (
-          <div style={{
-            marginTop: 18,
-            display: "flex", alignItems: "center", gap: 12,
-            background: "linear-gradient(135deg,rgba(91,94,244,0.15),rgba(129,140,248,0.08))",
-            border: "1px solid rgba(91,94,244,0.28)",
-            borderRadius: 18, padding: "12px 16px",
-            backdropFilter: "blur(20px)",
-            boxShadow: "0 4px 24px rgba(91,94,244,0.15),inset 0 1px 0 rgba(255,255,255,0.22)",
+      {/* ── 2. KPI CARDS ROW (5 CARDS MATCHING REFERENCE IMAGE 2) ── */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(5,1fr)", gap: 12, marginBottom: 20 }} className="stats-row emp-stats-row">
+        {[
+          { label: "Total Days", val: att.length, color: "#818cf8", bg: "rgba(129, 140, 248, 0.12)", border: "rgba(129, 140, 248, 0.3)", icon: "cal" },
+          { label: "Present", val: p, sub: `${att.length ? Math.round((p / att.length) * 100) : 0}%`, color: "#00e5a8", bg: "rgba(0, 229, 168, 0.12)", border: "rgba(0, 229, 168, 0.3)", icon: "ok" },
+          { label: "Late", val: l, sub: `${att.length ? Math.round((l / att.length) * 100) : 0}%`, color: "#ffbe00", bg: "rgba(255, 190, 0, 0.12)", border: "rgba(255, 190, 0, 0.3)", icon: "clock" },
+          { label: "Absent", val: ab, sub: `${att.length ? Math.round((ab / att.length) * 100) : 0}%`, color: "#ff6b6b", bg: "rgba(255, 107, 107, 0.12)", border: "rgba(255, 107, 107, 0.3)", icon: "x" },
+          { label: "Leaves Taken", val: approvedLeavesCount, sub: `${att.length ? Math.round((approvedLeavesCount / Math.max(att.length, 1)) * 100) : 0}%`, color: "#a78bfa", bg: "rgba(167, 139, 250, 0.12)", border: "rgba(167, 139, 250, 0.3)", icon: "doc" },
+        ].map((card) => (
+          <div key={card.label} style={{
+            background: cardBg,
+            border: `1px solid ${cardBorder}`, borderRadius: 18, padding: "18px 14px",
+            boxShadow: cardShadow,
+            transition: "all 0.2s ease"
           }}>
-            <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(91,94,244,0.15)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-              <Ic n="info" s={14} c="var(--ac)" />
-            </div>
-            <span style={{ fontSize: 13, color: "var(--txt2)", flex: 1, fontWeight: 600 }}>New photo selected — save to apply.</span>
-            <button
-              onClick={() => { setPhotoPreview(user.photo || null); setPhotoFile(null); }}
-              style={{
-                padding: "7px 14px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.18)", cursor: "pointer",
-                background: "rgba(255,255,255,0.06)", backdropFilter: "blur(8px)",
-                color: "var(--txt2)", fontFamily: "'Nunito',sans-serif", fontSize: 12, fontWeight: 800,
-                transition: "all .2s",
-              }}
-              onMouseEnter={e => { e.currentTarget.style.background = "rgba(255,255,255,0.14)"; }}
-              onMouseLeave={e => { e.currentTarget.style.background = "rgba(255,255,255,0.06)"; }}
-            >Cancel</button>
-            <button
-              onClick={savePhoto}
-              disabled={phLd}
-              style={{
-                display: "flex", alignItems: "center", gap: 7,
-                padding: "7px 18px", borderRadius: 10, border: "none", cursor: "pointer",
-                background: "linear-gradient(135deg,#5b5ef4,#818cf8)",
-                color: "#fff", fontFamily: "'Nunito',sans-serif", fontSize: 12, fontWeight: 900,
-                boxShadow: "0 4px 16px rgba(91,94,244,0.42),inset 0 1px 0 rgba(255,255,255,0.3)",
-                transition: "all .2s cubic-bezier(.34,1.56,.64,1)",
-                opacity: phLd ? 0.6 : 1,
-              }}
-              onMouseEnter={e => { if (!phLd) { e.currentTarget.style.transform = "translateY(-1px) scale(1.05)"; e.currentTarget.style.boxShadow = "0 8px 26px rgba(91,94,244,0.58),inset 0 1px 0 rgba(255,255,255,0.3)"; } }}
-              onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 4px 16px rgba(91,94,244,0.42),inset 0 1px 0 rgba(255,255,255,0.3)"; }}
-            >
-              {phLd ? <><Spin />Saving...</> : <><Ic n="ok" s={12} c="#fff" />Save Photo</>}
-            </button>
-          </div>
-        )}
-
-        {phErr && <div className="alert-err" style={{ marginTop: 12, marginBottom: 0 }}><Ic n="x" s={13} />{phErr}</div>}
-        {phOk && <div className="alert-ok" style={{ marginTop: 12, marginBottom: 0 }}><Ic n="ok" s={13} />{phOk}</div>}
-      </div>
-
-      {/* Self Face ID Registration Card */}
-      <div style={{
-        background: "var(--card)", border: "1px solid rgba(91,94,244,0.18)",
-        borderRadius: 22, padding: "16px 20px", marginBottom: 16,
-        display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <div style={{ width: 40, height: 40, borderRadius: 12, background: "rgba(91,94,244,0.12)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20 }}>
-            🤖
-          </div>
-          <div>
-            <div style={{ fontSize: 14, fontWeight: 900, color: "var(--txt)" }}>AI Face ID Registration</div>
-            <div style={{ fontSize: 11, color: "var(--txt3)" }}>
-              {!hasFaceIdFeature 
-                ? "🔒 AI Face ID is locked on Starter Plan"
-                : (hasFaceEnrolled ? "✅ Face ID is registered and active" : "🔒 Face ID is not registered yet")
-              }
-            </div>
-          </div>
-        </div>
-        {hasFaceIdFeature ? (
-          <button
-            style={{
-              padding: "8px 16px", borderRadius: 12, border: "1px solid rgba(91,94,244,0.3)",
-              background: "linear-gradient(135deg,rgba(91,94,244,0.15),rgba(129,140,248,0.1))",
-              color: "var(--ac)", fontSize: 12, fontWeight: 800, cursor: "pointer",
-              fontFamily: "'Nunito',sans-serif", display: "flex", alignItems: "center", gap: 6
-            }}
-            onClick={() => {
-              if (hasFaceEnrolled) {
-                setPassPromptModal(true);
-              } else {
-                setShowSelfEnrollModal(true);
-              }
-            }}
-          >
-            📷 {hasFaceEnrolled ? "Update Face ID" : "Set Up Face ID Now"}
-          </button>
-        ) : (
-          <button
-            type="button"
-            disabled
-            title="🔒 AI Face Recognition requires Pro or Enterprise Plan. Contact your company admin to upgrade."
-            style={{
-              padding: "8px 16px", borderRadius: 12, border: "1px solid var(--bdr)",
-              background: "var(--card2)", color: "var(--txt3)", fontSize: 11, fontWeight: 800,
-              cursor: "not-allowed", opacity: 0.6, fontFamily: "'Nunito',sans-serif",
-              display: "flex", alignItems: "center", gap: 6, pointerEvents: "auto"
-            }}
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
-          >
-            🔒 Face ID (Pro Required)
-          </button>
-        )}
-      </div>
-
-      {passPromptModal && (
-        <div className="m-bg" onClick={e => e.target === e.currentTarget && setPassPromptModal(false)}>
-          <div className="m-box">
-            <div className="m-title">🔒 Password Required to Update Face ID</div>
-            <p style={{ fontSize: 13, color: "var(--txt2)", marginBottom: 14, lineHeight: 1.6 }}>
-              For security, please enter your account password before updating your Face ID:
-            </p>
-            <div className="fg">
-              <label className="fl">Account Password *</label>
-              <input
-                type="password"
-                className="fi"
-                placeholder="Enter password"
-                value={empPassInput}
-                onChange={e => setEmpPassInput(e.target.value)}
-              />
-            </div>
-            <div className="m-foot">
-              <button className="btn btn-s" onClick={() => setPassPromptModal(false)}>Cancel</button>
-              <button
-                className="btn btn-p"
-                style={{ width: "auto" }}
-                onClick={() => {
-                  if (!empPassInput) { alert("Password is required."); return; }
-                  setPassPromptModal(false);
-                  setShowSelfEnrollModal(true);
-                }}
-              >
-                Verify & Open Camera
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <FaceScannerModal
-        isOpen={showSelfEnrollModal}
-        onClose={() => setShowSelfEnrollModal(false)}
-        onCapture={handleSelfEnrollFace}
-        mode="enroll"
-        title="Enroll Employee Face ID 🤖"
-        subtitle="Position your face in the camera frame to register Face ID"
-      />
-
-      <div style={{
-        borderRadius: 24, padding: "28px 24px 24px", marginBottom: 18,
-        background: "linear-gradient(135deg,#2d1b69 0%,#4a1fa8 35%,#6b2fbd 65%,#8b5cf6 100%)",
-        position: "relative", overflow: "hidden",
-        boxShadow: "0 20px 60px rgba(107,47,189,0.5), 0 0 0 1px rgba(255,255,255,0.08) inset"
-      }}>
-        {/* Animated orbs */}
-        <div style={{ position: "absolute", top: -60, right: -40, width: 200, height: 200, borderRadius: "50%", background: "rgba(255,255,255,0.07)", filter: "blur(1px)", animation: "heroPulse 6s ease-in-out infinite" }} />
-        <div style={{ position: "absolute", bottom: -50, left: "15%", width: 160, height: 160, borderRadius: "50%", background: "rgba(255,255,255,0.05)", animation: "heroPulse 6s ease-in-out infinite", animationDelay: "-3s" }} />
-        <div style={{ position: "absolute", top: "20%", right: "30%", width: 80, height: 80, borderRadius: "50%", background: "rgba(255,255,255,0.06)", filter: "blur(2px)", animation: "heroPulse 4s ease-in-out infinite", animationDelay: "-1.5s" }} />
-        {/* Shine sweep */}
-        <div className="hero-shine" />
-
-        {/* Title */}
-        <div style={{ position: "relative", marginBottom: 22 }}>
-          <div style={{ fontSize: 12, fontWeight: 800, color: "rgba(255,255,255,0.65)", letterSpacing: ".12em", textTransform: "uppercase", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
-            <span>{hr < 12 ? "☀️" : hr < 17 ? "🌤️" : "🌙"}</span>
-            {hr < 12 ? "Good Morning" : hr < 17 ? "Good Afternoon" : "Good Evening"}
-          </div>
-          <div style={{ fontSize: 28, fontWeight: 900, color: "#fff", letterSpacing: "-0.03em", lineHeight: 1.1 }}>
-            Welcome back, <span style={{
-              background: "linear-gradient(90deg,#e0c3fc,#ffffff)",
-              WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent"
-            }}>{(user?.name || "Employee").split(" ")[0]}!</span>
-          </div>
-        </div>
-
-        {/* Stat boxes */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 10, position: "relative" }}>
-          {[
-            { v: att.length, l: "Days", c: "#e0c3fc" },
-            { v: p, l: "Present", c: "#6effd6" },
-            { v: l, l: "Late", c: "#ffe566" },
-            { v: `${rate}%`, l: "Rate", c: "#ff9eb5" },
-          ].map(s => (
-            <div key={s.l} style={{
-              background: "rgba(255,255,255,0.1)",
-              backdropFilter: "blur(12px)",
-              borderRadius: 16, padding: "16px 10px", textAlign: "center",
-              border: "1px solid rgba(255,255,255,0.15)",
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.2)",
-              transition: "transform .2s, background .2s",
-              cursor: "default"
-            }}
-              onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.background = "rgba(255,255,255,0.17)"; }}
-              onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.background = "rgba(255,255,255,0.1)"; }}
-            >
-              <div style={{ fontSize: 26, fontWeight: 900, color: s.c, fontFamily: "'JetBrains Mono',monospace", lineHeight: 1, textShadow: `0 0 20px ${s.c}88` }}>{s.v}</div>
-              <div style={{ fontSize: 9, fontWeight: 800, color: "rgba(255,255,255,0.6)", textTransform: "uppercase", letterSpacing: ".1em", marginTop: 7 }}>{s.l}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="card">
-        <div className="today-top">
-          <div><div className="today-ttl">Today's Status</div><div className="today-sub">{fmtDate(getTodayStr())}</div></div>
-          {today ? <Bdg s={today.status} /> : <span className="bdg b-a">Not Marked</span>}
-        </div>
-        <div style={{ background: "linear-gradient(145deg,rgba(91,94,244,0.08),rgba(34,212,160,0.05))", border: "1px solid rgba(91,94,244,0.18)", borderRadius: 22, padding: "22px 18px 18px", position: "relative", overflow: "hidden" }}>
-          <div style={{ position: "absolute", top: -50, right: -40, width: 160, height: 160, borderRadius: "50%", background: "radial-gradient(circle,rgba(91,94,244,0.18) 0%,transparent 70%)", pointerEvents: "none" }} />
-          <div style={{ position: "absolute", bottom: -40, left: 10, width: 120, height: 120, borderRadius: "50%", background: "radial-gradient(circle,rgba(34,212,160,0.12) 0%,transparent 70%)", pointerEvents: "none" }} />
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1px 1fr", marginBottom: 18, background: "rgba(255,255,255,0.04)", border: "1px solid var(--bdr)", borderRadius: 18, overflow: "hidden" }}>
-            <div style={{ padding: "18px 14px", textAlign: "center" }}>
-              <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(34,212,160,0.15)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 10px" }}>
-                <Ic n="clock" s={15} c="var(--gr)" />
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+              <div style={{ width: 34, height: 34, borderRadius: 10, background: card.bg, border: `1px solid ${card.border}`, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <Ic n={card.icon} s={15} c={card.color} />
               </div>
-              <div style={{ fontSize: 9, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".1em", marginBottom: 8 }}>Check In</div>
-              <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 22, fontWeight: 700, color: today?.checkIn ? "var(--gr)" : "var(--txt3)", letterSpacing: "-0.02em", marginBottom: 5 }}>{today?.checkIn ? fmtTime(today.checkIn) : "--:--"}</div>
-              <div style={{ fontSize: 10, color: "var(--txt3)", fontWeight: 600 }}>Present: by 10:10 · Late: by 10:30</div>
+              {card.sub && <span style={{ fontSize: 10, fontWeight: 800, color: card.color, background: `${card.color}18`, padding: "2px 6px", borderRadius: 6 }}>{card.sub}</span>}
             </div>
-            <div style={{ background: "var(--bdr)" }} />
-            <div style={{ padding: "18px 14px", textAlign: "center" }}>
-              <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(248,113,113,0.15)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 10px" }}>
-                <Ic n="out" s={15} c="var(--re)" />
-              </div>
-              <div style={{ fontSize: 9, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".1em", marginBottom: 8 }}>Check Out</div>
-              <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 22, fontWeight: 700, color: today?.checkOut ? "var(--re)" : "var(--txt3)", letterSpacing: "-0.02em", marginBottom: 5 }}>{today?.checkOut ? fmtTime(today.checkOut) : "--:--"}</div>
-              <div style={{ fontSize: 10, color: "var(--txt3)", fontWeight: 600 }}>Grace: 30 min</div>
+            <div style={{ fontSize: 24, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: "var(--txt)", lineHeight: 1, marginBottom: 4 }}>
+              {card.val}
+            </div>
+            <div style={{ fontSize: 10, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase", letterSpacing: ".04em" }}>
+              {card.label}
             </div>
           </div>
-          {/* AI Face Checkin Button */}
+        ))}
+      </div>
+
+      {/* ── 3. MIDDLE ROW (MY ATTENDANCE BAR CHART, TODAY'S STATUS, RECENT ACTIVITY) ── */}
+      <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr 1fr", gap: 14, marginBottom: 20 }} className="analytics-3col-row">
+        {/* My Attendance (Last 7 Days Bar Chart) */}
+        <div style={{
+          background: cardBg,
+          border: `1px solid ${cardBorder}`, borderRadius: 22, padding: "20px 18px",
+          boxShadow: cardShadow, display: "flex", flexDirection: "column", justifyContent: "space-between"
+        }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+            <div style={{ fontSize: 14, fontWeight: 900, color: "var(--txt)" }}>My Attendance (Last 7 Days)</div>
+            <span style={{ fontSize: 10, fontWeight: 800, color: "var(--txt3)", background: dk ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)", padding: "3px 8px", borderRadius: 8 }}>7 Days</span>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 120, padding: "0 2px" }}>
+            {last7.map((d, i) => (
+              <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
+                <div style={{ width: "100%", height: 100, display: "flex", flexDirection: "column", justifyContent: "flex-end", borderRadius: 8, overflow: "hidden", background: dk ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.03)" }}>
+                  <div style={{
+                    width: "100%", height: `${d.val}%`,
+                    background: d.status === "Present" ? "linear-gradient(180deg,#00e5a8,#059669)" : d.status === "Late" ? "linear-gradient(180deg,#ffbe00,#d97706)" : "linear-gradient(180deg,#ff6b6b,#dc2626)",
+                    borderRadius: "6px 6px 0 0", transition: "all 0.4s ease"
+                  }} />
+                </div>
+                <div style={{ fontSize: 9, color: "var(--txt3)", fontWeight: 800 }}>{d.day}</div>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ display: "flex", gap: 12, marginTop: 14, flexWrap: "wrap", justifyContent: "center" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: "var(--txt2)", fontWeight: 700 }}>
+              <div style={{ width: 8, height: 8, borderRadius: 99, background: "#00e5a8" }} /> Present
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: "var(--txt2)", fontWeight: 700 }}>
+              <div style={{ width: 8, height: 8, borderRadius: 99, background: "#ffbe00" }} /> Late
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: "var(--txt2)", fontWeight: 700 }}>
+              <div style={{ width: 8, height: 8, borderRadius: 99, background: "#ff6b6b" }} /> Absent
+            </div>
+          </div>
+        </div>
+
+        {/* Today's Status Card */}
+        <div style={{
+          background: cardBg,
+          border: `1px solid ${cardBorder}`, borderRadius: 22, padding: "20px 18px",
+          boxShadow: cardShadow, display: "flex", flexDirection: "column", justifyContent: "space-between"
+        }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+            <div style={{ fontSize: 14, fontWeight: 900, color: "var(--txt)" }}>Today's Status</div>
+            {today ? <Bdg s={today.status} /> : <span className="bdg b-a">Not Marked</span>}
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 14 }}>
+            <div style={{ background: dk ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)", border: `1px solid ${cardBorder}`, borderRadius: 14, padding: "12px", textAlign: "center" }}>
+              <div style={{ fontSize: 9, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", marginBottom: 4 }}>Check In</div>
+              <div style={{ fontSize: 18, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: today?.checkIn ? "#00e5a8" : "var(--txt3)" }}>
+                {today?.checkIn ? fmtTime(today.checkIn) : "--:--"}
+              </div>
+            </div>
+            <div style={{ background: dk ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)", border: `1px solid ${cardBorder}`, borderRadius: 14, padding: "12px", textAlign: "center" }}>
+              <div style={{ fontSize: 9, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", marginBottom: 4 }}>Check Out</div>
+              <div style={{ fontSize: 18, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: today?.checkOut ? "#ff6b6b" : "var(--txt3)" }}>
+                {today?.checkOut ? fmtTime(today.checkOut) : "--:--"}
+              </div>
+            </div>
+          </div>
+
           {!today?.checkIn ? (
-            hasFaceIdFeature ? (
-              <button
-                style={{
-                  width: "100%", padding: "14px", borderRadius: 16, border: "none", cursor: "pointer",
-                  fontFamily: "'Nunito',sans-serif", fontSize: 14, fontWeight: 900,
-                  display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-                  background: "linear-gradient(135deg,#5b5ef4,#818cf8)", color: "#fff",
-                  boxShadow: "0 6px 20px rgba(91,94,244,0.35)",
-                  transition: "all .2s"
-                }}
-                onClick={() => setShowFaceScanModal(true)}
-              >
-                📷 AI Face Check-in 🤖
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled
-                title="🔒 AI Face Recognition requires Pro or Enterprise Plan. Contact your company admin to upgrade."
-                style={{
-                  width: "100%", padding: "14px", borderRadius: 16, border: "1px solid var(--bdr)",
-                  cursor: "not-allowed", opacity: 0.6,
-                  fontFamily: "'Nunito',sans-serif", fontSize: 14, fontWeight: 900,
-                  display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-                  background: "var(--card2)", color: "var(--txt3)", pointerEvents: "auto"
-                }}
-                onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
-              >
-                🔒 AI Face Check-in (Pro Plan Required)
-              </button>
-            )
+            <button
+              onClick={() => setShowFaceScanModal(true)}
+              style={{
+                width: "100%", padding: "12px", borderRadius: 14, border: "none", cursor: "pointer",
+                background: "linear-gradient(135deg, #5b5ef4, #818cf8)", color: "#fff",
+                fontSize: 12, fontWeight: 900, boxShadow: "0 6px 20px rgba(91,94,244,0.35)"
+              }}
+            >
+              📷 AI Face Check-in 🤖
+            </button>
           ) : (
-            <div style={{
-              textAlign: "center", padding: "12px", borderRadius: 14,
-              background: "rgba(34,212,160,0.1)", border: "1px solid rgba(34,212,160,0.25)",
-              color: "var(--gr)", fontSize: 13, fontWeight: 800
-            }}>
-              ✓ Today's Attendance Marked ({fmtTime(today.checkIn)})
-            </div>
+            <button
+              onClick={() => setActive("attendance")}
+              style={{
+                width: "100%", padding: "10px", borderRadius: 14, border: "1px solid rgba(77,166,255,0.3)",
+                background: "rgba(77,166,255,0.1)", color: "var(--ac)",
+                fontSize: 11, fontWeight: 800, cursor: "pointer"
+              }}
+            >
+              View My Attendance →
+            </button>
           )}
         </div>
+
+        {/* Recent Activity Panel */}
+        <div style={{
+          background: cardBg,
+          border: `1px solid ${cardBorder}`, borderRadius: 22, padding: "20px 18px",
+          boxShadow: cardShadow
+        }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+            <div style={{ fontSize: 14, fontWeight: 900, color: "var(--txt)" }}>Recent Activity</div>
+            <span onClick={() => setActive("history")} style={{ fontSize: 10, color: "var(--ac)", fontWeight: 800, cursor: "pointer" }}>View All →</span>
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {att.slice(0, 3).map((r, i) => (
+              <div key={r.id || i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", borderRadius: 12, background: dk ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)", border: `1px solid ${cardBorder}` }}>
+                <div style={{ width: 8, height: 8, borderRadius: 99, background: r.status === "Present" ? "#00e5a8" : r.status === "Late" ? "#ffbe00" : "#ff6b6b", flexShrink: 0 }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: "var(--txt)" }}>{r.status} check-in</div>
+                  <div style={{ fontSize: 10, color: "var(--txt3)" }}>{fmtDate(r.date)} {r.checkIn ? `• ${fmtTime(r.checkIn)}` : ""}</div>
+                </div>
+              </div>
+            ))}
+            {att.length === 0 && <div style={{ fontSize: 11, color: "var(--txt3)", textAlign: "center", padding: "16px" }}>No activity yet</div>}
+          </div>
+        </div>
       </div>
 
-      <FaceScannerModal
-        isOpen={showFaceScanModal}
-        onClose={() => setShowFaceScanModal(false)}
-        onCapture={handleFaceCheckin}
-        mode="scan"
-        title="AI Face Check-in 🤖"
-        subtitle="Position your face in the camera frame to mark attendance"
-      />
-
-      <div className="card" style={{ background: rate >= 85 ? "linear-gradient(135deg,rgba(34,212,160,0.06),rgba(5,150,105,0.03))" : rate >= 70 ? "linear-gradient(135deg,rgba(251,191,36,0.06),rgba(217,119,6,0.03))" : "linear-gradient(135deg,rgba(248,113,113,0.06),rgba(220,38,38,0.03))" }}>
-        <div className="rate-row">
-          <div>
-            <div className="rate-lbl">Attendance Rate</div>
-            <div style={{ fontSize: 11, color: "var(--txt3)", marginTop: 2 }}>{p} Present · {l} Late · {ab} Absent</div>
-          </div>
-          <div style={{ textAlign: "center" }}>
-            <div className="rate-pct" style={{ color: rate >= 85 ? "var(--gr)" : rate >= 70 ? "var(--ye)" : "var(--re)", fontSize: 28 }}>{rate}%</div>
-            <div style={{ fontSize: 10, color: "var(--txt3)", fontWeight: 700 }}>{rate >= 85 ? "🟢 Excellent" : rate >= 70 ? "🟡 Good" : "🔴 Low"}</div>
-          </div>
-        </div>
-        <div className="bar" style={{ marginBottom: 8 }}><div className="bar-fill" style={{ width: `${rate}%`, background: rate >= 85 ? "linear-gradient(90deg,#22d4a0,#059669)" : rate >= 70 ? "linear-gradient(90deg,#fbbf24,#d97706)" : "linear-gradient(90deg,#f87171,#dc2626)" }} /></div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <div className="rate-hint">{p + l} of {att.length} days attended</div>
-          <div style={{ fontSize: 11, color: "var(--txt3)" }}>Target: 85%</div>
-        </div>
-      </div>
-
-      <div style={{ background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)", borderRadius: 22, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)" }}>
-        <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--bdr)", background: "linear-gradient(135deg,rgba(91,94,244,0.06),rgba(129,140,248,0.03))", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(91,94,244,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <Ic n="hist" s={15} c="var(--ac)" />
+      {/* ── 4. BOTTOM SPARKLINE CARDS ── */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 14, marginBottom: 24 }} className="bottom-sparkline-row">
+        {[
+          { label: "This Month", val: `${rate}%`, title: "Attendance Rate", color: "#818cf8", points: "0,20 15,14 30,18 45,8 60,12 75,5 90,10" },
+          { label: "Avg. Working Hours", val: avgHoursStr, title: "Daily Average", color: "#38bdf8", points: "0,18 15,10 30,14 45,6 60,16 75,8 90,4" },
+          { label: "Leaves Taken", val: `${approvedLeavesCount}`, title: "Approved Leaves", color: "#00e5a8", points: "0,22 15,20 30,22 45,22 60,18 75,20 90,22" },
+          { label: "Overtime", val: "N/A", title: "Monthly OT", color: "#f97316", points: "0,18 15,14 30,16 45,8 60,12 75,4 90,8" },
+        ].map((card, i) => (
+          <div key={`emp_spark_${i}`} style={{
+            background: cardBg,
+            border: `1px solid ${cardBorder}`, borderRadius: 18, padding: "16px 16px",
+            boxShadow: cardShadow, display: "flex", flexDirection: "column", justifyContent: "space-between"
+          }}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 4, marginBottom: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", lineHeight: 1.2 }}>{card.label}</span>
+              <span style={{ fontSize: 9, fontWeight: 700, color: card.color, background: `${card.color}15`, padding: "2px 6px", borderRadius: 6, whiteSpace: "nowrap", flexShrink: 0 }}>{card.title}</span>
             </div>
-            <div>
-              <div style={{ fontSize: 14, fontWeight: 900 }}>Recent Activity</div>
-              <div style={{ fontSize: 11, color: "var(--txt3)" }}>Last 7 records</div>
-            </div>
-          </div>
-          <span style={{ fontSize: 11, fontWeight: 700, color: "var(--txt3)", background: "var(--card2)", border: "1px solid var(--bdr)", borderRadius: 99, padding: "3px 10px" }}>{att.length} records</span>
-        </div>
-        <div style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 6 }}>
-          {att.slice(0, 7).map(r => (
-            <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 14, background: "linear-gradient(135deg,rgba(91,94,244,0.04),rgba(129,140,248,0.02))", border: "1px solid rgba(91,94,244,0.08)", transition: "all .2s", cursor: "default" }}
-              onMouseEnter={e => { e.currentTarget.style.background = "linear-gradient(135deg,rgba(91,94,244,0.09),rgba(129,140,248,0.05))"; e.currentTarget.style.borderColor = "rgba(91,94,244,0.18)"; e.currentTarget.style.transform = "translateX(3px)"; }}
-              onMouseLeave={e => { e.currentTarget.style.background = "linear-gradient(135deg,rgba(91,94,244,0.04),rgba(129,140,248,0.02))"; e.currentTarget.style.borderColor = "rgba(91,94,244,0.08)"; e.currentTarget.style.transform = "none"; }}>
-              {/* Date block */}
-              <div style={{ width: 44, height: 44, borderRadius: 12, background: "rgba(91,94,244,0.1)", border: "1px solid rgba(91,94,244,0.18)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                <div style={{ fontSize: 16, fontWeight: 900, color: "var(--ac)", fontFamily: "'JetBrains Mono',monospace", lineHeight: 1 }}>{new Date(r.date + "T00:00:00").getDate()}</div>
-                <div style={{ fontSize: 8, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".06em" }}>{new Date(r.date + "T00:00:00").toLocaleDateString("en-IN", { month: "short" })}</div>
+            <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between" }}>
+              <div style={{ fontSize: 22, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: "var(--txt)" }}>
+                {card.val}
               </div>
-              {/* In / Out */}
-              <div style={{ flex: 1, display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: r.checkIn ? "rgba(34,212,160,0.1)" : "rgba(255,255,255,0.03)", border: r.checkIn ? "1px solid rgba(34,212,160,0.22)" : "1px solid var(--bdr)", borderRadius: 8, padding: "4px 9px", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: r.checkIn ? "var(--gr)" : "var(--txt3)" }}>
-                  {r.checkIn && <span style={{ width: 5, height: 5, borderRadius: "50%", background: "var(--gr)", flexShrink: 0 }} />}
-                  {r.checkIn ? fmtTime(r.checkIn) : "No In"}
-                </span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: r.checkOut ? "rgba(248,113,113,0.1)" : "rgba(255,255,255,0.03)", border: r.checkOut ? "1px solid rgba(248,113,113,0.22)" : "1px solid var(--bdr)", borderRadius: 8, padding: "4px 9px", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: r.checkOut ? "var(--re)" : "var(--txt3)" }}>
-                  {r.checkOut && <span style={{ width: 5, height: 5, borderRadius: "50%", background: "var(--re)", flexShrink: 0 }} />}
-                  {r.checkOut ? fmtTime(r.checkOut) : "No Out"}
-                </span>
-                {r.lunchIn && (
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: r.lunchLate ? "rgba(251,191,36,0.1)" : "rgba(34,212,160,0.08)", border: r.lunchLate ? "1px solid rgba(251,191,36,0.22)" : "1px solid rgba(34,212,160,0.18)", borderRadius: 8, padding: "4px 9px", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: r.lunchLate ? "var(--ye)" : "var(--gr)" }}>
-                    🍽️ {fmtTime(r.lunchIn)}
-                  </span>
-                )}
-              </div>
-              {/* Status badge */}
-              <Bdg s={r.status} />
+              <svg width={70} height={26} viewBox="0 0 90 26" style={{ overflow: "visible" }}>
+                <polyline fill="none" stroke={card.color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={card.points} />
+              </svg>
             </div>
-          ))}
-          {att.length === 0 && <EmptyState icon="📋" title="No records yet" sub="Your attendance will appear here once you start marking." />}
-        </div>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -2392,8 +2580,8 @@ function EmpDash({ user, token, setActive, onUserUpdate, planInfo }) {
 
 
 // ─── GEOFENCE CONFIG ─────────────────────────────────────────────────────────
-const OFFICE_LAT = 17.45213;
-const OFFICE_LNG = 78.39256;
+const OFFICE_LAT = 26.870200;
+const OFFICE_LNG = 80.982200;
 const OFFICE_RADIUS_M = 150;
 
 const getDistanceMeters = (lat1, lon1, lat2, lon2) => {
@@ -3019,11 +3207,37 @@ function AboutPg({ user }) {
 }
 
 // ─── ADMIN DASHBOARD ──────────────────────────────────────────────────────────
-function AdminHome({ token, dk }) {
-  const [att, setAtt] = useState([]); const [emps, setEmps] = useState([]); const [leaves, setLeaves] = useState([]); const [ld, setLd] = useState(true);
-  useEffect(() => { Promise.all([apiCall("/attendance", "GET", null, token), apiCall("/auth/employees", "GET", null, token), apiCall("/leave", "GET", null, token)]).then(([a, e, l]) => { setAtt(a); setEmps(e); setLeaves(l); }).finally(() => setLd(false)); }, [token]);
+function AdminHome({ token, dk, onNavigate, searchQuery = "" }) {
+  const [att, setAtt] = useState([]);
+  const [emps, setEmps] = useState([]);
+  const [leaves, setLeaves] = useState([]);
+  const [ld, setLd] = useState(true);
+
+  useEffect(() => {
+    Promise.all([
+      apiCall("/attendance", "GET", null, token),
+      apiCall("/auth/employees", "GET", null, token),
+      apiCall("/leave", "GET", null, token)
+    ]).then(([a, e, l]) => {
+      setAtt(a); setEmps(e); setLeaves(l);
+    }).finally(() => setLd(false));
+  }, [token]);
+
   if (ld) return <Ld />;
-  const today = getTodayStr(), tr = att.filter(a => a.date === today), ae = emps.filter(e => e.status === "active");
+
+  const today = getTodayStr();
+  const tr = att.filter(a => a.date === today);
+  const ae = emps.filter(e => e.status === "active");
+  const filteredAe = (searchQuery && searchQuery.trim() ? emps : ae).filter((emp) => {
+    if (!searchQuery || !searchQuery.trim()) return true;
+    const q = searchQuery.toLowerCase().trim();
+    const r = tr.find(a => a.employeeId === emp.id);
+    const nameMatch = emp.name ? emp.name.toLowerCase().includes(q) : false;
+    const idMatch = emp.id ? emp.id.toLowerCase().includes(q) : false;
+    const deptMatch = emp.department ? emp.department.toLowerCase().includes(q) : false;
+    const statusMatch = r?.status ? r.status.toLowerCase().includes(q) : false;
+    return nameMatch || idMatch || deptMatch || statusMatch;
+  });
   const pT = tr.filter(a => a.status === "Present").length;
   const lT = tr.filter(a => a.status === "Late").length;
   const hdT = tr.filter(a => a.status === "Half Day").length;
@@ -3045,203 +3259,521 @@ function AdminHome({ token, dk }) {
     };
   });
 
-  // Pie chart data
+  const maxVal = Math.max(...last7.map(d => d.Present + d.Late + d.Absent + d.HalfDay), 1);
+
+  // Donut chart data
   const pieData = [
     { name: "Present", value: pT, color: "#00e5a8" },
     { name: "Late", value: lT, color: "#ffbe00" },
-    { name: "Half Day", value: hdT, color: "#ff9500" },
     { name: "Absent", value: abT, color: "#ff6b6b" },
-    { name: "On Leave", value: olT, color: "#a89cf8" },
-  ].filter(d => d.value > 0);
+    { name: "On Leave", value: olT, color: "#a78bfa" },
+  ];
 
-  // Simple bar chart using CSS
-  const maxVal = Math.max(...last7.map(d => d.Present + d.Late + d.Absent + d.HalfDay), 1);
+  // Real calculations for bottom analytics
+  const overallRate = att.length ? Math.round((att.filter(a => a.status === "Present" || a.status === "Late").length / att.length) * 100) : 0;
+  
+  // Calculate average working hours from completed records
+  const completedRecs = att.filter(a => a.checkIn && a.checkOut);
+  let avgHoursStr = "N/A";
+  if (completedRecs.length > 0) {
+    let totalMinutes = 0;
+    completedRecs.forEach(r => {
+      const [inH, inM] = r.checkIn.split(":").map(Number);
+      const [outH, outM] = r.checkOut.split(":").map(Number);
+      const diff = (outH * 60 + outM) - (inH * 60 + inM);
+      if (diff > 0) totalMinutes += diff;
+    });
+    const avgM = Math.round(totalMinutes / completedRecs.length);
+    const hrs = Math.floor(avgM / 60);
+    const mins = avgM % 60;
+    avgHoursStr = `${hrs}h ${mins}m`;
+  }
+
+  const approvedLeaves = leaves.filter(l => l.status === "Approved").length;
+
+  // Real Activity Stream
+  const realActivities = [
+    ...tr.filter(a => a.checkIn).map(a => ({
+      title: `${a.employeeName || a.employeeId} marked attendance`,
+      desc: `${a.status} check-in at ${fmtTime(a.checkIn)}`,
+      time: fmtTime(a.checkIn),
+      color: a.status === "Present" ? "#00e5a8" : a.status === "Late" ? "#ffbe00" : "#ff6b6b"
+    })),
+    ...leaves.slice(0, 4).map(l => ({
+      title: `Leave: ${l.employeeName || l.employeeId}`,
+      desc: `${l.reason || "Leave request"} (${l.status})`,
+      time: l.startDate ? fmtDate(l.startDate) : "Recently",
+      color: l.status === "Approved" ? "#00e5a8" : l.status === "Pending" ? "#818cf8" : "#ff6b6b"
+    }))
+  ].slice(0, 3);
+
+  const handleExportCSV = () => {
+    const header = ["Employee ID", "Employee Name", "Department", "Date", "Check In", "Check Out", "Status"];
+    const rows = tr.map(r => [
+      r.employeeId, r.employeeName, r.department || "", r.date, r.checkIn || "", r.checkOut || "", r.status
+    ]);
+    downloadCSV([header, ...rows], `attendance_${today}.csv`);
+  };
+
+  const cardBg = dk ? "linear-gradient(135deg, rgba(20,24,42,0.85), rgba(15,18,33,0.95))" : "#ffffff";
+  const cardBorder = dk ? "rgba(255,255,255,0.08)" : "rgba(226,232,240,0.9)";
+  const cardShadow = dk ? "0 10px 32px rgba(0,0,0,0.4)" : "0 6px 20px rgba(148,163,184,0.1)";
 
   return (
-    <div className="page">
+    <div className="page" style={{ width: "100%", maxWidth: 1200, margin: "0 auto" }}>
+      {/* ── 1. COSMIC HERO BANNER + DAILY QUOTE CARD ── */}
       <div style={{
-        borderRadius: 24, padding: "28px 24px 24px", marginBottom: 18,
-        background: "linear-gradient(135deg,#2d1b69 0%,#4a1fa8 35%,#6b2fbd 65%,#8b5cf6 100%)",
-        position: "relative", overflow: "hidden",
-        boxShadow: "0 20px 60px rgba(107,47,189,0.5), 0 0 0 1px rgba(255,255,255,0.08) inset"
-      }}>
-        {/* Animated orbs */}
-        <div style={{ position: "absolute", top: -60, right: -40, width: 200, height: 200, borderRadius: "50%", background: "rgba(255,255,255,0.07)", filter: "blur(1px)", animation: "heroPulse 6s ease-in-out infinite" }} />
-        <div style={{ position: "absolute", bottom: -50, left: "15%", width: 160, height: 160, borderRadius: "50%", background: "rgba(255,255,255,0.05)", animation: "heroPulse 6s ease-in-out infinite", animationDelay: "-3s" }} />
-        <div style={{ position: "absolute", top: "20%", right: "30%", width: 80, height: 80, borderRadius: "50%", background: "rgba(255,255,255,0.06)", filter: "blur(2px)", animation: "heroPulse 4s ease-in-out infinite", animationDelay: "-1.5s" }} />
-        {/* Shine sweep */}
-        <div className="hero-shine" />
+        display: "grid", gridTemplateColumns: "1.7fr 1fr", gap: 16, marginBottom: 20
+      }} className="hero-grid-row">
+        {/* Left Welcome Planet Banner */}
+        <div style={{
+          borderRadius: 26, padding: "28px 24px 24px",
+          background: "linear-gradient(135deg, #0d0e1f 0%, #1a1638 35%, #2a1b54 65%, #3b1d75 100%)",
+          position: "relative", overflow: "hidden",
+          border: "1px solid rgba(123, 97, 255, 0.25)",
+          boxShadow: "0 20px 50px rgba(107, 47, 189, 0.35)"
+        }}>
+          {/* Floating planet spheres */}
+          <div style={{ position: "absolute", top: -40, right: 30, width: 140, height: 140, borderRadius: "50%", background: "radial-gradient(circle, #7B61FF 0%, #4DA6FF 50%, transparent 80%)", opacity: 0.8, filter: "blur(20px)", animation: "heroPulse 6s ease-in-out infinite" }} />
+          <div style={{ position: "absolute", top: 15, right: 90, width: 70, height: 70, borderRadius: "50%", background: "radial-gradient(circle, #4DA6FF, #00e5a8)", opacity: 0.9, boxShadow: "0 0 30px #4DA6FF", animation: "heroPulse 4s ease-in-out infinite" }} />
+          <div style={{ position: "absolute", bottom: -30, right: -10, width: 160, height: 160, borderRadius: "50%", background: "radial-gradient(circle, #818cf8 0%, #2d1b69 70%)", opacity: 0.85, boxShadow: "0 0 40px rgba(129, 140, 248, 0.4)" }} />
+          <div className="hero-shine" />
 
-        {/* Title */}
-        <div style={{ position: "relative", marginBottom: 22 }}>
-          <div style={{ fontSize: 12, fontWeight: 800, color: "rgba(255,255,255,0.65)", letterSpacing: ".12em", textTransform: "uppercase", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
-            <span>👑</span> Admin Dashboard
-          </div>
-          <div style={{ fontSize: 28, fontWeight: 900, color: "#fff", letterSpacing: "-0.03em", lineHeight: 1.1 }}>
-            Company <span style={{
-              background: "linear-gradient(90deg,#e0c3fc,#ffffff)",
-              WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent"
-            }}>Overview</span>
+          <div style={{ position: "relative", zIndex: 2 }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: "rgba(255,255,255,0.75)", letterSpacing: ".02em", marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
+              Welcome back, Admin! 👋
+            </div>
+            <div style={{ fontSize: 26, fontWeight: 900, color: "#fff", letterSpacing: "-0.03em", lineHeight: 1.2, marginBottom: 8 }}>
+              Here's what's happening today!
+            </div>
+            <div style={{ fontSize: 12, color: "rgba(255,255,255,0.65)", fontWeight: 600, maxWidth: 380, lineHeight: 1.5 }}>
+              Stay on top of your team's attendance, performance, and daily check-in records in real-time.
+            </div>
           </div>
         </div>
 
-        {/* Stat boxes */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 10, position: "relative" }}>
-          {[
-            { v: ae.length, l: "Employees", c: "#e0c3fc" },
-            { v: pT, l: "Present", c: "#6effd6" },
-            { v: lT, l: "Late", c: "#ffe566" },
-            { v: pl, l: "Leaves", c: "#ff9eb5" },
-          ].map(s => (
-            <div key={s.l} style={{
-              background: "rgba(255,255,255,0.1)",
-              backdropFilter: "blur(12px)",
-              borderRadius: 16, padding: "16px 10px", textAlign: "center",
-              border: "1px solid rgba(255,255,255,0.15)",
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.2)",
-              transition: "transform .2s, background .2s",
-              cursor: "default"
-            }}
-              onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.background = "rgba(255,255,255,0.17)"; }}
-              onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.background = "rgba(255,255,255,0.1)"; }}
-            >
-              <div style={{ fontSize: 26, fontWeight: 900, color: s.c, fontFamily: "'JetBrains Mono',monospace", lineHeight: 1, textShadow: `0 0 20px ${s.c}88` }}>{s.v}</div>
-              <div style={{ fontSize: 9, fontWeight: 800, color: "rgba(255,255,255,0.6)", textTransform: "uppercase", letterSpacing: ".1em", marginTop: 7 }}>{s.l}</div>
+        {/* Right Daily Quote Glass Card */}
+        <div style={{
+          borderRadius: 26, padding: "22px 20px",
+          background: dk ? "linear-gradient(135deg, rgba(20, 24, 42, 0.8), rgba(15, 18, 33, 0.9))" : "#ffffff",
+          backdropFilter: "blur(20px)",
+          border: `1px solid ${cardBorder}`,
+          boxShadow: cardShadow,
+          position: "relative", overflow: "hidden",
+          display: "flex", flexDirection: "column", justifyContent: "space-between"
+        }}>
+          {/* Subtle mountain sunset wallpaper background */}
+          <div style={{
+            position: "absolute", inset: 0, opacity: dk ? 0.22 : 0.08,
+            background: "radial-gradient(circle at 80% 20%, #ff9500 0%, #e63946 40%, transparent 80%), linear-gradient(180deg, transparent 40%, #0a0d18 100%)",
+            pointerEvents: "none"
+          }} />
+          <div style={{ position: "relative", zIndex: 2 }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+              <span style={{ fontSize: 11, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>Daily Quote</span>
+              <span style={{ fontSize: 16 }}>"</span>
             </div>
-          ))}
+            <div style={{ fontSize: 13, fontWeight: 700, color: "var(--txt)", lineHeight: 1.5, fontStyle: "italic", marginBottom: 12 }}>
+              "Success is the sum of small efforts, repeated day in and day out."
+            </div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: "var(--ac)", textAlign: "right" }}>
+              — Robert Collier
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Charts Row */}
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 16 }}>
-
-        {/* Bar Chart */}
-        <div style={{
-          background: dk ? "linear-gradient(135deg,#0f1120,#161828)" : "linear-gradient(135deg,#ffffff,#f4f6ff)",
-          border: `1px solid ${dk ? "rgba(255,255,255,0.08)" : "rgba(99,102,241,0.12)"}`,
-          borderRadius: 18, padding: "20px 18px",
-          boxShadow: dk ? "0 8px 32px rgba(0,0,0,0.5)" : "0 8px 32px rgba(99,102,241,0.1)"
-        }}>
-          <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 16, color: dk ? "#f0f2ff" : "#0f1225", display: "flex", alignItems: "center", gap: 8 }}>
-            📈 <span>Last 7 Days</span>
+      {/* ── 2. KPI CARDS ROW (4 FLOATING 3D CARDS) ── */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 14, marginBottom: 20 }} className="stats-row">
+        {[
+          { icon: "users", label: "Total Employees", val: ae.length, sub: "+0 this month", color: "#818cf8", bg: "rgba(129, 140, 248, 0.12)", border: "rgba(129, 140, 248, 0.3)" },
+          { icon: "ok", label: "Present Today", val: pT, sub: `${ae.length ? Math.round((pT / ae.length) * 100) : 0}% of total`, color: "#00e5a8", bg: "rgba(0, 229, 168, 0.12)", border: "rgba(0, 229, 168, 0.3)" },
+          { icon: "clock", label: "Late Today", val: lT, sub: `${pT ? Math.round((lT / pT) * 100) : 0}% of present`, color: "#ffbe00", bg: "rgba(255, 190, 0, 0.12)", border: "rgba(255, 190, 0, 0.3)" },
+          { icon: "cal", label: "On Leave", val: olT, sub: `${ae.length ? Math.round((olT / ae.length) * 100) : 0}% of total`, color: "#ff6b6b", bg: "rgba(255, 107, 107, 0.12)", border: "rgba(255, 107, 107, 0.3)" },
+        ].map((card) => (
+          <div key={card.label} style={{
+            background: cardBg,
+            border: `1px solid ${dk ? card.border : cardBorder}`,
+            borderRadius: 20, padding: "20px 18px",
+            boxShadow: cardShadow,
+            transition: "all 0.25s ease", cursor: "default", position: "relative", overflow: "hidden"
+          }}
+            onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-4px)"; }}
+            onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+              <div style={{
+                width: 42, height: 42, borderRadius: 14, background: card.bg,
+                border: `1px solid ${card.border}`, display: "flex", alignItems: "center", justifyContent: "center",
+                boxShadow: `0 4px 14px ${card.color}25`
+              }}>
+                <Ic n={card.icon} s={18} c={card.color} />
+              </div>
+              <span style={{ fontSize: 10, fontWeight: 700, color: "var(--txt3)", background: dk ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)", padding: "3px 8px", borderRadius: 8 }}>
+                {card.sub}
+              </span>
+            </div>
+            <div style={{ fontSize: 28, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: "var(--txt)", lineHeight: 1, marginBottom: 6 }}>
+              {card.val}
+            </div>
+            <div style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase", letterSpacing: ".04em" }}>
+              {card.label}
+            </div>
           </div>
-          <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 120 }}>
+        ))}
+      </div>
+
+      {/* ── 3. MIDDLE ANALYTICS SECTION (3 COLUMNS) ── */}
+      <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr 1fr", gap: 14, marginBottom: 20 }} className="analytics-3col-row">
+        {/* Column 1: Attendance Overview (Last 7 Days Bar Chart) */}
+        <div style={{
+          background: cardBg,
+          border: `1px solid ${cardBorder}`,
+          borderRadius: 22, padding: "20px 18px",
+          boxShadow: cardShadow,
+          display: "flex", flexDirection: "column", justifyContent: "space-between"
+        }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 900, color: "var(--txt)" }}>Attendance Overview</div>
+              <div style={{ fontSize: 10, color: "var(--txt3)", fontWeight: 600, marginTop: 2 }}>Last 7 Days</div>
+            </div>
+            <span style={{ fontSize: 10, fontWeight: 800, color: "var(--txt2)", background: dk ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)", border: `1px solid ${cardBorder}`, borderRadius: 8, padding: "3px 8px" }}>
+              Last 7 Days ▾
+            </span>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 130, padding: "0 2px" }}>
             {last7.map((d, i) => {
               const total = d.Present + d.Late + d.HalfDay + d.Absent;
-              const h = total === 0 ? 0 : Math.round((total / maxVal) * 110);
+              const h = total === 0 ? 0 : Math.round((total / maxVal) * 108);
               const pH = total === 0 ? 0 : Math.round((d.Present / total) * h);
               const lH = total === 0 ? 0 : Math.round((d.Late / total) * h);
               const hdH = total === 0 ? 0 : Math.round((d.HalfDay / total) * h);
               const aH = h - pH - lH - hdH;
+              const delay = `${i * 70}ms`;
               return (
-                <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-                  <div style={{ width: "100%", display: "flex", flexDirection: "column", justifyContent: "flex-end", height: 110, gap: 2, borderRadius: 8, overflow: "hidden" }}>
+                <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 5 }}>
+                  <div style={{ width: "100%", display: "flex", flexDirection: "column", justifyContent: "flex-end", height: 108, gap: 1.5, borderRadius: 8, overflow: "hidden", position: "relative" }}>
                     {total === 0
                       ? <div style={{ width: "100%", height: 6, background: dk ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)", borderRadius: 6 }} />
-                      : <>
-                        {aH > 0 && <div style={{ width: "100%", height: aH, background: "linear-gradient(180deg,#ff6b6b,#cc2222)", borderRadius: "4px 4px 0 0" }} />}
-                        {hdH > 0 && <div style={{ width: "100%", height: hdH, background: "linear-gradient(180deg,#ffbe00,#b07800)" }} />}
-                        {lH > 0 && <div style={{ width: "100%", height: lH, background: "linear-gradient(180deg,#ffd94d,#ffbe00)" }} />}
-                        {pH > 0 && <div style={{ width: "100%", height: pH, background: "linear-gradient(180deg,#00e5a8,#006644)", borderRadius: "0 0 4px 4px" }} />}
-                      </>
+                      : <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 1.5, animation: `barGrow .6s cubic-bezier(.34,1.56,.64,1) ${delay} both` }}>
+                        {aH > 0 && <div style={{ width: "100%", height: aH, background: "linear-gradient(180deg,#ff6b6b,#dc2626)", borderRadius: aH === h ? "6px 6px 3px 3px" : "0" }} />}
+                        {hdH > 0 && <div style={{ width: "100%", height: hdH, background: "linear-gradient(180deg,#f97316,#c2410c)" }} />}
+                        {lH > 0 && <div style={{ width: "100%", height: lH, background: "linear-gradient(180deg,#ffbe00,#d97706)" }} />}
+                        {pH > 0 && <div style={{ width: "100%", height: pH, background: "linear-gradient(180deg,#00e5a8,#059669)", borderRadius: pH === h ? "6px 6px 3px 3px" : "3px 3px 0 0" }} />}
+                      </div>
                     }
                   </div>
-                  <div style={{ fontSize: 9, color: dk ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.4)", fontWeight: 700 }}>{d.day}</div>
+                  <div style={{ fontSize: 9, color: "var(--txt3)", fontWeight: 800 }}>{d.day}</div>
                 </div>
               );
             })}
           </div>
-          <div style={{ display: "flex", gap: 10, marginTop: 14, flexWrap: "wrap" }}>
-            {[{ c: "#00e5a8", l: "Present" }, { c: "#ffbe00", l: "Late" }, { c: "#ffd94d", l: "Half Day" }, { c: "#ff6b6b", l: "Absent" }].map(x => (
-              <div key={x.l} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: dk ? "rgba(255,255,255,0.55)" : "rgba(0,0,0,0.5)" }}>
-                <div style={{ width: 8, height: 8, borderRadius: 2, background: x.c }} />
+
+          <div style={{ display: "flex", gap: 10, marginTop: 14, flexWrap: "wrap", justifyContent: "space-between" }}>
+            {[{ c: "#00e5a8", l: "Present" }, { c: "#ffbe00", l: "Late" }, { c: "#f97316", l: "Half Day" }, { c: "#ff6b6b", l: "Absent" }].map(x => (
+              <div key={x.l} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: "var(--txt2)", fontWeight: 700 }}>
+                <div style={{ width: 8, height: 8, borderRadius: 99, background: x.c, boxShadow: `0 0 6px ${x.c}` }} />
                 {x.l}
               </div>
             ))}
           </div>
         </div>
 
-        {/* Pie Chart */}
+        {/* Column 2: Today's Summary Donut Chart */}
         <div style={{
-          background: dk ? "linear-gradient(135deg,#0f1120,#161828)" : "linear-gradient(135deg,#ffffff,#f4f6ff)",
-          border: `1px solid ${dk ? "rgba(255,255,255,0.08)" : "rgba(99,102,241,0.12)"}`,
-          borderRadius: 18, padding: "20px 18px",
-          boxShadow: dk ? "0 8px 32px rgba(0,0,0,0.5)" : "0 8px 32px rgba(99,102,241,0.1)"
+          background: cardBg,
+          border: `1px solid ${cardBorder}`,
+          borderRadius: 22, padding: "20px 18px",
+          boxShadow: cardShadow,
+          display: "flex", flexDirection: "column", justifyContent: "space-between"
         }}>
-          <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 16, color: dk ? "#f0f2ff" : "#0f1225", display: "flex", alignItems: "center", gap: 8 }}>
-            🥧 <span>Today</span>
+          <div style={{ fontSize: 14, fontWeight: 900, color: "var(--txt)", marginBottom: 12 }}>
+            Today's Summary
           </div>
-          {pieData.length === 0
-            ? <div style={{ textAlign: "center", padding: "30px 0", color: dk ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.3)", fontSize: 13 }}>No attendance marked yet</div>
-            : <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
-              <div style={{ position: "relative", flexShrink: 0 }}>
+
+          {/* ── Live Attendance Insight (Single Source of Truth) ── */}
+          {(() => {
+            let insight = {
+              type: "nodata", title: "No Attendance Data",
+              sub: "No attendance has been recorded today yet.", detail: null,
+              icon: "📋", color: "#818cf8",
+              bg: dk ? "rgba(129, 140, 248, 0.08)" : "rgba(129, 140, 248, 0.06)",
+              border: dk ? "rgba(129, 140, 248, 0.25)" : "rgba(129, 140, 248, 0.2)"
+            };
+
+            const hasRecords = tr.length > 0 || pT > 0 || lT > 0 || abT > 0 || olT > 0 || hdT > 0;
+
+            if (!hasRecords || ae.length === 0) {
+              insight = {
+                type: "nodata", title: "No Attendance Data",
+                sub: "No attendance has been recorded today yet.", detail: null,
+                icon: "📋", color: "#818cf8",
+                bg: dk ? "rgba(129, 140, 248, 0.08)" : "rgba(129, 140, 248, 0.06)",
+                border: dk ? "rgba(129, 140, 248, 0.25)" : "rgba(129, 140, 248, 0.2)"
+              };
+            } else if (lT > 0) {
+              const isSingle = lT === 1;
+              insight = {
+                type: "late", title: "Needs Attention",
+                sub: `${lT} employee${isSingle ? "" : "s"} arrived late today.`,
+                detail: `Consider checking ${isSingle ? "their attendance record" : "their attendance records"}.`,
+                icon: "⚠️", color: "#ffbe00",
+                bg: dk ? "rgba(255, 190, 0, 0.12)" : "rgba(255, 190, 0, 0.08)",
+                border: dk ? "rgba(255, 190, 0, 0.3)" : "rgba(255, 190, 0, 0.25)"
+              };
+            } else if (abT > 0) {
+              const isSingle = abT === 1;
+              insight = {
+                type: "absent", title: "Attendance Alert",
+                sub: `${abT} employee${isSingle ? " is" : "s are"} absent today.`,
+                detail: "Review today's attendance records for details.",
+                icon: "🚨", color: "#ff6b6b",
+                bg: dk ? "rgba(255, 107, 107, 0.12)" : "rgba(255, 107, 107, 0.08)",
+                border: dk ? "rgba(255, 107, 107, 0.3)" : "rgba(255, 107, 107, 0.25)"
+              };
+            } else if (olT > 0) {
+              const isSingle = olT === 1;
+              insight = {
+                type: "leave", title: "Leave Update",
+                sub: `${olT} employee${isSingle ? " is" : "s are"} on leave today.`,
+                detail: "Attendance is currently on track.",
+                icon: "🌴", color: "#a78bfa",
+                bg: dk ? "rgba(167, 139, 250, 0.12)" : "rgba(167, 139, 250, 0.08)",
+                border: dk ? "rgba(167, 139, 250, 0.3)" : "rgba(167, 139, 250, 0.25)"
+              };
+            } else if (pT > 0 || hdT > 0) {
+              insight = {
+                type: "allclear", title: "All Clear",
+                sub: "Everyone is present and on time today.",
+                detail: null,
+                icon: "✅", color: "#00e5a8",
+                bg: dk ? "rgba(0, 229, 168, 0.12)" : "rgba(0, 229, 168, 0.08)",
+                border: dk ? "rgba(0, 229, 168, 0.3)" : "rgba(0, 229, 168, 0.25)"
+              };
+            }
+
+            return (
+              <div key={insight.type} style={{
+                background: insight.bg, border: `1px solid ${insight.border}`,
+                borderRadius: 16, padding: "11px 13px", marginBottom: 14,
+                animation: "fadeUp .3s ease", display: "flex", alignItems: "flex-start", gap: 10
+              }}>
                 <div style={{
-                  width: 110, height: 110, borderRadius: "50%",
-                  background: (() => {
-                    let total = pieData.reduce((s, d) => s + d.value, 0);
-                    let deg = 0;
-                    return `conic-gradient(${pieData.map(d => {
-                      const pct = (d.value / total) * 360;
-                      const s = `${d.color} ${deg}deg ${deg + pct}deg`;
-                      deg += pct; return s;
-                    }).join(",")})`;
-                  })(),
-                  boxShadow: dk ? "0 0 30px rgba(124,106,247,0.3),0 4px 20px rgba(0,0,0,0.4)" : "0 0 20px rgba(99,102,241,0.2),0 4px 16px rgba(0,0,0,0.1)"
-                }} />
-                <div style={{
-                  position: "absolute", inset: "18%", borderRadius: "50%",
-                  background: dk ? "#0f1120" : "#ffffff",
-                  display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column",
-                  boxShadow: dk ? "inset 0 2px 8px rgba(0,0,0,0.5)" : "inset 0 2px 8px rgba(0,0,0,0.08)"
+                  width: 30, height: 30, borderRadius: 9,
+                  background: `${insight.color}22`, border: `1px solid ${insight.color}44`,
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  fontSize: 15, flexShrink: 0
                 }}>
-                  <div style={{ fontSize: 20, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: dk ? "#f0f2ff" : "#0f1225" }}>{ae.length}</div>
-                  <div style={{ fontSize: 8, color: dk ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.35)", fontWeight: 700, letterSpacing: ".06em" }}>TOTAL</div>
+                  {insight.icon}
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 12, fontWeight: 900, color: insight.color, letterSpacing: ".01em", marginBottom: 1 }}>
+                    {insight.title}
+                  </div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: "var(--txt)", lineHeight: 1.35 }}>
+                    {insight.sub}
+                  </div>
+                  {insight.detail && (
+                    <div style={{ fontSize: 10, fontWeight: 600, color: "var(--txt2)", marginTop: 2 }}>
+                      {insight.detail}
+                    </div>
+                  )}
                 </div>
               </div>
-              <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8 }}>
-                {pieData.map(d => (
-                  <div key={d.name} style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <div style={{ width: 10, height: 10, borderRadius: 3, background: d.color, flexShrink: 0, boxShadow: `0 0 6px ${d.color}` }} />
-                    <div style={{ flex: 1, fontSize: 12, color: dk ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.55)", fontWeight: 600 }}>{d.name}</div>
-                    <div style={{ fontSize: 14, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: d.color }}>{d.value}</div>
-                  </div>
-                ))}
+            );
+          })()}
+
+          <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+            <div style={{ position: "relative", flexShrink: 0, margin: "0 auto" }}>
+              <div style={{
+                width: 114, height: 114, borderRadius: "50%",
+                background: (() => {
+                  let total = pieData.reduce((s, d) => s + d.value, 0);
+                  if (total === 0) return dk ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)";
+                  let deg = -90;
+                  return `conic-gradient(${pieData.filter(d => d.value > 0).map(d => {
+                    const pct = (d.value / total) * 360;
+                    const s = `${d.color} ${deg}deg ${deg + pct}deg`;
+                    deg += pct; return s;
+                  }).join(",")})`;
+                })(),
+                boxShadow: dk ? "0 0 25px rgba(123,97,255,0.2)" : "0 0 20px rgba(99,102,241,0.15)",
+                animation: "donutSpin .8s cubic-bezier(.34,1.56,.64,1)"
+              }} />
+              <div style={{
+                position: "absolute", inset: "18%", borderRadius: "50%",
+                background: dk ? "#0c0f1c" : "#ffffff",
+                display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column",
+                boxShadow: dk ? "inset 0 2px 10px rgba(0,0,0,0.6)" : "inset 0 2px 8px rgba(0,0,0,0.08)"
+              }}>
+                <div style={{ fontSize: 20, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: "var(--txt)", lineHeight: 1 }}>{ae.length}</div>
+                <div style={{ fontSize: 8, color: "var(--txt3)", fontWeight: 800, letterSpacing: ".08em", marginTop: 2 }}>TOTAL</div>
               </div>
             </div>
-          }
+
+            <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8, minWidth: 100 }}>
+              {[
+                { name: "Present", val: pT, color: "#00e5a8" },
+                { name: "Late", val: lT, color: "#ffbe00" },
+                { name: "Absent", val: abT, color: "#ff6b6b" },
+                { name: "On Leave", val: olT, color: "#a78bfa" },
+              ].map(d => (
+                <div key={d.name} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={{ width: 8, height: 8, borderRadius: 99, background: d.color, boxShadow: `0 0 6px ${d.color}` }} />
+                  <div style={{ flex: 1, fontSize: 11, color: "var(--txt2)", fontWeight: 700 }}>{d.name}</div>
+                  <div style={{ fontSize: 13, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: d.color }}>{d.val}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Column 3: Quick Actions & Recent Activity */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          {/* Quick Actions Card */}
+          <div style={{
+            background: cardBg,
+            border: `1px solid ${cardBorder}`,
+            borderRadius: 20, padding: "16px 16px",
+            boxShadow: cardShadow
+          }}>
+            <div style={{ fontSize: 13, fontWeight: 900, color: "var(--txt)", marginBottom: 10 }}>
+              Quick Actions
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <button
+                onClick={() => onNavigate("admin-employees")}
+                style={{
+                  display: "flex", alignItems: "center", gap: 8, padding: "9px 10px", borderRadius: 12,
+                  background: dk ? "rgba(77,166,255,0.08)" : "rgba(77,166,255,0.06)",
+                  border: "1px solid rgba(77,166,255,0.2)", color: "var(--txt)",
+                  fontSize: 11, fontWeight: 800, cursor: "pointer", transition: "all 0.2s ease"
+                }}
+                onMouseEnter={e => e.currentTarget.style.transform = "translateY(-1px)"}
+                onMouseLeave={e => e.currentTarget.style.transform = "translateY(0)"}
+              >
+                <span style={{ fontSize: 14 }}>➕</span> Add Employee
+              </button>
+              <button
+                onClick={() => onNavigate("admin-attendance")}
+                style={{
+                  display: "flex", alignItems: "center", gap: 8, padding: "9px 10px", borderRadius: 12,
+                  background: dk ? "rgba(0,229,168,0.08)" : "rgba(0,229,168,0.06)",
+                  border: "1px solid rgba(0,229,168,0.2)", color: "var(--txt)",
+                  fontSize: 11, fontWeight: 800, cursor: "pointer", transition: "all 0.2s ease"
+                }}
+                onMouseEnter={e => e.currentTarget.style.transform = "translateY(-1px)"}
+                onMouseLeave={e => e.currentTarget.style.transform = "translateY(0)"}
+              >
+                <span style={{ fontSize: 14 }}>⏱️</span> Mark Attendance
+              </button>
+              <button
+                onClick={() => onNavigate("admin-leaves")}
+                style={{
+                  display: "flex", alignItems: "center", gap: 8, padding: "9px 10px", borderRadius: 12,
+                  background: dk ? "rgba(255,190,0,0.08)" : "rgba(255,190,0,0.06)",
+                  border: "1px solid rgba(255,190,0,0.2)", color: "var(--txt)",
+                  fontSize: 11, fontWeight: 800, cursor: "pointer", transition: "all 0.2s ease"
+                }}
+                onMouseEnter={e => e.currentTarget.style.transform = "translateY(-1px)"}
+                onMouseLeave={e => e.currentTarget.style.transform = "translateY(0)"}
+              >
+                <span style={{ fontSize: 14 }}>📅</span> Add Leave
+              </button>
+              <button
+                onClick={handleExportCSV}
+                style={{
+                  display: "flex", alignItems: "center", gap: 8, padding: "9px 10px", borderRadius: 12,
+                  background: dk ? "rgba(129,140,248,0.08)" : "rgba(129,140,248,0.06)",
+                  border: "1px solid rgba(129,140,248,0.2)", color: "var(--txt)",
+                  fontSize: 11, fontWeight: 800, cursor: "pointer", transition: "all 0.2s ease"
+                }}
+                onMouseEnter={e => e.currentTarget.style.transform = "translateY(-1px)"}
+                onMouseLeave={e => e.currentTarget.style.transform = "translateY(0)"}
+              >
+                <span style={{ fontSize: 14 }}>📊</span> Generate Report
+              </button>
+            </div>
+          </div>
+
+          {/* Recent Activity Card */}
+          <div style={{
+            background: cardBg,
+            border: `1px solid ${cardBorder}`,
+            borderRadius: 20, padding: "16px 16px",
+            boxShadow: cardShadow, flex: 1
+          }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
+              <div style={{ fontSize: 13, fontWeight: 900, color: "var(--txt)" }}>Recent Activity</div>
+              <span onClick={() => onNavigate("admin-attendance")} style={{ fontSize: 10, color: "var(--ac)", fontWeight: 800, cursor: "pointer" }}>View All →</span>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {realActivities.map((act, i) => (
+                <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
+                  <div style={{ width: 8, height: 8, borderRadius: 99, background: act.color, marginTop: 4, boxShadow: `0 0 6px ${act.color}`, flexShrink: 0 }} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 11, fontWeight: 800, color: "var(--txt)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{act.title}</div>
+                    <div style={{ fontSize: 10, color: "var(--txt3)" }}>{act.desc}</div>
+                  </div>
+                  <span style={{ fontSize: 9, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace" }}>{act.time}</span>
+                </div>
+              ))}
+              {realActivities.length === 0 && (
+                <div style={{ textAlign: "center", padding: "16px 0", color: "var(--txt3)", fontSize: 11 }}>No recent activity</div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* Today Table */}
-      <div style={{ background: dk ? "linear-gradient(145deg,#141728,#1a1f35)" : "linear-gradient(145deg,#ffffff,#f0f3ff)", border: "1px solid rgba(91,94,244,0.2)", borderRadius: 22, overflow: "hidden", marginBottom: 20, boxShadow: "0 8px 32px rgba(91,94,244,0.1)" }}>
-        <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--bdr)", background: "linear-gradient(135deg,rgba(91,94,244,0.08),rgba(129,140,248,0.04))", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <div style={{ fontSize: 14, fontWeight: 900, letterSpacing: "-0.01em" }}>Today — {fmtDate(today)}</div>
-          <span style={{ fontSize: 11, fontWeight: 700, color: "var(--txt3)", background: "var(--card2)", border: "1px solid var(--bdr)", borderRadius: 99, padding: "3px 10px" }}>{ae.length} employees</span>
+      {/* ── 4. TODAY'S ATTENDANCE TABLE ── */}
+      <div style={{
+        background: cardBg,
+        border: `1px solid ${cardBorder}`,
+        borderRadius: 22, overflow: "hidden", marginBottom: 20,
+        boxShadow: cardShadow
+      }}>
+        <div style={{
+          padding: "16px 20px", borderBottom: `1px solid ${cardBorder}`,
+          display: "flex", alignItems: "center", justifyContent: "space-between"
+        }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <div style={{ fontSize: 14, fontWeight: 900, color: "var(--txt)" }}>Today's Attendance</div>
+            <span style={{ fontSize: 11, color: "var(--txt3)", fontWeight: 700 }}>• {fmtDate(today)}</span>
+            <span style={{ fontSize: 10, fontWeight: 800, color: "var(--ac)", background: "rgba(77,166,255,0.1)", border: "1px solid rgba(77,166,255,0.2)", borderRadius: 99, padding: "2px 8px" }}>{ae.length} employees</span>
+          </div>
+          <button onClick={() => onNavigate("admin-attendance")} style={{ background: "none", border: "none", fontSize: 11, fontWeight: 800, color: "var(--ac)", cursor: "pointer" }}>
+            View All Attendance →
+          </button>
         </div>
+
         <div className="table-wrap">
           <table>
             <thead>
-              <tr style={{ background: "linear-gradient(135deg,rgba(91,94,244,0.05),transparent)" }}>
-                <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>Employee</th>
-                <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }} className="hide-mobile">Dept</th>
-                <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>In</th>
-                <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }} className="hide-mobile">Out</th>
-                <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>Status</th>
+              <tr style={{ background: dk ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)" }}>
+                <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>EMPLOYEE</th>
+                <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }} className="hide-mobile">DEPARTMENT</th>
+                <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>CHECK IN</th>
+                <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }} className="hide-mobile">CHECK OUT</th>
+                <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>STATUS</th>
+                <th style={{ padding: "12px 18px", fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em", textAlign: "right" }}>ACTION</th>
               </tr>
             </thead>
             <tbody>
-              {ae.map((emp, i) => {
+              {filteredAe.map((emp) => {
                 const r = tr.find(a => a.employeeId === emp.id);
                 return (
-                  <tr key={emp.id} style={{ borderTop: "1px solid var(--bdr)", transition: "background .15s" }}
-                    onMouseEnter={e => e.currentTarget.style.background = "rgba(91,94,244,0.06)"}
+                  <tr key={emp.id} style={{ borderTop: `1px solid ${cardBorder}`, transition: "background .15s" }}
+                    onMouseEnter={e => e.currentTarget.style.background = dk ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)"}
                     onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
-                    <td style={{ padding: "14px 18px" }}>
+                    <td style={{ padding: "12px 18px" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        <div style={{ width: 38, height: 38, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(91,94,244,0.2)", boxShadow: "0 2px 8px rgba(91,94,244,0.12)" }}>
+                        <div style={{ width: 36, height: 36, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(129,140,248,0.3)" }}>
                           {emp.photo
                             ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                            : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 900, color: "#fff" }}>{emp.avatar}</div>}
+                            : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900, color: "#fff" }}>{emp.avatar}</div>}
                         </div>
                         <div>
                           <div style={{ fontWeight: 800, fontSize: 13, color: "var(--txt)" }}>{emp.name}</div>
@@ -3249,19 +3781,79 @@ function AdminHome({ token, dk }) {
                         </div>
                       </div>
                     </td>
-                    <td style={{ padding: "14px 18px" }} className="hide-mobile">
-                      <span style={{ background: "rgba(91,94,244,0.08)", border: "1px solid rgba(91,94,244,0.15)", borderRadius: 8, padding: "3px 10px", fontSize: 11, fontWeight: 700, color: "var(--ac)" }}>{emp.department}</span>
+                    <td style={{ padding: "12px 18px" }} className="hide-mobile">
+                      <span style={{ background: "rgba(129,140,248,0.1)", border: "1px solid rgba(129,140,248,0.2)", borderRadius: 8, padding: "3px 9px", fontSize: 11, fontWeight: 700, color: "var(--ac)" }}>
+                        {emp.department || "General"}
+                      </span>
                     </td>
-                    <td style={{ padding: "14px 18px", fontFamily: "'JetBrains Mono',monospace", fontSize: 12, fontWeight: 700, color: r?.checkIn ? "var(--gr)" : "var(--txt3)" }}>{fmtTime(r?.checkIn || null)}</td>
-                    <td style={{ padding: "14px 18px", fontFamily: "'JetBrains Mono',monospace", fontSize: 12, fontWeight: 700, color: r?.checkOut ? "var(--re)" : "var(--txt3)" }} className="hide-mobile">{fmtTime(r?.checkOut || null)}</td>
-                    <td style={{ padding: "14px 18px" }}><Bdg s={r?.status || "Absent"} /></td>
+                    <td style={{ padding: "12px 18px", fontFamily: "'JetBrains Mono',monospace", fontSize: 12, fontWeight: 700, color: r?.checkIn ? "#00e5a8" : "var(--txt3)" }}>
+                      {fmtTime(r?.checkIn || null)}
+                    </td>
+                    <td style={{ padding: "12px 18px", fontFamily: "'JetBrains Mono',monospace", fontSize: 12, fontWeight: 700, color: r?.checkOut ? "#ff6b6b" : "var(--txt3)" }} className="hide-mobile">
+                      {fmtTime(r?.checkOut || null)}
+                    </td>
+                    <td style={{ padding: "12px 18px" }}>
+                      <Bdg s={r?.status || "Absent"} />
+                    </td>
+                    <td style={{ padding: "12px 18px", textAlign: "right" }}>
+                      <button onClick={() => onNavigate("admin-attendance")} style={{ background: "none", border: "none", color: "var(--txt3)", cursor: "pointer", fontSize: 16, padding: "4px 8px", borderRadius: 6 }}>
+                        ⋮
+                      </button>
+                    </td>
                   </tr>
                 );
               })}
-              {ae.length === 0 && <tr><td colSpan={5}><div className="emp-msg">No active employees</div></td></tr>}
+              {filteredAe.length === 0 && (
+                <tr>
+                  <td colSpan={6}>
+                    <div style={{ textAlign: "center", padding: "28px 16px", color: "var(--txt3)", fontSize: 13 }}>
+                      {searchQuery ? `🔍 No employees found matching "${searchQuery}"` : "No active employees found"}
+                    </div>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* ── 5. BOTTOM ANALYTICS CARDS (4 CARDS WITH SPARK LINES) ── */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 14, marginBottom: 24 }} className="bottom-sparkline-row">
+        {[
+          { label: "This Month", val: `${overallRate}%`, title: "Attendance Rate", color: "#818cf8", points: "0,20 15,14 30,18 45,8 60,12 75,5 90,10" },
+          { label: "Avg. Working Hours", val: avgHoursStr, title: "Daily Average", color: "#38bdf8", points: "0,18 15,10 30,14 45,6 60,16 75,8 90,4" },
+          { label: "Leaves Taken", val: `${approvedLeaves}`, title: "Approved Leaves", color: "#00e5a8", points: "0,22 15,20 30,22 45,22 60,18 75,20 90,22" },
+          { label: "Overtime", val: "N/A", title: "Monthly OT", color: "#f97316", points: "0,18 15,14 30,16 45,8 60,12 75,4 90,8" },
+        ].map((card, i) => (
+          <div key={`admin_spark_${i}`} style={{
+            background: cardBg,
+            border: `1px solid ${cardBorder}`,
+            borderRadius: 18, padding: "16px 16px",
+            boxShadow: cardShadow,
+            display: "flex", flexDirection: "column", justifyContent: "space-between"
+          }}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 4, marginBottom: 8, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", lineHeight: 1.2 }}>{card.label}</span>
+              <span style={{ fontSize: 9, fontWeight: 700, color: card.color, background: `${card.color}15`, padding: "2px 6px", borderRadius: 6, whiteSpace: "nowrap", flexShrink: 0 }}>{card.title}</span>
+            </div>
+            <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between" }}>
+              <div style={{ fontSize: 22, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: "var(--txt)" }}>
+                {card.val}
+              </div>
+              {/* Sparkline SVG */}
+              <svg width={70} height={26} viewBox="0 0 90 26" style={{ overflow: "visible" }}>
+                <polyline
+                  fill="none"
+                  stroke={card.color}
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={card.points}
+                />
+              </svg>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -3276,7 +3868,7 @@ function AdminEmps({ token, planInfo }) {
   const [ld, setLd] = useState(true); const [addErr, setAddErr] = useState(""); const [addOk, setAddOk] = useState("");
   const [form, setForm] = useState({ id: "", name: "", phone: "", password: "", department: "Engineering" });
   useEffect(() => { Promise.all([apiCall("/auth/employees", "GET", null, token), apiCall("/attendance", "GET", null, token)]).then(([e, a]) => { setEmps(e); setAtt(a); }).finally(() => setLd(false)); }, [token]);
-  
+
   const activeCount = emps.filter(e => e.status === "active").length;
   const limit = planInfo?.employeeLimit ?? -1;
   const isLimitReached = limit !== -1 && activeCount >= limit;
@@ -3442,37 +4034,37 @@ function AdminEmps({ token, planInfo }) {
                             <Ic n="trash" s={10} c="var(--re)" />Delete
                           </button>
                         </> : <>
-                            {hasFaceId ? (
-                              <button title="Enroll Face ID" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(56,189,248,0.3)", background: "rgba(56,189,248,0.1)", color: "#38bdf8", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
-                                onClick={() => setEnrollEmpPop(emp)}
-                                onMouseEnter={e => e.currentTarget.style.background = "rgba(56,189,248,0.22)"}
-                                onMouseLeave={e => e.currentTarget.style.background = "rgba(56,189,248,0.1)"}>
-                                📷 Face ID
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled
-                                title={`🔒 AI Face Recognition requires Pro or Enterprise Plan. Upgrade to Pro or Enterprise to unlock Face ID.`}
-                                style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid var(--bdr)", background: "var(--card2)", color: "var(--txt3)", fontSize: 10, fontWeight: 700, cursor: "not-allowed", opacity: 0.55, display: "inline-flex", alignItems: "center", gap: 3, flexShrink: 0, pointerEvents: "auto" }}
-                                onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
-                              >
-                                🔒 Face ID (Pro)
-                              </button>
-                            )}
-                            <button title="Reset Device Binding" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(167,139,250,0.3)", background: "rgba(167,139,250,0.1)", color: "#a78bfa", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
-                              onClick={() => resetDevice(emp.id)}
-                              onMouseEnter={e => e.currentTarget.style.background = "rgba(167,139,250,0.22)"}
-                              onMouseLeave={e => e.currentTarget.style.background = "rgba(167,139,250,0.1)"}>
-                              <Ic n="spin2" s={10} c="#a78bfa" />Reset
+                          {hasFaceId ? (
+                            <button title="Enroll Face ID" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(56,189,248,0.3)", background: "rgba(56,189,248,0.1)", color: "#38bdf8", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
+                              onClick={() => setEnrollEmpPop(emp)}
+                              onMouseEnter={e => e.currentTarget.style.background = "rgba(56,189,248,0.22)"}
+                              onMouseLeave={e => e.currentTarget.style.background = "rgba(56,189,248,0.1)"}>
+                              📷 Face ID
                             </button>
-                            <button title="Fire Employee" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.1)", color: "var(--re)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
-                              onClick={() => setFirePop(emp)}
-                              onMouseEnter={e => e.currentTarget.style.background = "rgba(248,113,113,0.22)"}
-                              onMouseLeave={e => e.currentTarget.style.background = "rgba(248,113,113,0.1)"}>
-                              <Ic n="trash" s={10} c="var(--re)" />Fire
+                          ) : (
+                            <button
+                              type="button"
+                              disabled
+                              title={`🔒 AI Face Recognition requires Pro or Enterprise Plan. Upgrade to Pro or Enterprise to unlock Face ID.`}
+                              style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid var(--bdr)", background: "var(--card2)", color: "var(--txt3)", fontSize: 10, fontWeight: 700, cursor: "not-allowed", opacity: 0.55, display: "inline-flex", alignItems: "center", gap: 3, flexShrink: 0, pointerEvents: "auto" }}
+                              onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                            >
+                              🔒 Face ID (Pro)
                             </button>
-                          </>
+                          )}
+                          <button title="Reset Device Binding" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(167,139,250,0.3)", background: "rgba(167,139,250,0.1)", color: "#a78bfa", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
+                            onClick={() => resetDevice(emp.id)}
+                            onMouseEnter={e => e.currentTarget.style.background = "rgba(167,139,250,0.22)"}
+                            onMouseLeave={e => e.currentTarget.style.background = "rgba(167,139,250,0.1)"}>
+                            <Ic n="spin2" s={10} c="#a78bfa" />Reset
+                          </button>
+                          <button title="Fire Employee" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.1)", color: "var(--re)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
+                            onClick={() => setFirePop(emp)}
+                            onMouseEnter={e => e.currentTarget.style.background = "rgba(248,113,113,0.22)"}
+                            onMouseLeave={e => e.currentTarget.style.background = "rgba(248,113,113,0.1)"}>
+                            <Ic n="trash" s={10} c="var(--re)" />Fire
+                          </button>
+                        </>
                         }
                       </div>
                     </td>
@@ -4420,16 +5012,16 @@ function CompanySettings({ token, user, onUpdate, planInfo }) {
   const [delPassword, setDelPassword] = useState("");
   const [delModal, setDelModal] = useState(false);
 
-  const hasBranding = planInfo?.features?.customBranding === true || planInfo?.planType === 'enterprise' || planInfo?.planType === 'free_trial';
+  const hasBranding = planInfo?.features?.customBranding === true || planInfo?.planType === 'pro' || planInfo?.planType === 'enterprise' || planInfo?.planType === 'free_trial' || !planInfo || (planInfo?.planName && planInfo.planName.toLowerCase().includes('pro'));
 
   const handleLogoUpload = (e) => {
     if (!hasBranding) {
-      alert("🔒 Custom Logo Upload is an Enterprise Plan feature. Upgrade to Enterprise to upload custom logos.");
+      alert("🔒 Custom Logo Upload is a Pro or Enterprise Plan feature. Upgrade your plan to upload custom logos.");
       return;
     }
     const file = e.target.files[0];
-    if(!file) return;
-    if(file.size > 2 * 1024 * 1024) return setMsg("Logo too large (Max 2MB)");
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) return setMsg("Logo too large (Max 2MB)");
     const reader = new FileReader();
     reader.onload = (ev) => setForm(p => ({ ...p, companyLogo: ev.target.result }));
     reader.readAsDataURL(file);
@@ -4437,7 +5029,7 @@ function CompanySettings({ token, user, onUpdate, planInfo }) {
 
   const saveBranding = async () => {
     if (!hasBranding) {
-      alert("🔒 Custom Branding is available exclusively on the Enterprise Plan. Upgrade to Enterprise to save custom branding.");
+      alert("🔒 Custom Branding is available on Pro & Enterprise Plans. Upgrade your plan to save custom branding.");
       return;
     }
     setLoading(true); setMsg("");
@@ -4445,24 +5037,24 @@ function CompanySettings({ token, user, onUpdate, planInfo }) {
       const r = await apiCall('/auth/company/branding', 'PUT', form, token);
       onUpdate({ ...user, companyName: r.companyName, companyLogo: r.companyLogo });
       setMsg("Company branding saved globally!");
-    } catch(e) { setMsg(e.message); }
+    } catch (e) { setMsg(e.message); }
     finally { setLoading(false); }
   };
 
   const deleteCompany = async () => {
-    if(!delPassword) return alert("Password required to delete company.");
+    if (!delPassword) return alert("Password required to delete company.");
     try {
       await apiCall('/auth/company', 'DELETE', { password: delPassword }, token);
       alert("Company deleted successfully. You will now be logged out.");
       window.location.reload();
-    } catch(e) { alert(e.message); }
+    } catch (e) { alert(e.message); }
   };
 
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto", animation: "fadeUp .4s ease" }}>
-      <div style={{ marginBottom: 22 }}>
-        <div style={{ fontSize: 28, fontWeight: 900, background: "linear-gradient(135deg,var(--txt),var(--acl))", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>Company Settings</div>
-        <div style={{ color: "var(--txt2)", fontSize: 14, marginTop: 4 }}>Manage tenant branding and data.</div>
+    <div className="page">
+      <div className="ph">
+        <div className="ph-t">🏢 Company &amp; Subscription</div>
+        <div className="ph-s">Manage branding, plan tier, limits and company settings.</div>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, alignItems: "start" }}>
@@ -4479,9 +5071,9 @@ function CompanySettings({ token, user, onUpdate, planInfo }) {
           )}
 
           {msg && <div style={{ background: "rgba(167,139,250,0.1)", color: "var(--ac)", padding: 12, borderRadius: 8, marginBottom: 15, fontSize: 13, fontWeight: 700 }}>{msg}</div>}
-          
+
           <label className="fl">Company Name</label>
-          <input className="fi" disabled={!hasBranding} value={form.companyName} onChange={e => setForm(p => ({...p, companyName: e.target.value}))} placeholder="e.g. Acme Corp" />
+          <input className="fi" disabled={!hasBranding} value={form.companyName} onChange={e => setForm(p => ({ ...p, companyName: e.target.value }))} placeholder="e.g. Acme Corp" />
 
           <label className="fl" style={{ marginTop: 15 }}>Company Logo</label>
           <div style={{ display: "flex", alignItems: "center", gap: 15, marginTop: 5 }}>
@@ -4628,13 +5220,9 @@ function AdminSettings({ token, user, onUpdate }) {
     <div className="page">
 
       {/* ── Page Header ── */}
-      <div style={{ marginBottom: 22 }}>
-        <div style={{
-          fontSize: 28, fontWeight: 900, letterSpacing: "-0.03em",
-          background: "linear-gradient(135deg,var(--txt),var(--acl))",
-          WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text",
-        }}>Settings</div>
-        <div style={{ color: "var(--txt2)", fontSize: 14, marginTop: 4 }}>Manage your admin account &amp; preferences.</div>
+      <div className="ph">
+        <div className="ph-t">⚙️ Settings</div>
+        <div className="ph-s">Manage your admin account, security &amp; profile preferences.</div>
       </div>
 
       {/* ════════════════ HERO PROFILE CARD — Liquid Glass ════════════════ */}
@@ -4937,9 +5525,9 @@ function AnalyticsPg({ token, dark, planInfo }) {
 
   const todayPie = overview ? [
     { name: "Present", value: overview.today.Present },
-    { name: "Late",    value: overview.today.Late },
+    { name: "Late", value: overview.today.Late },
     { name: "HalfDay", value: overview.today.HalfDay },
-    { name: "Absent",  value: overview.today.Absent },
+    { name: "Absent", value: overview.today.Absent },
   ].filter(d => d.value > 0) : [];
 
   const CustomTooltip = ({ active, payload, label }) => {
@@ -5018,7 +5606,8 @@ function AnalyticsPg({ token, dark, planInfo }) {
             { label: "On Leave", value: overview.today.onLeave, icon: "🏖️", color: "#818cf8", bg: "rgba(129,140,248,0.12)" },
             { label: "Attendance Rate", value: `${overview.attendanceRate}%`, icon: "📈", color: "#38bdf8", bg: "rgba(56,189,248,0.12)" },
           ].map(kpi => (
-            <div key={kpi.label} style={{ ...cardStyle, display: "flex", alignItems: "center", gap: 12, padding: "16px 18px",
+            <div key={kpi.label} style={{
+              ...cardStyle, display: "flex", alignItems: "center", gap: 12, padding: "16px 18px",
               transition: "transform .2s, box-shadow .2s",
             }}
               onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = dark ? "0 12px 40px rgba(0,0,0,0.55)" : "0 12px 40px rgba(0,0,0,0.07)"; }}
@@ -5047,7 +5636,8 @@ function AnalyticsPg({ token, dark, planInfo }) {
             <div style={{ display: "flex", gap: 6 }}>
               {[7, 14, 30].map(d => (
                 <button key={d} onClick={() => setDays(d)}
-                  style={{ padding: "5px 12px", borderRadius: 8, border: "1px solid", cursor: "pointer", fontSize: 11, fontWeight: 800, fontFamily: "'Nunito',sans-serif", transition: "all .2s",
+                  style={{
+                    padding: "5px 12px", borderRadius: 8, border: "1px solid", cursor: "pointer", fontSize: 11, fontWeight: 800, fontFamily: "'Nunito',sans-serif", transition: "all .2s",
                     background: days === d ? "var(--ac)" : "transparent",
                     borderColor: days === d ? "var(--ac)" : "rgba(91,94,244,0.25)",
                     color: days === d ? "#fff" : "var(--txt2)",
@@ -5127,9 +5717,9 @@ function AnalyticsPg({ token, dark, planInfo }) {
               <YAxis tick={{ fill: textColor, fontSize: 10 }} tickLine={false} axisLine={false} />
               <Tooltip content={<CustomTooltip />} />
               <Legend wrapperStyle={{ fontSize: 11, color: textColor, paddingTop: 8 }} />
-              <Bar dataKey="Present" name="Present" stackId="a" fill="#22d4a0" radius={[0,0,0,0]} />
+              <Bar dataKey="Present" name="Present" stackId="a" fill="#22d4a0" radius={[0, 0, 0, 0]} />
               <Bar dataKey="Late" name="Late" stackId="a" fill="#fbbf24" />
-              <Bar dataKey="Absent" name="Absent" stackId="a" fill="rgba(248,113,113,0.45)" radius={[4,4,0,0]} />
+              <Bar dataKey="Absent" name="Absent" stackId="a" fill="rgba(248,113,113,0.45)" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -5151,7 +5741,7 @@ function AnalyticsPg({ token, dark, planInfo }) {
                     <span style={{ fontSize: 13, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: CHART_COLORS[i % CHART_COLORS.length] }}>{d.rate}%</span>
                   </div>
                   <div style={{ height: 7, background: "var(--card2)", borderRadius: 99, overflow: "hidden" }}>
-                    <div style={{ height: "100%", width: `${d.rate}%`, background: `linear-gradient(90deg,${CHART_COLORS[i % CHART_COLORS.length]},${CHART_COLORS[(i+1) % CHART_COLORS.length]})`, borderRadius: 99, transition: "width 1s cubic-bezier(.34,1.56,.64,1)" }} />
+                    <div style={{ height: "100%", width: `${d.rate}%`, background: `linear-gradient(90deg,${CHART_COLORS[i % CHART_COLORS.length]},${CHART_COLORS[(i + 1) % CHART_COLORS.length]})`, borderRadius: 99, transition: "width 1s cubic-bezier(.34,1.56,.64,1)" }} />
                   </div>
                 </div>
               ))}
@@ -5169,7 +5759,8 @@ function AnalyticsPg({ token, dark, planInfo }) {
           <div style={{ fontSize: 11, color: "var(--txt3)", marginBottom: 16 }}>Highest attendance this month</div>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {topPeers.map((emp, i) => (
-              <div key={emp.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px",
+              <div key={emp.id} style={{
+                display: "flex", alignItems: "center", gap: 12, padding: "12px 14px",
                 background: i === 0 ? "linear-gradient(135deg,rgba(251,191,36,0.12),rgba(245,158,11,0.06))" : "var(--card2)",
                 border: i === 0 ? "1px solid rgba(251,191,36,0.25)" : "1px solid var(--bdr)",
                 borderRadius: 14, transition: "all .2s",
@@ -5178,10 +5769,12 @@ function AnalyticsPg({ token, dark, planInfo }) {
                 onMouseLeave={e => { e.currentTarget.style.transform = ""; }}
               >
                 {/* Rank */}
-                <div style={{ width: 28, height: 28, borderRadius: 9, background: i === 0 ? "rgba(251,191,36,0.2)" : i === 1 ? "rgba(167,139,250,0.15)" : i === 2 ? "rgba(56,189,248,0.15)" : "rgba(255,255,255,0.05)",
+                <div style={{
+                  width: 28, height: 28, borderRadius: 9, background: i === 0 ? "rgba(251,191,36,0.2)" : i === 1 ? "rgba(167,139,250,0.15)" : i === 2 ? "rgba(56,189,248,0.15)" : "rgba(255,255,255,0.05)",
                   display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 900, flexShrink: 0,
-                  color: i === 0 ? "#fbbf24" : i === 1 ? "#a78bfa" : i === 2 ? "#38bdf8" : "var(--txt3)" }}>
-                  {i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i+1}`}
+                  color: i === 0 ? "#fbbf24" : i === 1 ? "#a78bfa" : i === 2 ? "#38bdf8" : "var(--txt3)"
+                }}>
+                  {i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`}
                 </div>
                 {/* Avatar */}
                 <div style={{ width: 36, height: 36, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(91,94,244,0.2)" }}>
@@ -5196,8 +5789,10 @@ function AnalyticsPg({ token, dark, planInfo }) {
                 </div>
                 {/* Rate */}
                 <div style={{ textAlign: "right", flexShrink: 0 }}>
-                  <div style={{ fontSize: 18, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace",
-                    color: emp.rate >= 90 ? "#22d4a0" : emp.rate >= 70 ? "#fbbf24" : "#f87171" }}>
+                  <div style={{
+                    fontSize: 18, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace",
+                    color: emp.rate >= 90 ? "#22d4a0" : emp.rate >= 70 ? "#fbbf24" : "#f87171"
+                  }}>
                     {emp.rate}%
                   </div>
                   <div style={{ fontSize: 9, color: "var(--txt3)", marginTop: 1 }}>attendance</div>
@@ -5223,6 +5818,8 @@ function AttendancePortal() {
   const [pendingLeaves, setPendingLeaves] = useState(0);
   const [seenLeaves, setSeenLeaves] = useState(false);
   const [planInfo, setPlanInfo] = useState(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [adminEmps, setAdminEmps] = useState([]);
 
   const toggleDark = () => { setDark(!dark); localStorage.setItem("ams_dark", !dark); };
   const login = (u) => { setUser(u); setShowWelcome(true); setPg("dashboard"); };
@@ -5232,12 +5829,13 @@ function AttendancePortal() {
   useEffect(() => {
     const t = localStorage.getItem("ams_token");
     if (t && user) {
-      apiCall("/auth/my-plan", "GET", null, t).then(d => setPlanInfo(d)).catch(() => {});
+      apiCall("/auth/my-plan", "GET", null, t).then(d => setPlanInfo(d)).catch(() => { });
       if (user.role === "admin") {
         apiCall("/leave", "GET", null, t).then(l => {
           const count = l.filter(r => r.status === "Pending").length;
           setPendingLeaves(count);
-        }).catch(() => {});
+        }).catch(() => { });
+        apiCall("/auth/employees", "GET", null, t).then(e => setAdminEmps(e)).catch(() => { });
       }
     }
   }, [user]);
@@ -5245,11 +5843,11 @@ function AttendancePortal() {
   const token = localStorage.getItem("ams_token");
 
   const pages = {
-    "dashboard": <EmpDash user={user} token={token} setActive={handleSetPg} planInfo={planInfo} />,
+    "dashboard": <EmpDash user={user} token={token} setActive={handleSetPg} planInfo={planInfo} dk={dark} />,
     "attendance": <MarkAttend user={user} token={token} />,
     "leave": <LeavePg user={user} token={token} />,
     "history": <HistPg user={user} token={token} />,
-    "admin-dashboard": <AdminHome token={token} dk={dark} planInfo={planInfo} />,
+    "admin-dashboard": <AdminHome token={token} dk={dark} planInfo={planInfo} onNavigate={handleSetPg} searchQuery={searchQuery} />,
     "admin-employees": <AdminEmps token={token} planInfo={planInfo} />,
     "admin-attendance": <AdminAtt token={token} />,
     "admin-analytics": <AnalyticsPg token={token} dark={dark} planInfo={planInfo} />,
@@ -5268,7 +5866,7 @@ function AttendancePortal() {
       <style>{CSS(dark)}</style>
       {showWelcome && <WelcomeModal user={user} onClose={() => setShowWelcome(false)} />}
       <div className="page-wrap">
-        <Topbar user={user} dark={dark} toggleDark={toggleDark} onLogout={logout} onSettings={() => setPg("admin-settings")} onCompanySettings={() => setPg("admin-company")} />
+        <Topbar user={user} dark={dark} toggleDark={toggleDark} onLogout={logout} onSettings={() => setPg("admin-settings")} onCompanySettings={() => setPg("admin-company")} onSearch={setSearchQuery} emps={adminEmps} onNavigate={handleSetPg} />
         <ServerStatus />
         {(() => {
           const isAnalyticsLocked = planInfo && planInfo.features?.analytics === false;
@@ -5276,20 +5874,29 @@ function AttendancePortal() {
             { k: "admin-dashboard", i: "home", l: "Dashboard" },
             { k: "admin-employees", i: "users", l: "Staff" },
             { k: "admin-allemployees", i: "users", l: "All Employees" },
-            { k: "admin-attendance", i: "clock", l: "Records" },
+            { k: "admin-attendance", i: "clock", l: "Attendance" },
             { k: "admin-analytics", i: "hist", l: isAnalyticsLocked ? "Analytics 🔒" : "Analytics", isLocked: isAnalyticsLocked, lockMsg: "🔒 Analytics Dashboard requires Pro or Enterprise Plan. Upgrade your plan to view real-time analytics." },
             { k: "admin-leaves", i: "doc", l: "Leaves" },
+            { k: "admin-settings", i: "gear", l: "Settings" },
           ] : [
-            { k: "dashboard", i: "home", l: "Home" },
-            { k: "attendance", i: "clock", l: "Attendance" },
-            { k: "leave", i: "doc", l: "Leave" },
+            { k: "dashboard", i: "home", l: "Dashboard" },
+            { k: "attendance", i: "clock", l: "My Attendance" },
+            { k: "leave", i: "doc", l: "Apply Leave" },
             { k: "history", i: "hist", l: "History" },
             { k: "about", i: "info", l: "About" },
           ];
           const activeIdx = tabs.findIndex(t => t.k === pg);
           const pillTop = 12 + (activeIdx >= 0 ? activeIdx * 44 : 0);
           return (
-            <div className="sidebar">
+            <div className="sidebar" style={{
+              position: "fixed", top: 66, left: 0, width: 230,
+              height: "calc(100vh - 66px)",
+              background: dark ? "rgba(10, 13, 24, 0.95)" : "rgba(255, 255, 255, 0.97)",
+              backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
+              borderRight: `1px solid ${dark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.08)"}`,
+              display: "flex", flexDirection: "column", padding: "14px 10px",
+              zIndex: 100, overflowY: "auto", overflowX: "hidden"
+            }}>
               {activeIdx >= 0 && <div className="sb-pill" style={{ top: pillTop }} />}
               {tabs.map(t => (
                 <button
@@ -5298,7 +5905,13 @@ function AttendancePortal() {
                   title={t.isLocked ? t.lockMsg : t.l}
                   style={{
                     cursor: t.isLocked ? "not-allowed" : "pointer",
-                    opacity: t.isLocked ? 0.65 : 1
+                    opacity: t.isLocked ? 0.65 : 1,
+                    display: "flex", alignItems: "center", gap: 10,
+                    padding: "10px 14px", borderRadius: 14,
+                    fontSize: 13, fontWeight: 800,
+                    color: pg === t.k ? "var(--ac)" : "var(--txt3)",
+                    border: "none", background: "none",
+                    transition: "all 0.2s ease", width: "100%", textAlign: "left"
                   }}
                   onClick={(e) => {
                     if (t.isLocked) {
@@ -5314,24 +5927,91 @@ function AttendancePortal() {
                     <span style={{ fontSize: 10, background: "rgba(248,113,113,0.15)", color: "#f87171", border: "1px solid rgba(248,113,113,0.3)", padding: "1px 5px", borderRadius: 4, fontWeight: 800 }}>Pro</span>
                   )}
                   {user.role === "admin" && t.k === "admin-leaves" && pendingLeaves > 0 && (
-                    <span style={{ minWidth: 17, height: 17, borderRadius: 99, background: "var(--re)", color: "#fff", fontSize: 9, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px", border: "2px solid var(--card)" }}>{pendingLeaves}</span>
+                    <span style={{ minWidth: 18, height: 18, borderRadius: 99, background: "linear-gradient(135deg,#f87171,#dc2626)", color: "#fff", fontSize: 9, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 5px", border: "2px solid var(--card)", boxShadow: "0 0 8px rgba(248,113,113,0.5)" }}>{pendingLeaves}</span>
                   )}
                 </button>
               ))}
-              <div className="sb-sep" />
-              <button className="sb-tab" onClick={logout}><Ic n="out" s={16} /><span>Sign Out</span></button>
-              <div style={{ marginTop: "auto", paddingTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-                <SidebarQuote />
-                <div style={{ background: "linear-gradient(135deg,rgba(91,94,244,0.08),rgba(129,140,248,0.04))", border: "1px solid rgba(91,94,244,0.12)", borderRadius: 12, padding: "10px 12px", display: "flex", alignItems: "center", gap: 8 }}>
-                  <div className={`tb-logo ${!user.companyLogo ? 'has-bg' : ''}`} style={{ width: 30, height: 30, borderRadius: 8 }}>
-                    {user.companyLogo 
-                      ? <img src={user.companyLogo} alt="logo" /> 
-                      : <Ic n="briefcase" s={14} c="#fff" />}
+
+              <button className="sb-tab" onClick={logout} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 14, fontSize: 13, fontWeight: 800, color: "var(--txt3)", border: "none", background: "none", cursor: "pointer", marginTop: 4 }}>
+                <Ic n="out" s={16} /><span>Sign Out</span>
+              </button>
+
+              {/* Sidebar Footer Section */}
+              <div style={{ marginTop: "auto", paddingTop: 14 }}>
+                {user.role === "admin" ? (
+                  <div style={{
+                    background: "linear-gradient(135deg, rgba(123, 97, 255, 0.16) 0%, rgba(77, 166, 255, 0.12) 100%)",
+                    border: "1px solid rgba(123, 97, 255, 0.3)",
+                    borderRadius: 18, padding: "14px 14px 12px", textAlign: "left", position: "relative", overflow: "hidden",
+                    boxShadow: "0 8px 24px rgba(123, 97, 255, 0.15)", marginBottom: 10,
+                    pointerEvents: "none"
+                  }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <span style={{ fontSize: 16 }}>{planInfo?.planType === "enterprise" ? "🏢" : planInfo?.planType === "starter" ? "⚡" : "👑"}</span>
+                        <div style={{ fontSize: 12, fontWeight: 900, color: "#fff" }}>
+                          {planInfo?.planName ? `${planInfo.planName} Plan` : "Pro Plan"}
+                        </div>
+                      </div>
+                      <span style={{
+                        fontSize: 9, fontWeight: 800, color: "#00e5a8",
+                        background: "rgba(0,229,168,0.15)", border: "1px solid rgba(0,229,168,0.3)",
+                        padding: "2px 6px", borderRadius: 6
+                      }}>
+                        Active ✓
+                      </span>
+                    </div>
+
+                    <div style={{ fontSize: 10, color: "rgba(255,255,255,0.75)", lineHeight: 1.5, marginTop: 4 }}>
+                      <div>👥 <b>{planInfo?.employeeCount ?? 0}</b> / {planInfo?.employeeLimit === -1 || !planInfo?.employeeLimit ? "Unlimited" : planInfo.employeeLimit} Employees</div>
+                      <div style={{ marginTop: 3, fontSize: 9.5, color: "rgba(255,255,255,0.6)", display: "flex", alignItems: "center", gap: 4 }}>
+                        🗓️ {planInfo?.expiryDate ? `Expires: ${new Date(planInfo.expiryDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : "Subscription Active"}
+                      </div>
+                    </div>
                   </div>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 11, fontWeight: 900, color: "var(--txt)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user.companyName || "AttendOS"}</div>
-                    <div style={{ fontSize: 9, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", marginTop: 1 }}>v1.0.0</div>
+                ) : (
+                  <div style={{
+                    borderRadius: 18, padding: "14px 14px 12px",
+                    background: dark ? "linear-gradient(135deg, rgba(20, 24, 42, 0.85), rgba(15, 18, 33, 0.95))" : "#ffffff",
+                    backdropFilter: "blur(20px)",
+                    border: `1px solid ${dark ? "rgba(123, 97, 255, 0.25)" : "rgba(226,232,240,0.9)"}`,
+                    boxShadow: dark ? "0 8px 24px rgba(0,0,0,0.35)" : "0 4px 16px rgba(148,163,184,0.12)",
+                    position: "relative", overflow: "hidden", marginBottom: 10
+                  }}>
+                    <div style={{
+                      position: "absolute", inset: 0, opacity: dark ? 0.25 : 0.08,
+                      background: "radial-gradient(circle at 80% 20%, #ff9500 0%, #e63946 40%, transparent 80%), linear-gradient(180deg, transparent 40%, #0a0d18 100%)",
+                      pointerEvents: "none"
+                    }} />
+                    <div style={{ position: "relative", zIndex: 2 }}>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                        <span style={{ fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>Daily Quote</span>
+                        <span style={{ fontSize: 14, color: "var(--ac)", fontWeight: 900 }}>"</span>
+                      </div>
+                      <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--txt)", lineHeight: 1.45, fontStyle: "italic", marginBottom: 6 }}>
+                        "{DAILY_QUOTES[new Date().getDate() % DAILY_QUOTES.length].text}"
+                      </div>
+                      <div style={{ fontSize: 10, fontWeight: 800, color: "var(--ac)", textAlign: "right" }}>
+                        — {DAILY_QUOTES[new Date().getDate() % DAILY_QUOTES.length].author}
+                      </div>
+                    </div>
                   </div>
+                )}
+
+                {/* Sidebar User Footer */}
+                <div style={{
+                  background: dark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)",
+                  border: `1px solid ${dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`,
+                  borderRadius: 14, padding: "10px 12px", display: "flex", alignItems: "center", gap: 10
+                }}>
+                  {user.photo
+                    ? <img src={user.photo} alt="av" style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover" }} />
+                    : <div style={{ width: 32, height: 32, borderRadius: "50%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900 }}>{user.avatar}</div>}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 12, fontWeight: 900, color: "var(--txt)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user.name}</div>
+                    <div style={{ fontSize: 9, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", marginTop: 1 }}>{user.role === "admin" ? "Super Admin" : user.id}</div>
+                  </div>
+                  <span style={{ fontSize: 10, color: "var(--txt3)" }}>▾</span>
                 </div>
               </div>
             </div>

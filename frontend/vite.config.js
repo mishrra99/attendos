@@ -14,4 +14,24 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    target: 'esnext',
+    cssCodeSplit: true,
+    chunkSizeWarningLimit: 1000,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('recharts')) {
+              return 'vendor-charts';
+            }
+            if (id.includes('html2canvas') || id.includes('dompurify') || id.includes('jspdf')) {
+              return 'vendor-pdf-canvas';
+            }
+            return 'vendor-libs';
+          }
+        },
+      },
+    },
+  },
 })
