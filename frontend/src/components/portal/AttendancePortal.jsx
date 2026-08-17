@@ -6019,6 +6019,13 @@ function CompanySettings({ token, user, onUpdate }) {
   const [msg, setMsg] = useState("");
   const [delPassword, setDelPassword] = useState("");
   const [delModal, setDelModal] = useState(false);
+  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' && window.innerWidth < 860);
+
+  useEffect(() => {
+    const onResize = () => setIsMobile(window.innerWidth < 860);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   const handleLogoUpload = (e) => {
     const file = e.target.files[0];
@@ -6055,7 +6062,13 @@ function CompanySettings({ token, user, onUpdate }) {
         <div className="ph-s">Customize your company name, logo and organization settings.</div>
       </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 20, maxWidth: 680, width: "100%", margin: "0 auto" }}>
+      <div style={{
+        display: "grid",
+        gridTemplateColumns: isMobile ? "1fr" : "1.2fr 0.8fr",
+        gap: 20,
+        alignItems: "start",
+        width: "100%"
+      }}>
         {/* ── 1. Company Branding Card ── */}
         <div className="l-card" style={{
           background: "var(--card)", border: "1px solid rgba(91,94,244,0.16)",
