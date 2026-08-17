@@ -6049,51 +6049,218 @@ function CompanySettings({ token, user, onUpdate }) {
   };
 
   return (
-    <div className="page">
+    <div className="page" style={{ paddingBottom: 60 }}>
       <div className="ph">
         <div className="ph-t">🏢 Company Branding & Settings</div>
         <div className="ph-s">Customize your company name, logo and organization settings.</div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, alignItems: "start" }}>
-        <div className="l-card">
-          <h3 className="m-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <span>Branding</span>
-            <span style={{ fontSize: 11, background: "rgba(34,197,94,0.12)", color: "#22c55e", border: "1px solid rgba(34,197,94,0.25)", padding: "2px 8px", borderRadius: 6, fontWeight: 800 }}>✓ Included in All Plans</span>
-          </h3>
-
-          {msg && <div style={{ background: "rgba(167,139,250,0.1)", color: "var(--ac)", padding: 12, borderRadius: 8, marginBottom: 15, fontSize: 13, fontWeight: 700 }}>{msg}</div>}
-
-          <label className="fl">Company Name</label>
-          <input className="fi" value={form.companyName} onChange={e => setForm(p => ({ ...p, companyName: e.target.value }))} placeholder="e.g. Acme Corp" />
-
-          <label className="fl" style={{ marginTop: 15 }}>Company Logo</label>
-          <div style={{ display: "flex", alignItems: "center", gap: 15, marginTop: 5 }}>
-            <div style={{ width: 60, height: 60, borderRadius: 12, border: "1px dashed var(--bdr)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", background: "var(--bg)" }}>
-              {form.companyLogo ? <img src={form.companyLogo} style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <Ic n="image" s={20} c="var(--txt3)" />}
+      <div style={{ display: "flex", flexDirection: "column", gap: 20, maxWidth: 680, width: "100%", margin: "0 auto" }}>
+        {/* ── 1. Company Branding Card ── */}
+        <div className="l-card" style={{
+          background: "var(--card)", border: "1px solid rgba(91,94,244,0.16)",
+          borderRadius: 20, padding: "22px 20px", boxShadow: "var(--sh)"
+        }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 18, flexWrap: "wrap", gap: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <div style={{
+                width: 36, height: 36, borderRadius: 10,
+                background: "linear-gradient(135deg,rgba(91,94,244,0.2),rgba(129,140,248,0.12))",
+                display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18
+              }}>
+                🏢
+              </div>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: "var(--txt)" }}>Company Branding</h3>
+                <p style={{ margin: "2px 0 0", fontSize: 11, color: "var(--txt3)" }}>Global brand appearance for employees & portal</p>
+              </div>
             </div>
-            <input type="file" accept="image/*" onChange={handleLogoUpload} style={{ fontSize: 12, cursor: "pointer" }} />
+            <span style={{
+              fontSize: 11, background: "rgba(34,197,94,0.12)", color: "#22c55e",
+              border: "1px solid rgba(34,197,94,0.25)", padding: "3px 10px", borderRadius: 99, fontWeight: 800
+            }}>
+              ✓ Included in All Plans
+            </span>
           </div>
 
-          <button className="btn btn-p" style={{ width: "100%", marginTop: 20 }} onClick={saveBranding} disabled={loading}>{loading ? "Saving..." : "Save Branding"}</button>
+          {msg && (
+            <div style={{
+              background: msg.includes("saved") ? "rgba(34,197,94,0.12)" : "rgba(239,68,68,0.12)",
+              color: msg.includes("saved") ? "#22c55e" : "#ef4444",
+              border: `1px solid ${msg.includes("saved") ? "rgba(34,197,94,0.25)" : "rgba(239,68,68,0.25)"}`,
+              padding: "10px 14px", borderRadius: 12, marginBottom: 16, fontSize: 12.5, fontWeight: 800
+            }}>
+              {msg.includes("saved") ? "✅ " : "⚠️ "}{msg}
+            </div>
+          )}
+
+          <div style={{ marginBottom: 16 }}>
+            <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase", letterSpacing: ".05em" }}>
+              Company Name
+            </label>
+            <input
+              className="fi"
+              value={form.companyName}
+              onChange={e => setForm(p => ({ ...p, companyName: e.target.value }))}
+              placeholder="e.g. Acme Corporation"
+              style={{
+                width: "100%", padding: "11px 14px", borderRadius: 12,
+                border: "1px solid var(--bdr)", background: "var(--card2)",
+                fontSize: 13.5, fontWeight: 700, color: "var(--txt)", boxSizing: "border-box"
+              }}
+            />
+          </div>
+
+          <div style={{ marginBottom: 20 }}>
+            <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 8 }}>
+              Company Logo
+            </label>
+            <div style={{
+              display: "flex", alignItems: "center", gap: 16,
+              padding: "14px 16px", borderRadius: 14,
+              border: "1px dashed var(--bdr)", background: "var(--card2)", flexWrap: "wrap"
+            }}>
+              <div style={{
+                width: 64, height: 64, borderRadius: 14, border: "1px solid var(--bdr)",
+                display: "flex", alignItems: "center", justifyContent: "center",
+                overflow: "hidden", background: "var(--bg)", flexShrink: 0,
+                boxShadow: "0 2px 8px rgba(0,0,0,0.15)"
+              }}>
+                {form.companyLogo ? (
+                  <img src={form.companyLogo} alt="Logo" style={{ width: "100%", height: "100%", objectFit: "contain", padding: 4 }} />
+                ) : (
+                  <Ic n="image" s={24} c="var(--txt3)" />
+                )}
+              </div>
+
+              <div style={{ flex: 1, minWidth: 180 }}>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleLogoUpload}
+                  style={{ fontSize: 12, cursor: "pointer", color: "var(--txt2)", width: "100%" }}
+                />
+                <div style={{ fontSize: 10.5, color: "var(--txt3)", marginTop: 6 }}>
+                  Recommended: PNG, JPG, or SVG with transparent background (Max 2MB)
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button
+            className="btn btn-p"
+            style={{
+              width: "100%", padding: "12px", borderRadius: 12,
+              background: "linear-gradient(135deg, #4f46e5, #6366f1)", color: "#fff",
+              fontSize: 13.5, fontWeight: 900, cursor: loading ? "wait" : "pointer",
+              boxShadow: "0 4px 16px rgba(79,70,229,0.35)", border: "none"
+            }}
+            onClick={saveBranding}
+            disabled={loading}
+          >
+            {loading ? "Saving..." : "Save Branding"}
+          </button>
         </div>
 
-        <div className="l-card" style={{ border: "1px solid rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.03)" }}>
-          <h3 className="m-title" style={{ color: "var(--re)" }}>Danger Zone</h3>
-          <p style={{ fontSize: 13, color: "var(--txt2)", marginBottom: 15 }}>Permanently delete this company and all its data. This action cannot be undone.</p>
-          <button className="btn btn-d" onClick={() => setDelModal(true)}>Delete Company...</button>
+        {/* ── 2. Danger Zone Card (Placed Below) ── */}
+        <div className="l-card" style={{
+          border: "1px solid rgba(239,68,68,0.3)",
+          background: "linear-gradient(135deg, rgba(239,68,68,0.06), rgba(239,68,68,0.02))",
+          borderRadius: 20, padding: "20px 20px", boxShadow: "0 4px 20px rgba(239,68,68,0.08)"
+        }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10, flexWrap: "wrap", gap: 6 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span style={{ fontSize: 18 }}>🚨</span>
+              <h3 style={{ margin: 0, fontSize: 15, fontWeight: 900, color: "#ef4444" }}>Danger Zone</h3>
+            </div>
+            <span style={{
+              fontSize: 9.5, background: "rgba(239,68,68,0.15)", color: "#ef4444",
+              border: "1px solid rgba(239,68,68,0.25)", padding: "2px 8px", borderRadius: 6, fontWeight: 900, textTransform: "uppercase"
+            }}>
+              Irreversible Action
+            </span>
+          </div>
+
+          <p style={{ fontSize: 12.5, color: "var(--txt2)", lineHeight: 1.5, marginBottom: 16 }}>
+            Permanently delete this company, all associated employee accounts, leaves, attendance logs, and settings. Once deleted, this data cannot be recovered.
+          </p>
+
+          <button
+            className="btn btn-d"
+            style={{
+              padding: "10px 18px", borderRadius: 12,
+              background: "rgba(239,68,68,0.12)", color: "#ef4444",
+              border: "1px solid rgba(239,68,68,0.3)", fontSize: 13, fontWeight: 800,
+              cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6,
+              transition: "all 0.2s ease"
+            }}
+            onClick={() => setDelModal(true)}
+            onMouseEnter={e => { e.currentTarget.style.background = "rgba(239,68,68,0.22)"; }}
+            onMouseLeave={e => { e.currentTarget.style.background = "rgba(239,68,68,0.12)"; }}
+          >
+            <span>🗑️</span> Delete Company...
+          </button>
         </div>
       </div>
 
+      {/* Delete Confirmation Modal */}
       {delModal && (
-        <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(0,0,0,0.6)", backdropFilter: "blur(6px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999 }}>
-          <div className="m-box" style={{ maxWidth: 400 }}>
-            <h3 className="m-title" style={{ color: "var(--re)" }}>dY-``,? Delete Company?</h3>
-            <p style={{ fontSize: 13, color: "var(--txt2)", marginBottom: 15 }}>Enter your admin password to confirm the permanent deletion of your company.</p>
-            <input type="password" className="fi" placeholder="Admin Password" value={delPassword} onChange={e => setDelPassword(e.target.value)} />
-            <div className="m-foot" style={{ marginTop: 20 }}>
-              <button className="btn btn-s" onClick={() => { setDelModal(false); setDelPassword(""); }}>Cancel</button>
-              <button className="btn btn-d" onClick={deleteCompany}>Confirm Delete</button>
+        <div style={{
+          position: "fixed", inset: 0, zIndex: 999999,
+          background: "rgba(0,0,0,0.7)", backdropFilter: "blur(8px)",
+          display: "flex", alignItems: "center", justifyContent: "center", padding: 16
+        }}>
+          <div style={{
+            background: "var(--card)", border: "1px solid rgba(239,68,68,0.3)",
+            borderRadius: 22, padding: "24px 22px", width: "100%", maxWidth: 400,
+            boxShadow: "0 24px 64px rgba(0,0,0,0.6)"
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}>
+              <div style={{
+                width: 36, height: 36, borderRadius: 10,
+                background: "rgba(239,68,68,0.15)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18
+              }}>
+                🗑️
+              </div>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: "#ef4444" }}>Delete Company?</h3>
+            </div>
+
+            <p style={{ fontSize: 13, color: "var(--txt2)", lineHeight: 1.6, marginBottom: 16 }}>
+              Enter your <strong style={{ color: "var(--txt)" }}>admin password</strong> to confirm the permanent deletion of your organization and all records.
+            </p>
+
+            <input
+              type="password"
+              className="fi"
+              placeholder="Enter admin password"
+              value={delPassword}
+              onChange={e => setDelPassword(e.target.value)}
+              style={{
+                width: "100%", padding: "10px 14px", borderRadius: 12,
+                border: "1px solid var(--bdr)", background: "var(--card2)",
+                fontSize: 13, color: "var(--txt)", boxSizing: "border-box", marginBottom: 18
+              }}
+            />
+
+            <div style={{ display: "flex", gap: 10 }}>
+              <button
+                className="btn btn-s"
+                onClick={() => { setDelModal(false); setDelPassword(""); }}
+                style={{ flex: 1, padding: "10px", borderRadius: 12, fontSize: 13, fontWeight: 800 }}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-d"
+                onClick={deleteCompany}
+                style={{
+                  flex: 1.5, padding: "10px", borderRadius: 12,
+                  background: "#dc2626", color: "#fff", border: "none",
+                  fontSize: 13, fontWeight: 900, cursor: "pointer"
+                }}
+              >
+                Confirm Delete
+              </button>
             </div>
           </div>
         </div>
