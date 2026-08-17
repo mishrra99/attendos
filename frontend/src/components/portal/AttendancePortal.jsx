@@ -5013,12 +5013,6 @@ function AdminEmps({ token, planInfo, highlightEmpId = null }) {
                               🔒 Face ID (Pro)
                             </button>
                           )}
-                          <button title="Reset Device Binding" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(167,139,250,0.3)", background: "rgba(167,139,250,0.1)", color: "#a78bfa", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
-                            onClick={() => resetDevice(emp.id)}
-                            onMouseEnter={e => e.currentTarget.style.background = "rgba(167,139,250,0.22)"}
-                            onMouseLeave={e => e.currentTarget.style.background = "rgba(167,139,250,0.1)"}>
-                            <Ic n="spin2" s={10} c="#a78bfa" />Reset
-                          </button>
                           <button title="Fire Employee" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.1)", color: "var(--re)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
                             onClick={() => setFirePop(emp)}
                             onMouseEnter={e => e.currentTarget.style.background = "rgba(248,113,113,0.22)"}
@@ -7227,31 +7221,46 @@ function AttendancePortal() {
               <div style={{ marginTop: "auto", paddingTop: 14 }}>
                 {user.role === "admin" ? (
                   <div style={{
-                    background: "linear-gradient(135deg, rgba(123, 97, 255, 0.16) 0%, rgba(77, 166, 255, 0.12) 100%)",
-                    border: "1px solid rgba(123, 97, 255, 0.3)",
+                    background: dark
+                      ? "linear-gradient(135deg, rgba(123, 97, 255, 0.2) 0%, rgba(77, 166, 255, 0.12) 100%)"
+                      : "linear-gradient(135deg, rgba(91, 94, 244, 0.1) 0%, rgba(129, 140, 248, 0.06) 100%)",
+                    border: `1px solid ${dark ? "rgba(123, 97, 255, 0.35)" : "rgba(91, 94, 244, 0.25)"}`,
                     borderRadius: 18, padding: "14px 14px 12px", textAlign: "left", position: "relative", overflow: "hidden",
-                    boxShadow: "0 8px 24px rgba(123, 97, 255, 0.15)", marginBottom: 10,
+                    boxShadow: dark ? "0 8px 24px rgba(123, 97, 255, 0.18)" : "0 4px 18px rgba(91, 94, 244, 0.08)", marginBottom: 10,
                     pointerEvents: "none"
                   }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                         <span style={{ fontSize: 16 }}>{planInfo?.planType === "enterprise" ? "🏢" : planInfo?.planType === "starter" ? "⚡" : "👑"}</span>
-                        <div style={{ fontSize: 12, fontWeight: 900, color: "#fff" }}>
+                        <div style={{
+                          fontSize: 12.5, fontWeight: 900,
+                          color: dark ? "#ffffff" : "#1e1b4b"
+                        }}>
                           {planInfo?.planName ? `${planInfo.planName} Plan` : "Pro Plan"}
                         </div>
                       </div>
                       <span style={{
-                        fontSize: 9, fontWeight: 800, color: "#00e5a8",
-                        background: "rgba(0,229,168,0.15)", border: "1px solid rgba(0,229,168,0.3)",
-                        padding: "2px 6px", borderRadius: 6
+                        fontSize: 9, fontWeight: 800,
+                        color: dark ? "#00e5a8" : "#059669",
+                        background: dark ? "rgba(0,229,168,0.15)" : "rgba(16,185,129,0.12)",
+                        border: `1px solid ${dark ? "rgba(0,229,168,0.3)" : "rgba(16,185,129,0.25)"}`,
+                        padding: "2px 7px", borderRadius: 6
                       }}>
                         Active ✓
                       </span>
                     </div>
 
-                    <div style={{ fontSize: 10, color: "rgba(255,255,255,0.75)", lineHeight: 1.5, marginTop: 4 }}>
-                      <div>👥 <b>{planInfo?.employeeCount ?? 0}</b> / {planInfo?.employeeLimit === -1 || !planInfo?.employeeLimit ? "Unlimited" : planInfo.employeeLimit} Employees</div>
-                      <div style={{ marginTop: 3, fontSize: 9.5, color: "rgba(255,255,255,0.6)", display: "flex", alignItems: "center", gap: 4 }}>
+                    <div style={{
+                      fontSize: 10.5,
+                      color: dark ? "rgba(255,255,255,0.85)" : "#334155",
+                      lineHeight: 1.5, marginTop: 4, fontWeight: 600
+                    }}>
+                      <div>👥 <b style={{ color: dark ? "#ffffff" : "#0f172a", fontWeight: 900 }}>{planInfo?.employeeCount ?? 0}</b> / {planInfo?.employeeLimit === -1 || !planInfo?.employeeLimit ? "Unlimited" : planInfo.employeeLimit} Employees</div>
+                      <div style={{
+                        marginTop: 3, fontSize: 9.5,
+                        color: dark ? "rgba(255,255,255,0.65)" : "#64748b",
+                        display: "flex", alignItems: "center", gap: 4, fontWeight: 700
+                      }}>
                         🗓️ {planInfo?.expiryDate ? `Expires: ${new Date(planInfo.expiryDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : "Subscription Active"}
                       </div>
                     </div>
