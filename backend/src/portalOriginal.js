@@ -376,6 +376,23 @@ app.post('/api/auth/employee-login', async (req, res) => {
 
       const token = jwt.sign({ id: user.id, role: user.role, tenantId: user.tenantId }, JWT_SECRET, { expiresIn: '8h' });
       const { password: _, ...safeUser } = user;
+
+      // Attach tenant company branding to safeUser
+      let bRes = await query(
+        'SELECT "companyName", "companyLogo" FROM users WHERE "tenantId"=$1 AND "companyLogo" IS NOT NULL AND "companyLogo" != \'\' ORDER BY CASE WHEN role=\'admin\' THEN 0 ELSE 1 END LIMIT 1',
+        [user.tenantId]
+      );
+      if (bRes.rows.length === 0) {
+        bRes = await query(
+          'SELECT "companyName", "companyLogo" FROM portal_users WHERE "tenantId"=$1 AND "companyLogo" IS NOT NULL AND "companyLogo" != \'\' ORDER BY CASE WHEN role=\'admin\' THEN 0 ELSE 1 END LIMIT 1',
+          [user.tenantId]
+        );
+      }
+      if (bRes.rows.length > 0) {
+        if (bRes.rows[0].companyLogo) safeUser.companyLogo = bRes.rows[0].companyLogo;
+        if (bRes.rows[0].companyName) safeUser.companyName = bRes.rows[0].companyName;
+      }
+
       res.json({ token, user: safeUser });
     } catch (e) { res.status(500).json({ msg: e.message }); }
   });
@@ -709,13 +726,31 @@ app.put('/api/auth/change-photo', auth, async (req, res) => {
       const tid = req.user.tenantId;
       if (!tid) return res.status(400).json({ msg: 'Tenant ID missing' });
 
-      // Fetch company name & logo from users
-      let brandRes = await query('SELECT "companyName", "companyLogo" FROM users WHERE "tenantId"=$1 AND "companyName" IS NOT NULL LIMIT 1', [tid]);
+      // Fetch company name & logo from users (prioritizing non-empty logo & admin row)
+      let brandRes = await query(
+        'SELECT "companyName", "companyLogo" FROM users WHERE "tenantId"=$1 AND "companyLogo" IS NOT NULL AND "companyLogo" != \'\' ORDER BY CASE WHEN role=\'admin\' THEN 0 ELSE 1 END LIMIT 1',
+        [tid]
+      );
       if (brandRes.rows.length === 0) {
-        brandRes = await query('SELECT "companyName", "companyLogo" FROM portal_users WHERE "tenantId"=$1 AND "companyName" IS NOT NULL LIMIT 1', [tid]);
+        brandRes = await query(
+          'SELECT "companyName", "companyLogo" FROM portal_users WHERE "tenantId"=$1 AND "companyLogo" IS NOT NULL AND "companyLogo" != \'\' ORDER BY CASE WHEN role=\'admin\' THEN 0 ELSE 1 END LIMIT 1',
+          [tid]
+        );
       }
-      const companyName = brandRes.rows[0]?.companyName || req.user.companyName || 'AttendOS Platform';
-      const companyLogo = brandRes.rows[0]?.companyLogo || req.user.companyLogo || '';
+      if (brandRes.rows.length === 0) {
+        brandRes = await query(
+          'SELECT "companyName", "companyLogo" FROM users WHERE "tenantId"=$1 AND "companyName" IS NOT NULL ORDER BY CASE WHEN role=\'admin\' THEN 0 ELSE 1 END LIMIT 1',
+          [tid]
+        );
+      }
+      if (brandRes.rows.length === 0) {
+        brandRes = await query(
+          'SELECT "companyName", "companyLogo" FROM portal_users WHERE "tenantId"=$1 AND "companyName" IS NOT NULL ORDER BY CASE WHEN role=\'admin\' THEN 0 ELSE 1 END LIMIT 1',
+          [tid]
+        );
+      }
+      const companyName = brandRes.rows[0]?.companyName || req.user.companyName || 'AttendOS Organization';
+      const companyLogo = brandRes.rows[0]?.companyLogo || req.user.companyLogo || null;
 
       // Fetch detailed about info from portal_company_about
       const aboutRes = await query('SELECT * FROM portal_company_about WHERE "tenantId"=$1', [tid]);
@@ -725,9 +760,9 @@ app.put('/api/auth/change-photo', auth, async (req, res) => {
         tenantId: tid,
         companyName: data.companyName || companyName,
         companyLogo: companyLogo,
-        aboutText: data.aboutText || 'Welcome to our organization portal. We strive for excellence, teamwork, and innovation.',
+        aboutText: data.aboutText || 'Welcome to our organization portal. We strive for excellence, teamwork, and innovation in every project we deliver.',
         tagline: data.tagline || 'Employee Attendance & Workplace Portal',
-        industry: data.industry || 'Information Technology',
+        industry: data.industry || 'Information Technology & Services',
         website: data.website || '',
         location: data.location || '',
         phone: data.phone || '',
