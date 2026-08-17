@@ -4054,6 +4054,7 @@ function HistPg({ token, user }) {
 function AboutPg({ user, token }) {
   const [aboutData, setAboutData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [copiedKey, setCopiedKey] = useState(null);
 
   useEffect(() => {
     const t = token || localStorage.getItem("ams_token");
@@ -4078,6 +4079,13 @@ function AboutPg({ user, token }) {
   const officeHours = aboutData?.officeHours || "Monday – Friday, 9:30 AM – 6:30 PM";
   const industry = aboutData?.industry || "Information Technology & Services";
 
+  const copyToClipboard = (text, key) => {
+    if (!text) return;
+    navigator.clipboard?.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 2000);
+  };
+
   // Parse guidelines
   const instructionsList = (() => {
     if (aboutData?.instructions && aboutData.instructions.trim()) {
@@ -4100,180 +4108,285 @@ function AboutPg({ user, token }) {
     ];
   })();
 
-  const infoItems = [
-    { label: "Company", value: companyName },
-    industry ? { label: "Industry", value: industry } : null,
-    website ? { label: "Website", value: website.replace(/^https?:\/\//, ''), link: website.startsWith("http") ? website : `https://${website}` } : null,
-    location ? { label: "Location", value: location } : null,
-    phone ? { label: "Phone", value: phone, link: `tel:${phone}` } : null,
-    email ? { label: "HR Email", value: email, link: `mailto:${email}` } : null,
-    officeHours ? { label: "Office Hours", value: officeHours } : null,
-  ].filter(Boolean);
-
   return (
-    <div className="page" style={{ paddingBottom: 50 }}>
+    <div className="page" style={{ paddingBottom: 60 }}>
 
-      {/* ── Hero Banner ── */}
+      {/* ── 1. ULTRA-MODERN HERO BANNER ── */}
       <div style={{
-        borderRadius: 24, padding: "32px 26px", marginBottom: 20,
-        background: "linear-gradient(135deg, #1e1b4b 0%, #312e81 35%, #4338ca 70%, #6366f1 100%)",
-        position: "relative", overflow: "hidden", boxShadow: "0 20px 60px rgba(67,56,202,0.4)"
+        borderRadius: 28, padding: "34px 28px", marginBottom: 24,
+        background: "linear-gradient(135deg, #0f172a 0%, #1e1b4b 35%, #312e81 70%, #4f46e5 100%)",
+        position: "relative", overflow: "hidden",
+        boxShadow: "0 24px 60px rgba(15, 23, 42, 0.45), 0 2px 0 rgba(255,255,255,0.2) inset"
       }}>
-        <div style={{ position: "absolute", top: -60, right: -40, width: 220, height: 220, borderRadius: "50%", background: "rgba(255,255,255,0.08)", animation: "heroPulse 6s ease-in-out infinite" }} />
-        <div style={{ position: "absolute", bottom: -50, left: "15%", width: 180, height: 180, borderRadius: "50%", background: "rgba(255,255,255,0.06)", animation: "heroPulse 6s ease-in-out infinite", animationDelay: "-3s" }} />
+        {/* Glowing Orbs */}
+        <div style={{ position: "absolute", top: -80, right: -50, width: 260, height: 260, borderRadius: "50%", background: "radial-gradient(circle,rgba(99,102,241,0.35),transparent 70%)", filter: "blur(10px)", pointerEvents: "none", animation: "heroPulse 8s ease-in-out infinite" }} />
+        <div style={{ position: "absolute", bottom: -60, left: "20%", width: 220, height: 220, borderRadius: "50%", background: "radial-gradient(circle,rgba(168,85,247,0.25),transparent 70%)", filter: "blur(12px)", pointerEvents: "none", animation: "heroPulse 9s ease-in-out infinite", animationDelay: "-4s" }} />
         <div className="hero-shine" />
 
-        <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
-          {companyLogo ? (
+        <div style={{ position: "relative", zIndex: 2 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
+            {/* Logo Frame */}
             <div style={{
-              width: 60, height: 60, borderRadius: 16, background: "#ffffff",
+              width: 72, height: 72, borderRadius: 20,
+              background: "#ffffff", padding: 6,
               display: "flex", alignItems: "center", justifyContent: "center",
-              overflow: "hidden", padding: 4, flexShrink: 0, boxShadow: "0 8px 24px rgba(0,0,0,0.3)"
+              boxShadow: "0 12px 32px rgba(0,0,0,0.35), 0 0 0 1px rgba(255,255,255,0.4)",
+              flexShrink: 0, overflow: "hidden"
             }}>
-              <img src={companyLogo} alt={companyName} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+              {companyLogo ? (
+                <img src={companyLogo} alt={companyName} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+              ) : (
+                <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#4f46e5,#6366f1)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30, color: "#fff", fontWeight: 900, borderRadius: 14 }}>
+                  🏢
+                </div>
+              )}
             </div>
-          ) : (
+
+            {/* Title & Metadata */}
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 4 }}>
+                <span style={{ fontSize: 26, fontWeight: 900, color: "#ffffff", letterSpacing: "-0.02em", lineHeight: 1.15 }}>
+                  {companyName}
+                </span>
+                <span style={{
+                  fontSize: 10, fontWeight: 900, background: "rgba(34,197,94,0.2)",
+                  color: "#4ade80", border: "1px solid rgba(74,222,128,0.35)",
+                  padding: "2px 8px", borderRadius: 99, display: "inline-flex", alignItems: "center", gap: 4
+                }}>
+                  ✓ Verified Organization
+                </span>
+              </div>
+              <div style={{ fontSize: 13.5, color: "rgba(255,255,255,0.85)", fontWeight: 700 }}>
+                {tagline}
+              </div>
+            </div>
+          </div>
+
+          {/* Quick Badges Bar */}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 18 }}>
+            {industry && (
+              <span style={{
+                fontSize: 11, fontWeight: 800, color: "rgba(255,255,255,0.9)",
+                background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.18)",
+                padding: "4px 12px", borderRadius: 99, backdropFilter: "blur(6px)"
+              }}>
+                💼 {industry}
+              </span>
+            )}
+            {officeHours && (
+              <span style={{
+                fontSize: 11, fontWeight: 800, color: "rgba(255,255,255,0.9)",
+                background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.18)",
+                padding: "4px 12px", borderRadius: 99, backdropFilter: "blur(6px)"
+              }}>
+                ⏱️ {officeHours}
+              </span>
+            )}
+            {location && (
+              <span style={{
+                fontSize: 11, fontWeight: 800, color: "rgba(255,255,255,0.9)",
+                background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.18)",
+                padding: "4px 12px", borderRadius: 99, backdropFilter: "blur(6px)"
+              }}>
+                📍 {location}
+              </span>
+            )}
+          </div>
+
+          {/* About Bio */}
+          {aboutText && (
             <div style={{
-              width: 60, height: 60, borderRadius: 16,
-              background: "linear-gradient(135deg,#5b5ef4,#818cf8)",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              fontSize: 26, fontWeight: 900, color: "#fff", flexShrink: 0,
-              boxShadow: "0 8px 24px rgba(91,94,244,0.4)"
+              marginTop: 18, paddingTop: 16, borderTop: "1px solid rgba(255,255,255,0.12)",
+              fontSize: 13.5, color: "rgba(255,255,255,0.92)", lineHeight: 1.65, fontWeight: 500
             }}>
-              🏢
+              {aboutText}
             </div>
           )}
-
-          <div style={{ flex: 1, minWidth: 200 }}>
-            <div style={{ fontSize: 24, fontWeight: 900, color: "#fff", letterSpacing: "-0.03em", lineHeight: 1.2 }}>
-              {companyName}
-            </div>
-            <div style={{ fontSize: 13, color: "rgba(255,255,255,0.8)", marginTop: 4, fontWeight: 700 }}>
-              {tagline}
-            </div>
-          </div>
         </div>
-
-        {aboutText && (
-          <div style={{
-            marginTop: 18, paddingTop: 16, borderTop: "1px solid rgba(255,255,255,0.15)",
-            fontSize: 13, color: "rgba(255,255,255,0.9)", lineHeight: 1.6, position: "relative"
-          }}>
-            {aboutText}
-          </div>
-        )}
       </div>
 
-      {/* ── Company Information Card ── */}
-      <div style={{
-        background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)",
-        borderRadius: 22, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)"
-      }}>
-        <div style={{
-          padding: "16px 20px", borderBottom: "1px solid var(--bdr)",
-          background: "linear-gradient(135deg,rgba(91,94,244,0.06),transparent)",
-          display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div style={{ width: 34, height: 34, borderRadius: 10, background: "rgba(91,94,244,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <Ic n="users" s={16} c="var(--ac)" />
-            </div>
-            <div>
-              <div style={{ fontSize: 15, fontWeight: 900, color: "var(--txt)" }}>Company Details & Contact</div>
-              <div style={{ fontSize: 11, color: "var(--txt3)" }}>Official organization contact & location</div>
-            </div>
+      {/* ── 2. INTERACTIVE CONTACT & DETAILS GRID ── */}
+      <div style={{ marginBottom: 24 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12, flexWrap: "wrap", gap: 6 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span style={{ fontSize: 16 }}>🌐</span>
+            <h3 style={{ margin: 0, fontSize: 15, fontWeight: 900, color: "var(--txt)" }}>Organization Hub & Contact</h3>
           </div>
           {aboutData?.updatedAt && (
-            <span style={{ fontSize: 10.5, color: "var(--txt3)", fontWeight: 700 }}>
+            <span style={{ fontSize: 11, color: "var(--txt3)", fontWeight: 700 }}>
               🗓️ Updated: {new Date(aboutData.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
             </span>
           )}
         </div>
 
-        <div style={{ padding: "16px 20px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 10 }}>
-          {infoItems.map(item => (
-            <div key={item.label} style={{
-              display: "flex", gap: 12, alignItems: "flex-start", padding: "11px 14px",
-              background: "linear-gradient(135deg,rgba(91,94,244,0.04),rgba(129,140,248,0.02))",
-              borderRadius: 14, border: "1px solid rgba(91,94,244,0.08)"
-            }}>
-              <span style={{
-                fontSize: 10.5, color: "var(--txt3)", fontWeight: 800,
-                minWidth: 80, paddingTop: 2, textTransform: "uppercase", letterSpacing: ".04em"
-              }}>
-                {item.label}
-              </span>
-              {item.link ? (
-                <a
-                  href={item.link}
-                  target={item.link.startsWith("http") ? "_blank" : undefined}
-                  rel="noreferrer"
-                  style={{ fontSize: 13, color: "var(--ac)", fontWeight: 800, textDecoration: "none", wordBreak: "break-all" }}
-                >
-                  {item.value} ↗
-                </a>
-              ) : (
-                <span style={{ fontSize: 13, color: "var(--txt)", fontWeight: 800, wordBreak: "break-word" }}>
-                  {item.value}
-                </span>
-              )}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 14 }}>
+          {/* Website Card */}
+          <div style={{
+            background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)",
+            borderRadius: 18, padding: "16px 18px", boxShadow: "var(--sh)",
+            display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12
+          }}>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                <span style={{ fontSize: 16 }}>🌐</span>
+                <span style={{ fontSize: 10.5, fontWeight: 900, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".06em" }}>Official Website</span>
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: "var(--txt)", wordBreak: "break-all" }}>
+                {website || "—"}
+              </div>
             </div>
-          ))}
+            {website && (
+              <a
+                href={website.startsWith("http") ? website : `https://${website}`}
+                target="_blank" rel="noreferrer"
+                style={{
+                  display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5,
+                  fontWeight: 900, color: "var(--ac)", textDecoration: "none", alignSelf: "flex-start"
+                }}
+              >
+                Visit Website ↗
+              </a>
+            )}
+          </div>
+
+          {/* Location Card */}
+          <div style={{
+            background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)",
+            borderRadius: 18, padding: "16px 18px", boxShadow: "var(--sh)",
+            display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12
+          }}>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                <span style={{ fontSize: 16 }}>📍</span>
+                <span style={{ fontSize: 10.5, fontWeight: 900, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".06em" }}>Head Office</span>
+              </div>
+              <div style={{ fontSize: 13.5, fontWeight: 800, color: "var(--txt)", wordBreak: "break-word" }}>
+                {location || "—"}
+              </div>
+            </div>
+            {location && (
+              <button
+                onClick={() => copyToClipboard(location, 'loc')}
+                style={{
+                  background: "none", border: "none", color: copiedKey === 'loc' ? "#22c55e" : "var(--ac)",
+                  fontSize: 11.5, fontWeight: 900, cursor: "pointer", padding: 0, textAlign: "left", display: "inline-flex", alignItems: "center", gap: 4
+                }}
+              >
+                {copiedKey === 'loc' ? "✓ Copied!" : "📋 Copy Address"}
+              </button>
+            )}
+          </div>
+
+          {/* HR Email Card */}
+          <div style={{
+            background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)",
+            borderRadius: 18, padding: "16px 18px", boxShadow: "var(--sh)",
+            display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12
+          }}>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                <span style={{ fontSize: 16 }}>✉️</span>
+                <span style={{ fontSize: 10.5, fontWeight: 900, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".06em" }}>HR Support Email</span>
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: "var(--txt)", wordBreak: "break-all" }}>
+                {email || "—"}
+              </div>
+            </div>
+            {email && (
+              <a
+                href={`mailto:${email}`}
+                style={{
+                  display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5,
+                  fontWeight: 900, color: "var(--ac)", textDecoration: "none", alignSelf: "flex-start"
+                }}
+              >
+                Send Email ↗
+              </a>
+            )}
+          </div>
+
+          {/* Support Phone Card */}
+          <div style={{
+            background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)",
+            borderRadius: 18, padding: "16px 18px", boxShadow: "var(--sh)",
+            display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12
+          }}>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                <span style={{ fontSize: 16 }}>📞</span>
+                <span style={{ fontSize: 10.5, fontWeight: 900, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".06em" }}>Support Phone</span>
+              </div>
+              <div style={{ fontSize: 14, fontWeight: 800, color: "var(--txt)", wordBreak: "break-all" }}>
+                {phone || "—"}
+              </div>
+            </div>
+            {phone && (
+              <a
+                href={`tel:${phone}`}
+                style={{
+                  display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5,
+                  fontWeight: 900, color: "var(--ac)", textDecoration: "none", alignSelf: "flex-start"
+                }}
+              >
+                Call Office ↗
+              </a>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* ── Employee Instructions & Workplace Guidelines ── */}
+      {/* ── 3. WORKPLACE GUIDELINES & POLICIES ── */}
       <div style={{
-        background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)",
-        borderRadius: 22, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)"
+        background: "var(--card)", border: "1px solid rgba(91,94,244,0.16)",
+        borderRadius: 24, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)"
       }}>
         <div style={{
-          padding: "16px 20px", borderBottom: "1px solid var(--bdr)",
+          padding: "18px 22px", borderBottom: "1px solid var(--bdr)",
           background: "linear-gradient(135deg,rgba(91,94,244,0.06),transparent)",
-          display: "flex", alignItems: "center", gap: 10
+          display: "flex", alignItems: "center", gap: 12
         }}>
-          <div style={{ width: 34, height: 34, borderRadius: 10, background: "rgba(91,94,244,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <Ic n="doc" s={16} c="var(--ac)" />
+          <div style={{ width: 36, height: 36, borderRadius: 12, background: "rgba(91,94,244,0.12)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>
+            📋
           </div>
           <div>
-            <div style={{ fontSize: 15, fontWeight: 900, color: "var(--txt)" }}>Employee Guidelines & Work Policies</div>
-            <div style={{ fontSize: 11, color: "var(--txt3)" }}>Official instructions & discipline guidelines</div>
+            <div style={{ fontSize: 16, fontWeight: 900, color: "var(--txt)" }}>Employee Guidelines & Work Policies</div>
+            <div style={{ fontSize: 11.5, color: "var(--txt3)" }}>Official workplace instructions & attendance discipline rules</div>
           </div>
         </div>
 
-        <div style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ padding: "18px 22px", display: "flex", flexDirection: "column", gap: 10 }}>
           {instructionsList.map((item, i) => (
             <div
               key={i}
               style={{
-                display: "flex", gap: 12, padding: "12px 14px",
+                display: "flex", gap: 14, padding: "14px 16px",
                 background: "linear-gradient(135deg,rgba(91,94,244,0.04),rgba(129,140,248,0.02))",
-                borderRadius: 14, border: "1px solid rgba(91,94,244,0.08)", alignItems: "flex-start",
+                borderRadius: 16, border: "1px solid rgba(91,94,244,0.09)", alignItems: "flex-start",
                 transition: "all .2s ease", cursor: "default"
               }}
               onMouseEnter={e => {
                 e.currentTarget.style.background = "linear-gradient(135deg,rgba(91,94,244,0.08),rgba(129,140,248,0.04))";
-                e.currentTarget.style.borderColor = "rgba(91,94,244,0.2)";
+                e.currentTarget.style.borderColor = "rgba(91,94,244,0.22)";
                 e.currentTarget.style.transform = "translateX(4px)";
               }}
               onMouseLeave={e => {
                 e.currentTarget.style.background = "linear-gradient(135deg,rgba(91,94,244,0.04),rgba(129,140,248,0.02))";
-                e.currentTarget.style.borderColor = "rgba(91,94,244,0.08)";
+                e.currentTarget.style.borderColor = "rgba(91,94,244,0.09)";
                 e.currentTarget.style.transform = "none";
               }}
             >
               <div style={{
-                width: 36, height: 36, borderRadius: 10, background: "rgba(91,94,244,0.1)",
-                border: "1px solid rgba(91,94,244,0.15)", display: "flex", alignItems: "center",
+                width: 38, height: 38, borderRadius: 12, background: "rgba(91,94,244,0.1)",
+                border: "1px solid rgba(91,94,244,0.18)", display: "flex", alignItems: "center",
                 justifyContent: "center", fontSize: 18, flexShrink: 0
               }}>
                 {item.emoji}
               </div>
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 13.5, fontWeight: 800, color: "var(--txt)", marginBottom: 3 }}>
+                <div style={{ fontSize: 14, fontWeight: 900, color: "var(--txt)", marginBottom: 3 }}>
                   {item.title}
                 </div>
-                <div style={{ fontSize: 12.5, color: "var(--txt2)", lineHeight: 1.55 }}>
+                <div style={{ fontSize: 12.5, color: "var(--txt2)", lineHeight: 1.6 }}>
                   {item.desc}
                 </div>
               </div>
@@ -4282,8 +4395,8 @@ function AboutPg({ user, token }) {
         </div>
       </div>
 
-      {/* ── Footer ── */}
-      <div style={{ textAlign: "center", padding: "10px 0 10px", color: "var(--txt3)", fontSize: 11.5, fontWeight: 700 }}>
+      {/* Footer Branding */}
+      <div style={{ textAlign: "center", padding: "14px 0 10px", color: "var(--txt3)", fontSize: 12, fontWeight: 700 }}>
         {companyName} · Attendance Portal Powered by AttendOS
       </div>
     </div>
@@ -6456,198 +6569,361 @@ function CompanySettings({ token, user, onUpdate }) {
         </div>
       ) : (
         /* ════════════════ TAB 2: EDIT COMPANY ABOUT & GUIDELINES ════════════════ */
-        <div style={{ maxWidth: 840, width: "100%", margin: "0 auto", display: "flex", flexDirection: "column", gap: 20 }}>
+        <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: 20 }}>
           {aboutMsg && (
             <div style={{
               background: aboutMsg.includes("✅") ? "rgba(34,197,94,0.12)" : "rgba(239,68,68,0.12)",
               color: aboutMsg.includes("✅") ? "#22c55e" : "#ef4444",
               border: `1px solid ${aboutMsg.includes("✅") ? "rgba(34,197,94,0.25)" : "rgba(239,68,68,0.25)"}`,
-              padding: "12px 16px", borderRadius: 14, fontSize: 13, fontWeight: 800
+              padding: "14px 18px", borderRadius: 16, fontSize: 13.5, fontWeight: 800,
+              boxShadow: "0 4px 16px rgba(0,0,0,0.1)"
             }}>
               {aboutMsg}
             </div>
           )}
 
-          {/* Section 1: Overview & Bio */}
-          <div className="l-card" style={{
-            background: "var(--card)", border: "1px solid rgba(91,94,244,0.16)",
-            borderRadius: 20, padding: "22px 20px", boxShadow: "var(--sh)"
+          {/* 2-Column Responsive Dashboard Layout */}
+          <div style={{
+            display: "grid",
+            gridTemplateColumns: isMobile ? "1fr" : "1.15fr 0.85fr",
+            gap: 22,
+            alignItems: "start",
+            width: "100%"
           }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
-              <div style={{ width: 34, height: 34, borderRadius: 10, background: "rgba(91,94,244,0.14)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>
-                📝
+            {/* ── LEFT COLUMN: Overview, Bio & Guidelines ── */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
+              {/* Card 1: Overview & Bio */}
+              <div className="l-card" style={{
+                background: "var(--card)", border: "1px solid rgba(91,94,244,0.16)",
+                borderRadius: 22, padding: "24px 22px", boxShadow: "var(--sh)"
+              }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
+                  <div style={{ width: 38, height: 38, borderRadius: 12, background: "rgba(91,94,244,0.14)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>
+                    🏢
+                  </div>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 900, color: "var(--txt)" }}>Company Overview & Bio</h3>
+                    <p style={{ margin: "2px 0 0", fontSize: 11.5, color: "var(--txt3)" }}>Global identity and mission displayed to all staff</p>
+                  </div>
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 14, marginBottom: 16 }}>
+                  <div>
+                    <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase", letterSpacing: ".05em" }}>
+                      Company Name
+                    </label>
+                    <input
+                      className="fi"
+                      value={aboutForm.companyName}
+                      onChange={e => setAboutForm(p => ({ ...p, companyName: e.target.value }))}
+                      placeholder="e.g. Acme Corporation"
+                      style={{ width: "100%", padding: "11px 14px", borderRadius: 12, border: "1px solid var(--bdr)", background: "var(--card2)", color: "var(--txt)", fontSize: 13.5, fontWeight: 700, boxSizing: "border-box" }}
+                    />
+                  </div>
+                  <div>
+                    <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase", letterSpacing: ".05em" }}>
+                      Tagline / Slogan
+                    </label>
+                    <input
+                      className="fi"
+                      value={aboutForm.tagline}
+                      onChange={e => setAboutForm(p => ({ ...p, tagline: e.target.value }))}
+                      placeholder="e.g. Empowering Global Innovation"
+                      style={{ width: "100%", padding: "11px 14px", borderRadius: 12, border: "1px solid var(--bdr)", background: "var(--card2)", color: "var(--txt)", fontSize: 13.5, fontWeight: 700, boxSizing: "border-box" }}
+                    />
+                  </div>
+                </div>
+
+                <div style={{ marginBottom: 16 }}>
+                  <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 6 }}>
+                    Industry / Business Domain
+                  </label>
+                  <input
+                    className="fi"
+                    value={aboutForm.industry}
+                    onChange={e => setAboutForm(p => ({ ...p, industry: e.target.value }))}
+                    placeholder="e.g. Information Technology & Services"
+                    style={{ width: "100%", padding: "11px 14px", borderRadius: 12, border: "1px solid var(--bdr)", background: "var(--card2)", color: "var(--txt)", fontSize: 13.5, fontWeight: 700, boxSizing: "border-box", marginBottom: 8 }}
+                  />
+                  {/* Quick Domain Tags */}
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {["IT & Software", "Finance & Banking", "Healthcare", "E-Commerce", "Consulting", "Manufacturing"].map(tag => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => setAboutForm(p => ({ ...p, industry: tag }))}
+                        style={{
+                          fontSize: 10.5, fontWeight: 800, padding: "3px 9px", borderRadius: 99,
+                          border: "1px solid var(--bdr)", background: "var(--card2)", color: "var(--txt2)",
+                          cursor: "pointer", transition: "all .15s ease"
+                        }}
+                        onMouseEnter={e => { e.currentTarget.style.borderColor = "var(--ac)"; e.currentTarget.style.color = "var(--ac)"; }}
+                        onMouseLeave={e => { e.currentTarget.style.borderColor = "var(--bdr)"; e.currentTarget.style.color = "var(--txt2)"; }}
+                      >
+                        + {tag}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase", letterSpacing: ".05em" }}>
+                    About Us / Company Bio
+                  </label>
+                  <textarea
+                    className="fi"
+                    rows={4}
+                    value={aboutForm.aboutText}
+                    onChange={e => setAboutForm(p => ({ ...p, aboutText: e.target.value }))}
+                    placeholder="Write a brief overview about your company's mission, values, and work culture..."
+                    style={{
+                      width: "100%", padding: "12px 14px", borderRadius: 12, border: "1px solid var(--bdr)",
+                      background: "var(--card2)", color: "var(--txt)", fontSize: 13, lineHeight: 1.6,
+                      boxSizing: "border-box", resize: "vertical", fontFamily: "inherit"
+                    }}
+                  />
+                </div>
               </div>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: "var(--txt)" }}>Company Overview & Bio</h3>
-                <p style={{ margin: "2px 0 0", fontSize: 11, color: "var(--txt3)" }}>Visible in the Hero section of the Employee About Page</p>
+
+              {/* Card 2: Workplace Guidelines & Policies */}
+              <div className="l-card" style={{
+                background: "var(--card)", border: "1px solid rgba(91,94,244,0.16)",
+                borderRadius: 22, padding: "24px 22px", boxShadow: "var(--sh)"
+              }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
+                  <div style={{ width: 38, height: 38, borderRadius: 12, background: "rgba(91,94,244,0.14)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>
+                    📋
+                  </div>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 900, color: "var(--txt)" }}>Employee Guidelines & Work Policies</h3>
+                    <p style={{ margin: "2px 0 0", fontSize: 11.5, color: "var(--txt3)" }}>Rules, check-in discipline, and office culture guidelines</p>
+                  </div>
+                </div>
+
+                {/* Preset Rule Quick-Add Buttons */}
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+                  {[
+                    { label: "🕙 Office Timings", rule: "Office Timings: Arrive by 9:30 AM. Grace period is 15 minutes." },
+                    { label: "✅ Check-In Rules", rule: "Check-In Rules: Punch-in on the portal immediately upon entering the office." },
+                    { label: "🍽️ Lunch Break", rule: "Lunch Break: 1:00 PM to 2:00 PM. Mark lunch out and return promptly." },
+                    { label: "📅 Leave Notice", rule: "Leave Applications: Submit planned leave requests at least 3 days in advance." },
+                    { label: "💻 Remote Protocol", rule: "Remote Work: Ensure high-speed internet and availability on company chat." }
+                  ].map(preset => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        setAboutForm(p => ({
+                          ...p,
+                          instructions: p.instructions ? `${p.instructions.trim()}\n${preset.rule}` : preset.rule
+                        }));
+                      }}
+                      style={{
+                        fontSize: 11, fontWeight: 800, padding: "4px 10px", borderRadius: 10,
+                        border: "1px solid rgba(91,94,244,0.2)", background: "rgba(91,94,244,0.06)",
+                        color: "var(--ac)", cursor: "pointer", transition: "all .15s ease"
+                      }}
+                      onMouseEnter={e => { e.currentTarget.style.background = "rgba(91,94,244,0.14)"; }}
+                      onMouseLeave={e => { e.currentTarget.style.background = "rgba(91,94,244,0.06)"; }}
+                    >
+                      + {preset.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div>
+                  <textarea
+                    className="fi"
+                    rows={8}
+                    value={aboutForm.instructions}
+                    onChange={e => setAboutForm(p => ({ ...p, instructions: e.target.value }))}
+                    placeholder={"Rule Title: Rule Description\nOffice Arrival: Please arrive by 9:30 AM.\nCheck-In Rules: Mark punch-in on portal immediately.\nLunch Break: Mark lunch return accurately."}
+                    style={{
+                      width: "100%", padding: "12px 14px", borderRadius: 12, border: "1px solid var(--bdr)",
+                      background: "var(--card2)", color: "var(--txt)", fontSize: 13, lineHeight: 1.6,
+                      boxSizing: "border-box", resize: "vertical", fontFamily: "inherit"
+                    }}
+                  />
+                  <div style={{ fontSize: 11, color: "var(--txt3)", marginTop: 8 }}>
+                    💡 Tip: Format each rule as <strong style={{ color: "var(--txt)" }}>Rule Title: Explanation</strong> (1 rule per line). It will be transformed into sleek visual cards on the Employee About Page.
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 14, marginBottom: 14 }}>
-              <div>
-                <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase" }}>Company Name</label>
-                <input
-                  className="fi"
-                  value={aboutForm.companyName}
-                  onChange={e => setAboutForm(p => ({ ...p, companyName: e.target.value }))}
-                  placeholder="e.g. Acme Corp"
-                  style={{ width: "100%", padding: "10px 12px", borderRadius: 10, boxSizing: "border-box" }}
-                />
-              </div>
-              <div>
-                <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase" }}>Tagline / Slogan</label>
-                <input
-                  className="fi"
-                  value={aboutForm.tagline}
-                  onChange={e => setAboutForm(p => ({ ...p, tagline: e.target.value }))}
-                  placeholder="e.g. Innovating the Future of Tech"
-                  style={{ width: "100%", padding: "10px 12px", borderRadius: 10, boxSizing: "border-box" }}
-                />
-              </div>
-            </div>
+            {/* ── RIGHT COLUMN: Contact Hub, Live Preview & Save ── */}
+            <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
+              {/* Card 3: Contact & Location Info */}
+              <div className="l-card" style={{
+                background: "var(--card)", border: "1px solid rgba(91,94,244,0.16)",
+                borderRadius: 22, padding: "24px 22px", boxShadow: "var(--sh)"
+              }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18 }}>
+                  <div style={{ width: 38, height: 38, borderRadius: 12, background: "rgba(91,94,244,0.14)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>
+                    📍
+                  </div>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 900, color: "var(--txt)" }}>Contact & Location Hub</h3>
+                    <p style={{ margin: "2px 0 0", fontSize: 11.5, color: "var(--txt3)" }}>Official company website, address, and HR support</p>
+                  </div>
+                </div>
 
-            <div style={{ marginBottom: 14 }}>
-              <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase" }}>Industry / Domain</label>
-              <input
-                className="fi"
-                value={aboutForm.industry}
-                onChange={e => setAboutForm(p => ({ ...p, industry: e.target.value }))}
-                placeholder="e.g. Information Technology & Services, Manufacturing, Healthcare"
-                style={{ width: "100%", padding: "10px 12px", borderRadius: 10, boxSizing: "border-box" }}
-              />
-            </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                  <div>
+                    <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase", letterSpacing: ".05em" }}>
+                      🌐 Official Website URL
+                    </label>
+                    <input
+                      className="fi"
+                      value={aboutForm.website}
+                      onChange={e => setAboutForm(p => ({ ...p, website: e.target.value }))}
+                      placeholder="e.g. https://www.acme.com"
+                      style={{ width: "100%", padding: "10px 14px", borderRadius: 12, border: "1px solid var(--bdr)", background: "var(--card2)", color: "var(--txt)", fontSize: 13, fontWeight: 700, boxSizing: "border-box" }}
+                    />
+                  </div>
 
-            <div>
-              <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase" }}>About Us Description</label>
-              <textarea
-                className="fi"
-                rows={4}
-                value={aboutForm.aboutText}
-                onChange={e => setAboutForm(p => ({ ...p, aboutText: e.target.value }))}
-                placeholder="Write a brief overview about your company's mission, values, and work culture..."
-                style={{ width: "100%", padding: "10px 12px", borderRadius: 10, boxSizing: "border-box", resize: "vertical", fontFamily: "inherit", fontSize: 13, lineHeight: 1.5 }}
-              />
+                  <div>
+                    <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase", letterSpacing: ".05em" }}>
+                      📍 Head Office Address
+                    </label>
+                    <input
+                      className="fi"
+                      value={aboutForm.location}
+                      onChange={e => setAboutForm(p => ({ ...p, location: e.target.value }))}
+                      placeholder="e.g. Cyber City, Hyderabad, India"
+                      style={{ width: "100%", padding: "10px 14px", borderRadius: 12, border: "1px solid var(--bdr)", background: "var(--card2)", color: "var(--txt)", fontSize: 13, fontWeight: 700, boxSizing: "border-box" }}
+                    />
+                  </div>
+
+                  <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 12 }}>
+                    <div>
+                      <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase", letterSpacing: ".05em" }}>
+                        📞 Support Phone
+                      </label>
+                      <input
+                        className="fi"
+                        value={aboutForm.phone}
+                        onChange={e => setAboutForm(p => ({ ...p, phone: e.target.value }))}
+                        placeholder="e.g. +91 9876543210"
+                        style={{ width: "100%", padding: "10px 14px", borderRadius: 12, border: "1px solid var(--bdr)", background: "var(--card2)", color: "var(--txt)", fontSize: 13, fontWeight: 700, boxSizing: "border-box" }}
+                      />
+                    </div>
+                    <div>
+                      <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase", letterSpacing: ".05em" }}>
+                        ✉️ HR Support Email
+                      </label>
+                      <input
+                        className="fi"
+                        value={aboutForm.email}
+                        onChange={e => setAboutForm(p => ({ ...p, email: e.target.value }))}
+                        placeholder="e.g. hr@acme.com"
+                        style={{ width: "100%", padding: "10px 14px", borderRadius: 12, border: "1px solid var(--bdr)", background: "var(--card2)", color: "var(--txt)", fontSize: 13, fontWeight: 700, boxSizing: "border-box" }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase", letterSpacing: ".05em" }}>
+                      ⏱️ Office Working Hours
+                    </label>
+                    <input
+                      className="fi"
+                      value={aboutForm.officeHours}
+                      onChange={e => setAboutForm(p => ({ ...p, officeHours: e.target.value }))}
+                      placeholder="e.g. Monday – Friday, 9:30 AM – 6:30 PM"
+                      style={{ width: "100%", padding: "10px 14px", borderRadius: 12, border: "1px solid var(--bdr)", background: "var(--card2)", color: "var(--txt)", fontSize: 13, fontWeight: 700, boxSizing: "border-box" }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 4: Real-time Live Employee Preview */}
+              <div className="l-card" style={{
+                background: "var(--card)", border: "1px solid rgba(91,94,244,0.16)",
+                borderRadius: 22, padding: "20px 20px", boxShadow: "var(--sh)"
+              }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={{ fontSize: 16 }}>👁️</span>
+                    <h4 style={{ margin: 0, fontSize: 14, fontWeight: 900, color: "var(--txt)" }}>Live Employee Preview</h4>
+                  </div>
+                  <span style={{ fontSize: 10, fontWeight: 800, color: "#22c55e", background: "rgba(34,197,94,0.12)", border: "1px solid rgba(34,197,94,0.25)", padding: "2px 8px", borderRadius: 99 }}>
+                    ● Real-Time
+                  </span>
+                </div>
+
+                {/* Mini Preview Box */}
+                <div style={{
+                  borderRadius: 18, padding: "18px 16px",
+                  background: "linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #4338ca 100%)",
+                  boxShadow: "0 10px 30px rgba(0,0,0,0.35)", overflow: "hidden", position: "relative"
+                }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10 }}>
+                    <div style={{
+                      width: 44, height: 44, borderRadius: 12, background: "#ffffff", padding: 3,
+                      display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, overflow: "hidden"
+                    }}>
+                      {user.companyLogo ? (
+                        <img src={user.companyLogo} alt="Logo" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+                      ) : (
+                        <span style={{ fontSize: 20 }}>🏢</span>
+                      )}
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 16, fontWeight: 900, color: "#fff", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {aboutForm.companyName || "Your Company Name"}
+                      </div>
+                      <div style={{ fontSize: 11, color: "rgba(255,255,255,0.75)", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {aboutForm.tagline || "Tagline & Slogan"}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+                    {aboutForm.industry && (
+                      <span style={{ fontSize: 9.5, color: "#fff", background: "rgba(255,255,255,0.12)", padding: "2px 8px", borderRadius: 99 }}>
+                        💼 {aboutForm.industry}
+                      </span>
+                    )}
+                    {aboutForm.officeHours && (
+                      <span style={{ fontSize: 9.5, color: "#fff", background: "rgba(255,255,255,0.12)", padding: "2px 8px", borderRadius: 99 }}>
+                        ⏱️ {aboutForm.officeHours}
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{ fontSize: 11.5, color: "rgba(255,255,255,0.85)", lineHeight: 1.45, maxHeight: 60, overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {aboutForm.aboutText || "Company bio and mission statement will be displayed here..."}
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 5: Sticky Save Action Bar */}
+              <div style={{
+                background: "var(--card)", border: "1px solid rgba(91,94,244,0.2)",
+                borderRadius: 22, padding: "20px", boxShadow: "0 8px 32px rgba(91,94,244,0.15)",
+                display: "flex", flexDirection: "column", gap: 12
+              }}>
+                <button
+                  className="btn btn-p"
+                  style={{
+                    width: "100%", padding: "14px 20px", borderRadius: 14,
+                    background: "linear-gradient(135deg, #4f46e5, #6366f1)", color: "#fff",
+                    fontSize: 14, fontWeight: 900, cursor: aboutLoading ? "wait" : "pointer",
+                    boxShadow: "0 4px 20px rgba(79,70,229,0.35)", border: "none",
+                    display: "flex", alignItems: "center", justifyContent: "center", gap: 8
+                  }}
+                  onClick={saveAboutDetails}
+                  disabled={aboutLoading}
+                >
+                  {aboutLoading ? "Saving & Syncing..." : "💾 Save Company About & Guidelines"}
+                </button>
+                <div style={{ fontSize: 11, color: "var(--txt3)", textAlign: "center", lineHeight: 1.4 }}>
+                  ⚡ Live Sync: Automatically updates all employee dashboards and delivers a real-time notification.
+                </div>
+              </div>
             </div>
           </div>
-
-          {/* Section 2: Contact & Office Info */}
-          <div className="l-card" style={{
-            background: "var(--card)", border: "1px solid rgba(91,94,244,0.16)",
-            borderRadius: 20, padding: "22px 20px", boxShadow: "var(--sh)"
-          }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
-              <div style={{ width: 34, height: 34, borderRadius: 10, background: "rgba(91,94,244,0.14)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>
-                📍
-              </div>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: "var(--txt)" }}>Contact & Location Details</h3>
-                <p style={{ margin: "2px 0 0", fontSize: 11, color: "var(--txt3)" }}>Official office location, website, phone, and HR email</p>
-              </div>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 14, marginBottom: 14 }}>
-              <div>
-                <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase" }}>Official Website URL</label>
-                <input
-                  className="fi"
-                  value={aboutForm.website}
-                  onChange={e => setAboutForm(p => ({ ...p, website: e.target.value }))}
-                  placeholder="e.g. https://www.acme.com"
-                  style={{ width: "100%", padding: "10px 12px", borderRadius: 10, boxSizing: "border-box" }}
-                />
-              </div>
-              <div>
-                <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase" }}>Head Office Address / Location</label>
-                <input
-                  className="fi"
-                  value={aboutForm.location}
-                  onChange={e => setAboutForm(p => ({ ...p, location: e.target.value }))}
-                  placeholder="e.g. Cyber City, Hyderabad, India"
-                  style={{ width: "100%", padding: "10px 12px", borderRadius: 10, boxSizing: "border-box" }}
-                />
-              </div>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 14, marginBottom: 14 }}>
-              <div>
-                <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase" }}>Support / Contact Phone</label>
-                <input
-                  className="fi"
-                  value={aboutForm.phone}
-                  onChange={e => setAboutForm(p => ({ ...p, phone: e.target.value }))}
-                  placeholder="e.g. +91 9876543210"
-                  style={{ width: "100%", padding: "10px 12px", borderRadius: 10, boxSizing: "border-box" }}
-                />
-              </div>
-              <div>
-                <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase" }}>HR / Official Support Email</label>
-                <input
-                  className="fi"
-                  value={aboutForm.email}
-                  onChange={e => setAboutForm(p => ({ ...p, email: e.target.value }))}
-                  placeholder="e.g. hr@acme.com"
-                  style={{ width: "100%", padding: "10px 12px", borderRadius: 10, boxSizing: "border-box" }}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="fl" style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase" }}>Office Working Hours / Shift Timings</label>
-              <input
-                className="fi"
-                value={aboutForm.officeHours}
-                onChange={e => setAboutForm(p => ({ ...p, officeHours: e.target.value }))}
-                placeholder="e.g. Monday – Friday, 9:30 AM – 6:30 PM"
-                style={{ width: "100%", padding: "10px 12px", borderRadius: 10, boxSizing: "border-box" }}
-              />
-            </div>
-          </div>
-
-          {/* Section 3: Employee Guidelines & Instructions */}
-          <div className="l-card" style={{
-            background: "var(--card)", border: "1px solid rgba(91,94,244,0.16)",
-            borderRadius: 20, padding: "22px 20px", boxShadow: "var(--sh)"
-          }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
-              <div style={{ width: 34, height: 34, borderRadius: 10, background: "rgba(91,94,244,0.14)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16 }}>
-                📋
-              </div>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: "var(--txt)" }}>Employee Guidelines & Policies</h3>
-                <p style={{ margin: "2px 0 0", fontSize: 11, color: "var(--txt3)" }}>Custom instructions, punch-in discipline rules, and leave guidelines (1 rule per line: <code style={{ color: "var(--ac)" }}>Title: Description</code>)</p>
-              </div>
-            </div>
-
-            <div>
-              <textarea
-                className="fi"
-                rows={7}
-                value={aboutForm.instructions}
-                onChange={e => setAboutForm(p => ({ ...p, instructions: e.target.value }))}
-                placeholder={"Office Arrival: Please arrive by 9:30 AM.\nCheck-In Rules: Mark punch-in on portal immediately.\nLunch Break: Mark lunch return accurately.\nLeave Requests: Apply 2 days in advance."}
-                style={{ width: "100%", padding: "12px 14px", borderRadius: 12, boxSizing: "border-box", resize: "vertical", fontFamily: "inherit", fontSize: 13, lineHeight: 1.6 }}
-              />
-              <div style={{ fontSize: 11, color: "var(--txt3)", marginTop: 6 }}>
-                Tip: Format each guideline as <strong style={{ color: "var(--txt)" }}>Rule Title: Explanation</strong> so it renders as a sleek card on the Employee About Page!
-              </div>
-            </div>
-          </div>
-
-          {/* Save Button */}
-          <button
-            className="btn btn-p"
-            style={{
-              padding: "14px 24px", borderRadius: 14,
-              background: "linear-gradient(135deg, #4f46e5, #6366f1)", color: "#fff",
-              fontSize: 14, fontWeight: 900, cursor: aboutLoading ? "wait" : "pointer",
-              boxShadow: "0 4px 20px rgba(79,70,229,0.35)", border: "none",
-              display: "flex", alignItems: "center", justifyContent: "center", gap: 8
-            }}
-            onClick={saveAboutDetails}
-            disabled={aboutLoading}
-          >
-            {aboutLoading ? "Saving & Syncing..." : "💾 Save Company About & Guidelines"}
-          </button>
         </div>
       )}
 
