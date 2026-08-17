@@ -182,6 +182,20 @@ await query(`ALTER TABLE attendance ADD CONSTRAINT attendance_tenant_unique UNIQ
   await query(`CREATE INDEX IF NOT EXISTS idx_users_tenant_role ON users ("tenantId", role)`);
   await query(`CREATE INDEX IF NOT EXISTS idx_leaves_tenant_emp ON leaves ("tenantId", "employeeId")`);
 
+  await query(`
+    CREATE TABLE IF NOT EXISTS portal_notifications_status (
+      id            TEXT PRIMARY KEY,
+      "tenantId"    TEXT NOT NULL,
+      "userId"      TEXT NOT NULL,
+      "notifKey"    TEXT NOT NULL,
+      "isRead"      BOOLEAN DEFAULT false,
+      "isDismissed" BOOLEAN DEFAULT false,
+      "updatedAt"   TIMESTAMPTZ DEFAULT NOW(),
+      UNIQUE("tenantId", "userId", "notifKey")
+    )
+  `);
+  await query(`CREATE INDEX IF NOT EXISTS idx_notif_status_user ON portal_notifications_status ("tenantId", "userId")`);
+
   console.log('✅ Tables ready');
   await seedUsers();
 };
@@ -529,14 +543,32 @@ app.post('/api/auth/portal-sso', auth, async (req, res) => {
   } catch (e) { res.status(500).json({ msg: e.message }); }
 });
 
-// Change password
-app.put('/api/auth/change-password', auth, adminOnly, async (req, res) => {
+// Change password (available to both admin and employee, updates plainPassword so admin view stays synced)
+app.put('/api/auth/change-password', auth, async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
-    if (!newPassword || newPassword.length < 6) return res.status(400).json({ msg: 'Min 6 characters' });
+    if (!newPassword || newPassword.length < 4) return res.status(400).json({ msg: 'Password must be at least 4 characters.' });
     const r = await query('SELECT * FROM users WHERE id=$1 AND "tenantId"=$2', [req.user.id, req.user.tenantId]);
-    if (!bcrypt.compareSync(currentPassword, r.rows[0].password)) return res.status(400).json({ msg: 'Current password is incorrect' });
-    await query('UPDATE users SET password=$1 WHERE id=$2 AND "tenantId"=$3', [bcrypt.hashSync(newPassword, 10), req.user.id, req.user.tenantId]);
+    if (!r.rows.length) return res.status(404).json({ msg: 'User not found.' });
+
+    if (!bcrypt.compareSync(currentPassword, r.rows[0].password)) {
+      return res.status(400).json({ msg: 'Current password is incorrect.' });
+    }
+
+    const hashed = bcrypt.hashSync(newPassword, 10);
+    const encPass = encrypt(newPassword);
+
+    // Update in users table (and plainPassword so admin dashboard shows the latest updated password!)
+    await query(
+      'UPDATE users SET password=$1, "plainPassword"=$2 WHERE id=$3 AND "tenantId"=$4',
+      [hashed, encPass, req.user.id, req.user.tenantId]
+    );
+    // Also sync in portal_users if present
+    await query(
+      'UPDATE portal_users SET password=$1, "plainPassword"=$2 WHERE id=$3 AND "tenantId"=$4',
+      [hashed, encPass, req.user.id, req.user.tenantId]
+    ).catch(() => {});
+
     res.json({ msg: 'Password changed successfully' });
   } catch (e) { res.status(500).json({ msg: e.message }); }
 });
@@ -567,17 +599,19 @@ app.put('/api/auth/change-email', auth, adminOnly, async (req, res) => {
   } catch (e) { res.status(500).json({ msg: e.message }); }
 });
 
-// Change photo
-app.put('/api/auth/change-photo', auth, adminOnly, async (req, res) => {
+// Change photo (available to both admin and employee)
+app.put('/api/auth/change-photo', auth, async (req, res) => {
   try {
     const { photo } = req.body;
     if (photo === '' || photo === null || photo === undefined) {
       await query('UPDATE users SET photo=NULL WHERE id=$1 AND "tenantId"=$2', [req.user.id, req.user.tenantId]);
+      await query('UPDATE portal_users SET photo=NULL WHERE id=$1 AND "tenantId"=$2', [req.user.id, req.user.tenantId]).catch(() => {});
       return res.json({ msg: 'Photo removed.', photo: null });
     }
     if (typeof photo !== 'string' || !photo.startsWith('data:image/')) return res.status(400).json({ msg: 'Invalid image.' });
-    if (photo.length > 4 * 1024 * 1024) return res.status(400).json({ msg: 'Image too large.' });
+    if (photo.length > 5 * 1024 * 1024) return res.status(400).json({ msg: 'Image too large. Max 5MB.' });
     await query('UPDATE users SET photo=$1 WHERE id=$2 AND "tenantId"=$3', [photo, req.user.id, req.user.tenantId]);
+    await query('UPDATE portal_users SET photo=$1 WHERE id=$2 AND "tenantId"=$3', [photo, req.user.id, req.user.tenantId]).catch(() => {});
     res.json({ msg: 'Photo updated.', photo });
   } catch (e) { res.status(500).json({ msg: e.message }); }
 });
@@ -1331,6 +1365,626 @@ app.get('/api/analytics/top-performers', auth, adminOnly, async (req, res) => {
   } catch (e) { res.status(500).json({ msg: e.message }); }
 });
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// NOTIFICATION ROUTES (Real-time Detection & Management)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+// GET /api/notifications — Intelligent Real-time Notifications Engine
+app.get('/api/notifications', auth, async (req, res) => {
+  try {
+    const tenantId = req.user.tenantId;
+    const userId = req.user.id;
+    const role = req.user.role || 'employee';
+    const today = getTodayStr();
+
+    // 1. Fetch user's notification statuses (read/dismissed)
+    const statusRes = await query(
+      'SELECT "notifKey", "isRead", "isDismissed" FROM portal_notifications_status WHERE "tenantId"=$1 AND "userId"=$2',
+      [tenantId, userId]
+    );
+    const statusMap = new Map();
+    statusRes.rows.forEach(r => {
+      statusMap.set(r.notifKey, { isRead: r.isRead, isDismissed: r.isDismissed });
+    });
+
+    const notifs = [];
+
+    if (role === 'admin') {
+      // A. Pending Leave Applications
+      const pendingLeaves = await query(
+        'SELECT * FROM leaves WHERE "tenantId"=$1 AND status=\'Pending\' ORDER BY "submittedAt" DESC',
+        [tenantId]
+      );
+      pendingLeaves.rows.forEach(l => {
+        const key = `leave_pending_${l.id}`;
+        const st = statusMap.get(key);
+        if (!st?.isDismissed) {
+          notifs.push({
+            id: key,
+            rawId: l.id,
+            type: 'leave',
+            category: 'leaves',
+            severity: 'info',
+            title: `New Leave Request: ${l.employeeName}`,
+            message: `${l.employeeName} (${l.employeeId}) applied for ${l.title || 'Leave'} from ${l.startDate} to ${l.endDate || l.startDate}. Reason: ${l.reason || 'None stated'}`,
+            employeeId: l.employeeId,
+            employeeName: l.employeeName,
+            time: l.submittedAt || today,
+            isRead: st?.isRead || false,
+            actionTarget: 'admin-leaves'
+          });
+        }
+      });
+
+      // B. Consecutive / Prolonged Absences (2 or more working days)
+      const empRes = await query(
+        'SELECT id, name, department FROM users WHERE role=\'employee\' AND "tenantId"=$1 AND status=\'active\'',
+        [tenantId]
+      );
+      const activeEmps = empRes.rows;
+
+      // Last 14 days attendance records
+      const fourteenDaysAgo = new Date();
+      fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
+      const startHistDate = fourteenDaysAgo.toISOString().split('T')[0];
+
+      const attRes = await query(
+        'SELECT "employeeId", date, status FROM attendance WHERE "tenantId"=$1 AND date>=$2 ORDER BY date DESC',
+        [tenantId, startHistDate]
+      );
+
+      // Group attendance by employee
+      const attByEmp = new Map();
+      attRes.rows.forEach(r => {
+        if (!attByEmp.has(r.employeeId)) attByEmp.set(r.employeeId, []);
+        attByEmp.get(r.employeeId).push(r);
+      });
+
+      // Also get approved leaves in the last 14 days
+      const appLeavesRes = await query(
+        'SELECT "employeeId", "startDate", "endDate" FROM leaves WHERE "tenantId"=$1 AND status=\'Approved\' AND "endDate">=$2',
+        [tenantId, startHistDate]
+      );
+      const isApprovedLeave = (empId, dateStr) => {
+        return appLeavesRes.rows.some(l => l.employeeId === empId && dateStr >= l.startDate && dateStr <= (l.endDate || l.startDate));
+      };
+
+      activeEmps.forEach(emp => {
+        const empRecords = attByEmp.get(emp.id) || [];
+        // Calculate consecutive absence streak from most recent working days
+        let streak = 0;
+        let lastDate = null;
+        for (const rec of empRecords) {
+          const dayOfWeek = new Date(rec.date + 'T00:00:00').getDay();
+          if (dayOfWeek === 0) continue; // Skip Sunday
+          if (isApprovedLeave(emp.id, rec.date)) break; // Was on approved leave, stop streak
+
+          if (rec.status === 'Absent') {
+            streak++;
+            if (!lastDate) lastDate = rec.date;
+          } else if (['Present', 'Late', 'Half Day'].includes(rec.status)) {
+            break; // Punch found, stop streak
+          }
+        }
+
+        if (streak >= 2) {
+          const key = `absence_${emp.id}_streak_${streak}`;
+          const st = statusMap.get(key);
+          if (!st?.isDismissed) {
+            notifs.push({
+              id: key,
+              rawId: emp.id,
+              type: 'absence_alert',
+              category: 'alerts',
+              severity: 'danger',
+              title: `Prolonged Absence: ${emp.name}`,
+              message: `${emp.name} (${emp.id}) has been absent for ${streak} consecutive working days without approved leave.`,
+              employeeId: emp.id,
+              employeeName: emp.name,
+              time: lastDate || today,
+              isRead: st?.isRead || false,
+              actionTarget: 'admin-attendance'
+            });
+          }
+        }
+      });
+
+      // C. Leave Overstay / Overdue Return (Approved leave ended in last 7 days, but employee marked absent / not returned)
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      const startOverstayDate = sevenDaysAgo.toISOString().split('T')[0];
+
+      const endedLeavesRes = await query(
+        'SELECT * FROM leaves WHERE "tenantId"=$1 AND status=\'Approved\' AND "endDate"<$2 AND "endDate">=$3 ORDER BY "endDate" DESC',
+        [tenantId, today, startOverstayDate]
+      );
+
+      endedLeavesRes.rows.forEach(l => {
+        const nextDay = new Date(l.endDate + 'T00:00:00');
+        nextDay.setDate(nextDay.getDate() + 1);
+        const nextDayStr = nextDay.toISOString().split('T')[0];
+
+        // Check if employee was absent after leave ended
+        const empRecords = attByEmp.get(l.employeeId) || [];
+        const absentAfterLeave = empRecords.filter(r => r.date >= nextDayStr && r.status === 'Absent' && new Date(r.date + 'T00:00:00').getDay() !== 0);
+
+        if (absentAfterLeave.length > 0) {
+          const key = `overstay_${l.id}_${l.employeeId}`;
+          const st = statusMap.get(key);
+          if (!st?.isDismissed) {
+            notifs.push({
+              id: key,
+              rawId: l.employeeId,
+              type: 'leave_overstay',
+              category: 'alerts',
+              severity: 'warning',
+              title: `Leave Overstay Alert: ${l.employeeName}`,
+              message: `${l.employeeName}'s approved leave ended on ${l.endDate}, but they have not reported to work (${absentAfterLeave.length} additional absent day${absentAfterLeave.length > 1 ? 's' : ''}).`,
+              employeeId: l.employeeId,
+              employeeName: l.employeeName,
+              time: absentAfterLeave[0]?.date || today,
+              isRead: st?.isRead || false,
+              actionTarget: 'admin-attendance'
+            });
+          }
+        }
+      });
+
+      // D. Today's Late Check-ins
+      const todayLateRes = await query(
+        'SELECT * FROM attendance WHERE "tenantId"=$1 AND date=$2 AND status=\'Late\' ORDER BY "checkIn" DESC',
+        [tenantId, today]
+      );
+      todayLateRes.rows.forEach(r => {
+        const key = `late_${r.id}`;
+        const st = statusMap.get(key);
+        if (!st?.isDismissed) {
+          notifs.push({
+            id: key,
+            rawId: r.employeeId,
+            type: 'late_arrival',
+            category: 'attendance',
+            severity: 'warning',
+            title: `Late Punch: ${r.employeeName}`,
+            message: `${r.employeeName} (${r.employeeId}) checked in late at ${r.checkIn} today.`,
+            employeeId: r.employeeId,
+            employeeName: r.employeeName,
+            time: r.checkIn ? `${today} ${r.checkIn}` : today,
+            isRead: st?.isRead || false,
+            actionTarget: 'admin-attendance'
+          });
+        }
+      });
+
+      // E. Today's Lunch Delay
+      const todayLunchLate = await query(
+        'SELECT * FROM attendance WHERE "tenantId"=$1 AND date=$2 AND "lunchLate"=true ORDER BY "lunchIn" DESC',
+        [tenantId, today]
+      );
+      todayLunchLate.rows.forEach(r => {
+        const key = `lunch_late_${r.id}`;
+        const st = statusMap.get(key);
+        if (!st?.isDismissed) {
+          notifs.push({
+            id: key,
+            rawId: r.employeeId,
+            type: 'lunch_overstay',
+            category: 'attendance',
+            severity: 'warning',
+            title: `Lunch Delay: ${r.employeeName}`,
+            message: `${r.employeeName} exceeded lunch break time (punched back at ${r.lunchIn}).`,
+            employeeId: r.employeeId,
+            employeeName: r.employeeName,
+            time: r.lunchIn ? `${today} ${r.lunchIn}` : today,
+            isRead: st?.isRead || false,
+            actionTarget: 'admin-attendance'
+          });
+        }
+      });
+    } else {
+      // ═════════════════════════════════════════════════════════════════════
+      // EMPLOYEE NOTIFICATIONS (Live Real-time Suite)
+      // ═════════════════════════════════════════════════════════════════════
+
+      // 1. Employee's Recent Leaves status updates (Approved / Rejected)
+      const myLeaves = await query(
+        'SELECT * FROM leaves WHERE "tenantId"=$1 AND "employeeId"=$2 ORDER BY "submittedAt" DESC LIMIT 15',
+        [tenantId, userId]
+      );
+      myLeaves.rows.forEach(l => {
+        if (l.status === 'Approved') {
+          const key = `emp_leave_${l.id}_approved`;
+          const st = statusMap.get(key);
+          if (!st?.isDismissed) {
+            notifs.push({
+              id: key,
+              rawId: l.id,
+              type: 'leave_approved',
+              category: 'leaves',
+              severity: 'success',
+              title: `🌴 Leave Approved: ${l.title || 'Leave'}`,
+              message: `Great news! Your leave request for ${l.title || 'Leave'} from ${l.startDate} to ${l.endDate || l.startDate} has been APPROVED by Admin.`,
+              time: l.submittedAt || today,
+              isRead: st?.isRead || false,
+              actionTarget: 'leave'
+            });
+          }
+        } else if (l.status === 'Rejected') {
+          const key = `emp_leave_${l.id}_rejected`;
+          const st = statusMap.get(key);
+          if (!st?.isDismissed) {
+            notifs.push({
+              id: key,
+              rawId: l.id,
+              type: 'leave_rejected',
+              category: 'leaves',
+              severity: 'danger',
+              title: `❌ Leave Request Rejected`,
+              message: `Your leave request for ${l.title || 'Leave'} (${l.startDate} to ${l.endDate || l.startDate}) was REJECTED by Admin.${l.rejectionReason ? ` Reason: ${l.rejectionReason}` : ''}`,
+              time: l.submittedAt || today,
+              isRead: st?.isRead || false,
+              actionTarget: 'leave'
+            });
+          }
+        }
+      });
+
+      // 2. Today's Attendance & Punch Event Notifications
+      const myTodayAtt = await query(
+        'SELECT * FROM attendance WHERE "tenantId"=$1 AND "employeeId"=$2 AND date=$3',
+        [tenantId, userId, today]
+      );
+
+      const ist = new Date(new Date().getTime() + (5.5 * 60 * 60 * 1000));
+      const currentMins = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+      const isSunday = ist.getUTCDay() === 0;
+
+      if (myTodayAtt.rows.length > 0) {
+        const r = myTodayAtt.rows[0];
+
+        // A. Checked in On-Time
+        if (r.status === 'Present' && r.checkIn) {
+          const key = `emp_checkin_${r.id}`;
+          const st = statusMap.get(key);
+          if (!st?.isDismissed) {
+            notifs.push({
+              id: key,
+              rawId: r.id,
+              type: 'punch_in',
+              category: 'attendance',
+              severity: 'success',
+              title: `✅ Checked In Successfully`,
+              message: `You clocked in on time today at ${r.checkIn}. Have a wonderful and productive day!`,
+              time: `${today} ${r.checkIn}`,
+              isRead: st?.isRead || false,
+              actionTarget: 'history'
+            });
+          }
+        }
+
+        // B. Checked in Late
+        if (r.status === 'Late') {
+          const key = `emp_late_${r.id}`;
+          const st = statusMap.get(key);
+          if (!st?.isDismissed) {
+            notifs.push({
+              id: key,
+              rawId: r.id,
+              type: 'late_arrival',
+              category: 'attendance',
+              severity: 'warning',
+              title: '⏰ Late Arrival Notice',
+              message: `You checked in at ${r.checkIn} today (marked as Late). Standard shift starts at 09:30 AM.`,
+              time: r.checkIn ? `${today} ${r.checkIn}` : today,
+              isRead: st?.isRead || false,
+              actionTarget: 'history'
+            });
+          }
+        }
+
+        // C. Half Day status
+        if (r.status === 'Half Day') {
+          const key = `emp_halfday_${r.id}`;
+          const st = statusMap.get(key);
+          if (!st?.isDismissed) {
+            notifs.push({
+              id: key,
+              rawId: r.id,
+              type: 'half_day',
+              category: 'attendance',
+              severity: 'warning',
+              title: '⏱️ Half Day Attendance',
+              message: `Your attendance for today has been recorded as Half Day.`,
+              time: r.checkIn ? `${today} ${r.checkIn}` : today,
+              isRead: st?.isRead || false,
+              actionTarget: 'history'
+            });
+          }
+        }
+
+        // D. Lunch Overstay
+        if (r.lunchLate) {
+          const key = `emp_lunch_late_${r.id}`;
+          const st = statusMap.get(key);
+          if (!st?.isDismissed) {
+            notifs.push({
+              id: key,
+              rawId: r.id,
+              type: 'lunch_overstay',
+              category: 'attendance',
+              severity: 'warning',
+              title: '🍽️ Lunch Delay Notice',
+              message: `You exceeded your lunch break duration today (punched back at ${r.lunchIn}).`,
+              time: r.lunchIn ? `${today} ${r.lunchIn}` : today,
+              isRead: st?.isRead || false,
+              actionTarget: 'history'
+            });
+          }
+        }
+
+        // E. Checked Out Completed
+        if (r.checkOut) {
+          const key = `emp_checkout_${r.id}`;
+          const st = statusMap.get(key);
+          if (!st?.isDismissed) {
+            notifs.push({
+              id: key,
+              rawId: r.id,
+              type: 'punch_out',
+              category: 'attendance',
+              severity: 'info',
+              title: '🏁 Shift Clocked Out',
+              message: `You clocked out successfully at ${r.checkOut}. Total hours recorded: ${r.totalHours || 'Complete'}.`,
+              time: `${today} ${r.checkOut}`,
+              isRead: st?.isRead || false,
+              actionTarget: 'history'
+            });
+          }
+        }
+
+        // F. Clock-out Reminder (Past 5:30 PM and not yet clocked out)
+        if (r.checkIn && !r.checkOut && currentMins >= 1050) { // 1050 mins = 17:30 IST (5:30 PM)
+          const key = `emp_punchout_reminder_${today}`;
+          const st = statusMap.get(key);
+          if (!st?.isDismissed) {
+            notifs.push({
+              id: key,
+              rawId: r.id,
+              type: 'punch_out_reminder',
+              category: 'attendance',
+              severity: 'warning',
+              title: '⏳ Shift Complete — Punch Out Reminder',
+              message: 'Your shift hours for today are ending. Please remember to clock out before heading home!',
+              time: today,
+              isRead: st?.isRead || false,
+              actionTarget: 'attendance'
+            });
+          }
+        }
+
+        // G. Marked Absent Today
+        if (r.status === 'Absent' && !isSunday) {
+          const key = `emp_absent_${today}`;
+          const st = statusMap.get(key);
+          if (!st?.isDismissed) {
+            notifs.push({
+              id: key,
+              rawId: r.id,
+              type: 'absence_alert',
+              category: 'alerts',
+              severity: 'danger',
+              title: '⚠️ Marked Absent Today',
+              message: `You have been marked Absent for today (${today}) as no punch was recorded before 10:30 AM.`,
+              time: today,
+              isRead: st?.isRead || false,
+              actionTarget: 'history'
+            });
+          }
+        }
+      } else if (!isSunday && currentMins >= 630) {
+        // Not checked in and past 10:30 AM
+        const key = `emp_missed_punch_${today}`;
+        const st = statusMap.get(key);
+        if (!st?.isDismissed) {
+          notifs.push({
+            id: key,
+            rawId: userId,
+            type: 'absence_alert',
+            category: 'alerts',
+            severity: 'danger',
+            title: '⚠️ Punch In Pending / Absent',
+            message: 'You have not checked in for today yet. Please punch in or submit a leave application.',
+            time: today,
+            isRead: st?.isRead || false,
+            actionTarget: 'attendance'
+          });
+        }
+      }
+
+      // 3. Sunday Vacation Notice
+      if (isSunday) {
+        const key = `emp_sunday_${today}`;
+        const st = statusMap.get(key);
+        if (!st?.isDismissed) {
+          notifs.push({
+            id: key,
+            rawId: userId,
+            type: 'vacation',
+            category: 'attendance',
+            severity: 'info',
+            title: '🌴 Sunday Vacation',
+            message: 'Sunday holiday auto-marked. Enjoy your weekend rest day!',
+            time: today,
+            isRead: st?.isRead || false,
+            actionTarget: 'history'
+          });
+        }
+      }
+
+      // 4. Monthly Attendance Rate Milestone / Warning
+      const monthStart = today.substring(0, 7) + '-01';
+      const myMonthAtt = await query(
+        `SELECT
+          COUNT(*) FILTER (WHERE status='Present') as present,
+          COUNT(*) FILTER (WHERE status='Late') as late,
+          COUNT(*) FILTER (WHERE status='Half Day') as halfday,
+          COUNT(*) FILTER (WHERE status='Absent') as absent,
+          COUNT(*) as total_days
+         FROM attendance
+         WHERE "tenantId"=$1 AND "employeeId"=$2 AND date>=$3 AND date<=$4`,
+        [tenantId, userId, monthStart, today]
+      );
+      if (myMonthAtt.rows.length > 0) {
+        const row = myMonthAtt.rows[0];
+        const pres = parseInt(row.present || 0);
+        const lte = parseInt(row.late || 0);
+        const dayOfMonth = parseInt(today.split('-')[2]);
+
+        if (dayOfMonth >= 5) {
+          const rate = Math.round(((pres + lte) / dayOfMonth) * 100);
+          if (rate >= 90) {
+            const key = `emp_milestone_${today.substring(0, 7)}_good`;
+            const st = statusMap.get(key);
+            if (!st?.isDismissed) {
+              notifs.push({
+                id: key,
+                rawId: userId,
+                type: 'milestone',
+                category: 'alerts',
+                severity: 'success',
+                title: `🏆 Attendance Milestone: ${rate}%`,
+                message: `Excellent consistency! Your attendance rate this month is ${rate}%. Keep up the wonderful performance!`,
+                time: today,
+                isRead: st?.isRead || false,
+                actionTarget: 'history'
+              });
+            }
+          } else if (rate < 75) {
+            const key = `emp_milestone_${today.substring(0, 7)}_low`;
+            const st = statusMap.get(key);
+            if (!st?.isDismissed) {
+              notifs.push({
+                id: key,
+                rawId: userId,
+                type: 'absence_alert',
+                category: 'alerts',
+                severity: 'danger',
+                title: `⚠️ Low Attendance Alert (${rate}%)`,
+                message: `Your monthly attendance is currently ${rate}%, which is below the 75% requirement. Please check your punch history.`,
+                time: today,
+                isRead: st?.isRead || false,
+                actionTarget: 'history'
+              });
+            }
+          }
+        }
+      }
+    }
+
+    // Sort by unread first, then date/time descending
+    notifs.sort((a, b) => {
+      if (a.isRead !== b.isRead) return a.isRead ? 1 : -1;
+      return String(b.time || '').localeCompare(String(a.time || ''));
+    });
+
+    const unreadCount = notifs.filter(n => !n.isRead).length;
+    const summary = {
+      total: notifs.length,
+      unread: unreadCount,
+      alerts: notifs.filter(n => n.category === 'alerts').length,
+      leaves: notifs.filter(n => n.category === 'leaves').length,
+      attendance: notifs.filter(n => n.category === 'attendance').length
+    };
+
+    res.json({ notifications: notifs, unreadCount, summary });
+  } catch (e) {
+    res.status(500).json({ msg: e.message });
+  }
+});
+
+// PUT /api/notifications/:key/read — Mark single notification as read
+app.put('/api/notifications/:key/read', auth, async (req, res) => {
+  try {
+    const tenantId = req.user.tenantId;
+    const userId = req.user.id;
+    const notifKey = req.params.key;
+    const id = `${tenantId}_${userId}_${notifKey}`.slice(0, 80);
+
+    await query(
+      `INSERT INTO portal_notifications_status (id, "tenantId", "userId", "notifKey", "isRead", "updatedAt")
+       VALUES ($1, $2, $3, $4, true, NOW())
+       ON CONFLICT ("tenantId", "userId", "notifKey")
+       DO UPDATE SET "isRead" = true, "updatedAt" = NOW()`,
+      [id, tenantId, userId, notifKey]
+    );
+
+    res.json({ success: true, notifKey });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// PUT /api/notifications/read-all — Mark all active notifications as read
+app.put('/api/notifications/read-all', auth, async (req, res) => {
+  try {
+    const tenantId = req.user.tenantId;
+    const userId = req.user.id;
+    const { keys = [] } = req.body;
+
+    for (const key of keys) {
+      const id = `${tenantId}_${userId}_${key}`.slice(0, 80);
+      await query(
+        `INSERT INTO portal_notifications_status (id, "tenantId", "userId", "notifKey", "isRead", "updatedAt")
+         VALUES ($1, $2, $3, $4, true, NOW())
+         ON CONFLICT ("tenantId", "userId", "notifKey")
+         DO UPDATE SET "isRead" = true, "updatedAt" = NOW()`,
+        [id, tenantId, userId, key]
+      );
+    }
+
+    res.json({ success: true, count: keys.length });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// DELETE /api/notifications/:key — Dismiss single notification
+app.delete('/api/notifications/:key', auth, async (req, res) => {
+  try {
+    const tenantId = req.user.tenantId;
+    const userId = req.user.id;
+    const notifKey = req.params.key;
+    const id = `${tenantId}_${userId}_${notifKey}`.slice(0, 80);
+
+    await query(
+      `INSERT INTO portal_notifications_status (id, "tenantId", "userId", "notifKey", "isRead", "isDismissed", "updatedAt")
+       VALUES ($1, $2, $3, $4, true, true, NOW())
+       ON CONFLICT ("tenantId", "userId", "notifKey")
+       DO UPDATE SET "isDismissed" = true, "isRead" = true, "updatedAt" = NOW()`,
+      [id, tenantId, userId, notifKey]
+    );
+
+    res.json({ success: true, notifKey });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
+
+// DELETE /api/notifications — Dismiss all notifications
+app.delete('/api/notifications', auth, async (req, res) => {
+  try {
+    const tenantId = req.user.tenantId;
+    const userId = req.user.id;
+    const { keys = [] } = req.body;
+
+    for (const key of keys) {
+      const id = `${tenantId}_${userId}_${key}`.slice(0, 80);
+      await query(
+        `INSERT INTO portal_notifications_status (id, "tenantId", "userId", "notifKey", "isRead", "isDismissed", "updatedAt")
+         VALUES ($1, $2, $3, $4, true, true, NOW())
+         ON CONFLICT ("tenantId", "userId", "notifKey")
+         DO UPDATE SET "isDismissed" = true, "isRead" = true, "updatedAt" = NOW()`,
+        [id, tenantId, userId, key]
+      );
+    }
+
+    res.json({ success: true, count: keys.length });
+  } catch (e) { res.status(500).json({ msg: e.message }); }
+});
 
 export const initPortalDB = initDB;
 export { checkAndMarkAbsent, checkAndMarkHalfDay };

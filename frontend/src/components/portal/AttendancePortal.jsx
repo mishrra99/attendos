@@ -65,6 +65,22 @@ const getTodayStr = () => { const n = new Date(); const ist = new Date(n.getTime
 const getTimeStr = () => { const n = new Date(); const ist = new Date(n.getTime() + (5.5 * 60 * 60 * 1000)); return `${String(ist.getUTCHours()).padStart(2, '0')}:${String(ist.getUTCMinutes()).padStart(2, '0')}`; };
 const fmtDate = (d) => { if (!d) return "—"; return new Date(d + "T00:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" }); };
 const fmtTime = (t) => { if (!t) return "—"; const [h, m] = t.split(":"); const hr = parseInt(h); return `${hr > 12 ? hr - 12 : hr || 12}:${m} ${hr >= 12 ? "PM" : "AM"}`; };
+const fmtRelativeTime = (t) => {
+  if (!t) return "Just now";
+  try {
+    const str = String(t);
+    const d = new Date(str.includes('T') ? str : (str.includes(' ') ? str.replace(' ', 'T') : str + 'T00:00:00'));
+    if (isNaN(d.getTime())) return t;
+    const diff = (Date.now() - d.getTime()) / 1000;
+    if (diff < 60) return "Just now";
+    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+    if (diff < 172800) return "Yesterday";
+    return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  } catch {
+    return t;
+  }
+};
 
 // ─── CSV DOWNLOAD HELPER ──────────────────────────────────────────────────────
 const downloadCSV = (rows, filename) => {
@@ -339,12 +355,49 @@ html { scroll-behavior:smooth; height:100%; }
   .fgrid { grid-template-columns:1fr !important; }
 }
 @media (max-width:500px) {
-  .tb-search { display:none !important; }
-  .topbar { padding:0 12px !important; }
+  .tb-search { min-width: 0 !important; }
+  .topbar { padding:0 10px !important; }
   .tb-logo { width:36px !important; height:36px !important; }
   .tb-name { font-size:15px !important; }
+  .global-search-wrap { margin: 0 6px !important; }
   .bottom-sparkline-row { grid-template-columns:repeat(2,1fr) !important; gap:8px !important; }
   .bottom-sparkline-row > div { padding:12px 10px !important; }
+}
+
+/* ── GLOBAL SEARCH RESPONSIVE ── */
+.tb-brand { flex-shrink: 0; }
+.tb-right { flex-shrink: 0; }
+.global-search-wrap { flex-shrink: 1; flex-grow: 1; min-width: 0; }
+.search-kb-hint { display: inline-block; }
+@media (max-width:480px) {
+  .search-kb-hint { display: none !important; }
+  .search-dropdown {
+    position: fixed !important;
+    left: 10px !important;
+    right: 10px !important;
+    top: 66px !important;
+    width: auto !important;
+    border-radius: 16px !important;
+    max-height: 60vh !important;
+    overflow-y: auto !important;
+    z-index: 9999 !important;
+  }
+}
+
+/* ── NOTIFICATION CENTER ── */
+@keyframes notifPulse {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239,68,68,0.7); }
+  70% { transform: scale(1.08); box-shadow: 0 0 0 6px rgba(239,68,68,0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239,68,68,0); }
+}
+.notif-badge-pulse {
+  animation: notifPulse 2s infinite cubic-bezier(0.4, 0, 0.6, 1);
+}
+.notif-item {
+  transition: all 0.2s ease;
+}
+.notif-item:hover {
+  transform: translateX(3px);
 }
 
 /* ── BOTTOM NAV ── */
@@ -1434,22 +1487,145 @@ function Fired({ onBack }) {
 }
 
 // ─── TOPBAR ───────────────────────────────────────────────────────────────────
-function Topbar({ user, dark, toggleDark, onLogout, onSettings, onCompanySettings, onSearch, emps = [], onNavigate }) {
+function Topbar({
+  user, dark, toggleDark, onLogout, onSettings, onCompanySettings, onSearch,
+  emps = [], onNavigate, onSelectEmployee,
+  notifications = [], unreadNotifsCount = 0, notifsSummary = {},
+  onMarkNotifRead, onMarkAllNotifsRead, onDismissNotif, onClearAllNotifs, onNotificationClick,
+  onUpdateUser, onRefreshNotifications
+}) {
   const [open, setOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifFilter, setNotifFilter] = useState("all");
   const [searchVal, setSearchVal] = useState("");
+  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' && window.innerWidth < 640);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+
+  // Password change state
+  const [pwdModalOpen, setPwdModalOpen] = useState(false);
+  const [pwdCurrent, setPwdCurrent] = useState("");
+  const [pwdNew, setPwdNew] = useState("");
+  const [pwdConfirm, setPwdConfirm] = useState("");
+  const [pwdShowCurrent, setPwdShowCurrent] = useState(false);
+  const [pwdShowNew, setPwdShowNew] = useState(false);
+  const [pwdShowConfirm, setPwdShowConfirm] = useState(false);
+  const [pwdLoading, setPwdLoading] = useState(false);
+  const [pwdMsg, setPwdMsg] = useState("");
+  const [pwdError, setPwdError] = useState("");
+  const [photoUploading, setPhotoUploading] = useState(false);
+
   const ref = useRef();
+  const notifRef = useRef();
   const searchRef = useRef();
+  const fileInputRef = useRef();
+
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      alert('Please select an image file (PNG, JPG, JPEG).');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Photo size must be less than 5MB.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      const base64 = ev.target.result;
+      const t = localStorage.getItem("ams_token");
+      try {
+        setPhotoUploading(true);
+        const res = await apiCall('/auth/change-photo', 'PUT', { photo: base64 }, t);
+        if (res && res.photo !== undefined) {
+          const updated = { ...user, photo: res.photo };
+          if (onUpdateUser) onUpdateUser(updated);
+          localStorage.setItem("ams_user", JSON.stringify(updated));
+          if (onRefreshNotifications) onRefreshNotifications();
+        }
+      } catch (err) {
+        alert(err.message || 'Failed to update photo.');
+      } finally {
+        setPhotoUploading(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemovePhoto = async () => {
+    const t = localStorage.getItem("ams_token");
+    try {
+      setPhotoUploading(true);
+      await apiCall('/auth/change-photo', 'PUT', { photo: null }, t);
+      const updated = { ...user, photo: null };
+      if (onUpdateUser) onUpdateUser(updated);
+      localStorage.setItem("ams_user", JSON.stringify(updated));
+      if (onRefreshNotifications) onRefreshNotifications();
+    } catch (err) {
+      alert(err.message || 'Failed to remove photo.');
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setPwdError("");
+    setPwdMsg("");
+    if (!pwdCurrent) {
+      setPwdError("Please enter your current password.");
+      return;
+    }
+    if (!pwdNew || pwdNew.length < 4) {
+      setPwdError("New password must be at least 4 characters long.");
+      return;
+    }
+    if (pwdNew !== pwdConfirm) {
+      setPwdError("New passwords do not match.");
+      return;
+    }
+
+    const t = localStorage.getItem("ams_token");
+    setPwdLoading(true);
+    try {
+      const res = await apiCall('/auth/change-password', 'PUT', { currentPassword: pwdCurrent, newPassword: pwdNew }, t);
+      setPwdMsg(res.msg || 'Password updated successfully!');
+      setPwdCurrent("");
+      setPwdNew("");
+      setPwdConfirm("");
+      if (onRefreshNotifications) onRefreshNotifications();
+      setTimeout(() => {
+        setPwdModalOpen(false);
+        setPwdMsg("");
+      }, 1600);
+    } catch (err) {
+      setPwdError(err.message || 'Failed to change password.');
+    } finally {
+      setPwdLoading(false);
+    }
+  };
 
   useEffect(() => {
     const h = e => {
       if (ref.current && !ref.current.contains(e.target)) setOpen(false);
-      if (searchRef.current && !searchRef.current.contains(e.target)) {
-        // outer click handler
+      if (notifRef.current && !notifRef.current.contains(e.target)) setNotifOpen(false);
+      if (searchRef.current && !searchRef.current.contains(e.target) && !isMobile) {
+        // close desktop search if clicked outside
       }
     };
+    const onResize = () => {
+      const mobile = window.innerWidth < 640;
+      setIsMobile(mobile);
+      if (!mobile) setMobileSearchOpen(false);
+    };
     document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, []);
+    window.addEventListener("resize", onResize);
+    return () => {
+      document.removeEventListener("mousedown", h);
+      window.removeEventListener("resize", onResize);
+    };
+  }, [isMobile]);
 
   const todayFormatted = new Date().toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
@@ -1461,269 +1637,983 @@ function Topbar({ user, dark, toggleDark, onLogout, onSettings, onCompanySetting
     const dept = (e.department || "").toLowerCase();
     const email = (e.email || "").toLowerCase();
     return name.includes(q) || id.includes(q) || dept.includes(q) || email.includes(q);
-  }).slice(0, 8);
+  }).slice(0, 10);
+
+  const handleSelectEmp = (emp) => {
+    setSearchVal("");
+    setMobileSearchOpen(false);
+    if (onSearch) onSearch("");
+    if (onSelectEmployee) {
+      onSelectEmployee(emp);
+    } else if (onNavigate) {
+      onNavigate("admin-attendance");
+    }
+  };
+
+  const handleCloseSearch = () => {
+    setSearchVal("");
+    setMobileSearchOpen(false);
+    if (onSearch) onSearch("");
+  };
 
   return (
-    <div className="topbar" style={{
-      position: "fixed", top: 0, left: 0, right: 0, zIndex: 200, height: 66,
-      background: dark ? "rgba(10, 13, 24, 0.85)" : "rgba(255, 255, 255, 0.92)",
-      backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
-      borderBottom: `1px solid ${dark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.08)"}`,
-      display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 22px",
-      boxShadow: dark ? "0 8px 32px rgba(0,0,0,0.5)" : "0 8px 32px rgba(91,94,244,0.08)"
-    }}>
-      {/* Brand & Logo */}
-      <div className="tb-brand" style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <div className={`tb-logo ${!user.companyLogo ? 'has-bg' : ''}`} style={{
-          width: 40, height: 40, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center",
-          overflow: "hidden", background: "linear-gradient(135deg,#5b5ef4,#818cf8)",
-          boxShadow: "0 4px 16px rgba(91,94,244,0.38)", border: "1px solid rgba(255,255,255,0.2)"
-        }}>
-          {user.companyLogo
-            ? <img src={user.companyLogo} alt="Logo" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-            : <div style={{ fontSize: 18, fontWeight: 900, color: "#fff", fontFamily: "'Inter', sans-serif" }}>A</div>}
-        </div>
-        <div>
-          <div style={{ fontSize: 16, fontWeight: 900, letterSpacing: "-0.03em", color: "var(--txt)", lineHeight: 1.1 }}>
-            {user.companyName || "AttendOS"}
-          </div>
-          <div style={{ fontSize: 10, fontWeight: 600, color: "var(--txt3)", letterSpacing: "0.02em" }}>
-            Smart Attendance System
-          </div>
-        </div>
-      </div>
-
-      {/* Global Search Bar (⌘K) — Rendered ONLY for Admin Dashboard */}
-      {user.role === "admin" && (
-        <div ref={searchRef} style={{ flex: 1, maxWidth: 420, margin: "0 24px", position: "relative" }}>
-          <div style={{
-            display: "flex", alignItems: "center", gap: 10,
-            background: dark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)",
-            border: `1px solid ${dark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)"}`,
-            borderRadius: 14, padding: "8px 14px", transition: "all 0.2s ease"
-          }}>
-            <Ic n="search" s={15} c="var(--txt3)" />
-            <input
-              type="text"
-              placeholder="Search employees by name, ID, or department..."
-              value={searchVal}
-              onChange={(e) => {
-                const val = e.target.value;
-                setSearchVal(val);
-                if (onSearch) onSearch(val);
-              }}
+    <>
+      <div className="topbar" style={{
+        position: "fixed", top: 0, left: 0, right: 0, zIndex: 200, height: 66,
+        background: dark ? "rgba(10, 13, 24, 0.88)" : "rgba(255, 255, 255, 0.94)",
+        backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
+        borderBottom: `1px solid ${dark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.08)"}`,
+        display: "flex", alignItems: "center", justifyContent: "space-between",
+        padding: isMobile ? "0 12px" : "0 22px",
+        boxShadow: dark ? "0 8px 32px rgba(0,0,0,0.5)" : "0 8px 32px rgba(91,94,244,0.08)"
+      }}>
+        {/* MOBILE FULL-WIDTH ACTIVE SEARCH BAR */}
+        {isMobile && mobileSearchOpen ? (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", height: "100%" }}>
+            <button
+              onClick={handleCloseSearch}
               style={{
-                background: "transparent", border: "none", outline: "none", width: "100%",
-                fontSize: 12, fontWeight: 600, color: "var(--txt)", fontFamily: "'Nunito', sans-serif"
+                width: 36, height: 36, borderRadius: 10, border: "none",
+                background: dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)",
+                color: "var(--txt)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+                flexShrink: 0
               }}
-            />
-            {searchVal ? (
-              <span
-                onClick={() => { setSearchVal(""); if (onSearch) onSearch(""); }}
-                style={{ fontSize: 12, cursor: "pointer", color: "var(--txt3)", fontWeight: 800 }}
-              >✕</span>
-            ) : (
-              <span style={{
-                fontSize: 10, fontWeight: 800, color: "var(--txt3)",
-                background: dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)",
-                border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
-                borderRadius: 6, padding: "2px 6px", fontFamily: "'JetBrains Mono', monospace", flexShrink: 0
-              }}>⌘K</span>
-            )}
-          </div>
-
-          {/* Floating Live Search Dropdown Popover */}
-          {searchVal.trim() !== "" && (
+              title="Close search"
+            >
+              <Ic n="x" s={16} />
+            </button>
             <div style={{
-              position: "absolute", top: "calc(100% + 8px)", left: 0, right: 0,
-              background: dark ? "rgba(15, 18, 33, 0.98)" : "#ffffff",
-              backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
-              border: `1px solid ${dark ? "rgba(123, 97, 255, 0.3)" : "rgba(226, 232, 240, 0.9)"}`,
-              borderRadius: 18, boxShadow: "0 20px 60px rgba(0,0,0,0.5)",
-              padding: "12px", zIndex: 1000, overflow: "hidden",
-              animation: "fadeUp 0.2s cubic-bezier(0.34,1.56,0.64,1)"
+              flex: 1, display: "flex", alignItems: "center", gap: 8,
+              background: dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)",
+              border: `1px solid ${dark ? "rgba(129,140,248,0.3)" : "rgba(91,94,244,0.25)"}`,
+              borderRadius: 14, padding: "8px 12px"
             }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8, padding: "0 4px" }}>
-                <span style={{ fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>
-                  Matching Employees ({matchingResults.length})
-                </span>
+              <Ic n="search" s={16} c="var(--ac)" />
+              <input
+                autoFocus
+                type="text"
+                placeholder="Search employees by name, ID, dept..."
+                value={searchVal}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSearchVal(val);
+                  if (onSearch) onSearch(val);
+                }}
+                style={{
+                  background: "transparent", border: "none", outline: "none", width: "100%",
+                  fontSize: 13, fontWeight: 700, color: "var(--txt)", fontFamily: "'Nunito', sans-serif"
+                }}
+              />
+              {searchVal ? (
                 <span
                   onClick={() => { setSearchVal(""); if (onSearch) onSearch(""); }}
-                  style={{ fontSize: 10, color: "var(--ac)", fontWeight: 700, cursor: "pointer" }}
-                >Close ✕</span>
+                  style={{ fontSize: 13, cursor: "pointer", color: "var(--txt3)", fontWeight: 900, padding: "2px 4px" }}
+                >✕</span>
+              ) : null}
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Brand & Logo */}
+            <div className="tb-brand" style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+              <div className={`tb-logo ${!user.companyLogo ? 'has-bg' : ''}`} style={{
+                width: isMobile ? 36 : 40, height: isMobile ? 36 : 40, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center",
+                overflow: "hidden", background: "linear-gradient(135deg,#5b5ef4,#818cf8)",
+                boxShadow: "0 4px 16px rgba(91,94,244,0.38)", border: "1px solid rgba(255,255,255,0.2)"
+              }}>
+                {user.companyLogo
+                  ? <img src={user.companyLogo} alt="Logo" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  : <div style={{ fontSize: isMobile ? 16 : 18, fontWeight: 900, color: "#fff", fontFamily: "'Inter', sans-serif" }}>A</div>}
+              </div>
+              <div>
+                <div style={{ fontSize: isMobile ? 15 : 16, fontWeight: 900, letterSpacing: "-0.03em", color: "var(--txt)", lineHeight: 1.1 }}>
+                  {user.companyName || "AttendOS"}
+                </div>
+                <div className="hide-mobile" style={{ fontSize: 10, fontWeight: 600, color: "var(--txt3)", letterSpacing: "0.02em" }}>
+                  Smart Attendance System
+                </div>
+              </div>
+            </div>
+
+            {/* Mobile Middle Search Trigger Pill */}
+            {isMobile && user.role === "admin" && (
+              <div
+                onClick={() => setMobileSearchOpen(true)}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  margin: "0 8px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  background: dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)",
+                  border: `1px solid ${dark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)"}`,
+                  borderRadius: 12,
+                  padding: "7px 10px",
+                  cursor: "pointer",
+                  color: "var(--txt3)",
+                  transition: "all 0.2s ease"
+                }}
+              >
+                <Ic n="search" s={14} c="var(--ac)" />
+                <span style={{ fontSize: 11, fontWeight: 700, color: "var(--txt3)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {searchVal ? searchVal : "Search..."}
+                </span>
+              </div>
+            )}
+
+            {/* Desktop Global Search Bar (⌘K) */}
+            {!isMobile && user.role === "admin" && (
+              <div ref={searchRef} className="global-search-wrap" style={{ flex: 1, maxWidth: 420, margin: "0 20px", position: "relative" }}>
+                <div style={{
+                  display: "flex", alignItems: "center", gap: 8,
+                  background: dark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.04)",
+                  border: `1px solid ${dark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)"}`,
+                  borderRadius: 14, padding: "8px 14px", transition: "all 0.2s ease"
+                }}>
+                  <Ic n="search" s={15} c="var(--txt3)" />
+                  <input
+                    type="text"
+                    placeholder="Search employees by name, ID, or department..."
+                    value={searchVal}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSearchVal(val);
+                      if (onSearch) onSearch(val);
+                    }}
+                    style={{
+                      background: "transparent", border: "none", outline: "none", width: "100%",
+                      fontSize: 12, fontWeight: 600, color: "var(--txt)", fontFamily: "'Nunito', sans-serif"
+                    }}
+                  />
+                  {searchVal ? (
+                    <span
+                      onClick={() => { setSearchVal(""); if (onSearch) onSearch(""); }}
+                      style={{ fontSize: 12, cursor: "pointer", color: "var(--txt3)", fontWeight: 800 }}
+                    >✕</span>
+                  ) : (
+                    <span style={{
+                      fontSize: 10, fontWeight: 800, color: "var(--txt3)",
+                      background: dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)",
+                      border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
+                      borderRadius: 6, padding: "2px 6px", fontFamily: "'JetBrains Mono', monospace", flexShrink: 0
+                    }}>⌘K</span>
+                  )}
+                </div>
+
+                {/* Desktop Search Dropdown Popover */}
+                {searchVal.trim() !== "" && (
+                  <div style={{
+                    position: "absolute", top: "calc(100% + 8px)", left: 0, right: 0,
+                    background: dark ? "rgba(15, 18, 33, 0.98)" : "#ffffff",
+                    backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
+                    border: `1px solid ${dark ? "rgba(123, 97, 255, 0.3)" : "rgba(226, 232, 240, 0.9)"}`,
+                    borderRadius: 18, boxShadow: "0 20px 60px rgba(0,0,0,0.5)",
+                    padding: "12px", zIndex: 1000, overflow: "hidden",
+                    animation: "fadeUp 0.2s cubic-bezier(0.34,1.56,0.64,1)"
+                  }}>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8, padding: "0 4px" }}>
+                      <span style={{ fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>
+                        Matching Employees ({matchingResults.length})
+                      </span>
+                      <span
+                        onClick={() => { setSearchVal(""); if (onSearch) onSearch(""); }}
+                        style={{ fontSize: 10, color: "var(--ac)", fontWeight: 700, cursor: "pointer" }}
+                      >Close ✕</span>
+                    </div>
+
+                    <div style={{ maxHeight: 280, overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
+                      {matchingResults.length > 0 ? (
+                        matchingResults.map(emp => (
+                          <div
+                            key={emp.id}
+                            onClick={() => handleSelectEmp(emp)}
+                            style={{
+                              display: "flex", alignItems: "center", gap: 10, padding: "8px 10px",
+                              borderRadius: 12, cursor: "pointer", transition: "all 0.15s ease",
+                              background: dark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)",
+                              border: `1px solid ${dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)"}`
+                            }}
+                            onMouseEnter={e => {
+                              e.currentTarget.style.background = dark ? "rgba(123,97,255,0.15)" : "rgba(91,94,244,0.08)";
+                              e.currentTarget.style.borderColor = "rgba(123,97,255,0.3)";
+                            }}
+                            onMouseLeave={e => {
+                              e.currentTarget.style.background = dark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)";
+                              e.currentTarget.style.borderColor = dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)";
+                            }}
+                          >
+                            <div style={{ width: 34, height: 34, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(129,140,248,0.3)" }}>
+                              {emp.photo
+                                ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                                : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900, color: "#fff" }}>{emp.avatar || emp.name?.slice(0, 2).toUpperCase()}</div>}
+                            </div>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: 12, fontWeight: 800, color: "var(--txt)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{emp.name}</div>
+                              <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace" }}>{emp.id} · {emp.department || "General"}</div>
+                            </div>
+                            <span style={{
+                              fontSize: 9, fontWeight: 800, padding: "2px 7px", borderRadius: 6,
+                              background: emp.status === "active" ? "rgba(0,229,168,0.15)" : "rgba(248,113,113,0.15)",
+                              color: emp.status === "active" ? "#00e5a8" : "#f87171",
+                              border: emp.status === "active" ? "1px solid rgba(0,229,168,0.3)" : "1px solid rgba(248,113,113,0.3)"
+                            }}>
+                              {emp.status || "active"}
+                            </span>
+                          </div>
+                        ))
+                      ) : (
+                        <div style={{ padding: "16px", textAlign: "center", color: "var(--txt3)", fontSize: 12 }}>
+                          🔍 No employees found for "{searchVal}"
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Right Navbar Controls */}
+            <div className="tb-right" style={{ display: "flex", alignItems: "center", gap: isMobile ? 6 : 10, flexShrink: 0 }}>
+              {/* Live Clock & Date Pill (Desktop only) */}
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", lineHeight: 1.2 }} className="hide-mobile">
+                <Clock />
+                <span style={{ fontSize: 10, fontWeight: 700, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", marginTop: 2 }}>
+                  {todayFormatted}
+                </span>
               </div>
 
-              <div style={{ maxHeight: 280, overflowY: "auto", display: "flex", flexDirection: "column", gap: 4 }}>
-                {matchingResults.length > 0 ? (
-                  matchingResults.map(emp => (
-                    <div
-                      key={emp.id}
-                      onClick={() => {
-                        setSearchVal("");
-                        if (onSearch) onSearch("");
-                        if (onNavigate) onNavigate("admin-employees");
-                      }}
-                      style={{
-                        display: "flex", alignItems: "center", gap: 10, padding: "8px 10px",
-                        borderRadius: 12, cursor: "pointer", transition: "all 0.15s ease",
-                        background: dark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)",
-                        border: `1px solid ${dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)"}`
-                      }}
-                      onMouseEnter={e => {
-                        e.currentTarget.style.background = dark ? "rgba(123,97,255,0.15)" : "rgba(91,94,244,0.08)";
-                        e.currentTarget.style.borderColor = "rgba(123,97,255,0.3)";
-                      }}
-                      onMouseLeave={e => {
-                        e.currentTarget.style.background = dark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)";
-                        e.currentTarget.style.borderColor = dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)";
-                      }}
-                    >
-                      <div style={{ width: 32, height: 32, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(129,140,248,0.3)" }}>
-                        {emp.photo
-                          ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                          : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 900, color: "#fff" }}>{emp.avatar || emp.name?.slice(0, 2).toUpperCase()}</div>}
+              {/* Theme Toggle Button */}
+              <button
+                className="icon-btn"
+                onClick={toggleDark}
+                title={dark ? "Switch to Light mode" : "Switch to Dark mode"}
+                style={{
+                  width: isMobile ? 34 : 38, height: isMobile ? 34 : 38, borderRadius: 12,
+                  border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
+                  background: dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)",
+                  color: dark ? "#fbbf24" : "#4f46e5", cursor: "pointer", transition: "all 0.2s ease"
+                }}
+              >
+                <Ic n={dark ? "sun" : "moon"} s={15} />
+              </button>
+
+              {/* Notification Bell Button & Real-time Dropdown */}
+              <div style={{ position: "relative" }} ref={notifRef}>
+                <button
+                  className="icon-btn"
+                  title="Notifications"
+                  onClick={() => setNotifOpen(x => !x)}
+                  style={{
+                    width: isMobile ? 34 : 38, height: isMobile ? 34 : 38, borderRadius: 12,
+                    border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
+                    background: notifOpen
+                      ? (dark ? "rgba(91,94,244,0.25)" : "rgba(91,94,244,0.15)")
+                      : (dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)"),
+                    color: notifOpen ? "var(--ac)" : "var(--txt2)", cursor: "pointer", transition: "all 0.2s ease",
+                    display: "flex", alignItems: "center", justifyContent: "center"
+                  }}
+                >
+                  <Ic n="bell" s={15} />
+                </button>
+                {unreadNotifsCount > 0 && (
+                  <span className="notif-badge-pulse" style={{
+                    position: "absolute", top: -3, right: -3,
+                    minWidth: 16, height: 16, borderRadius: 99,
+                    background: "linear-gradient(135deg, #ef4444, #dc2626)",
+                    color: "#fff", fontSize: 9, fontWeight: 900,
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                    padding: "0 4px", border: `2px solid ${dark ? "#0a0d18" : "#ffffff"}`,
+                    boxShadow: "0 0 10px rgba(239,68,68,0.7)", pointerEvents: "none"
+                  }}>
+                    {unreadNotifsCount > 99 ? '99+' : unreadNotifsCount}
+                  </span>
+                )}
+
+                {/* NOTIFICATIONS DROPDOWN PANEL */}
+                {notifOpen && (
+                  <div style={{
+                    position: "absolute", top: "calc(100% + 12px)",
+                    right: isMobile ? -55 : 0,
+                    width: isMobile ? "calc(100vw - 24px)" : 390,
+                    maxWidth: 420,
+                    background: dark ? "rgba(16, 20, 36, 0.98)" : "#ffffff",
+                    backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
+                    border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
+                    borderRadius: 22, boxShadow: "0 20px 60px rgba(0,0,0,0.55)",
+                    overflow: "hidden", zIndex: 9999
+                  }}>
+                    {/* Header */}
+                    <div style={{
+                      padding: "16px 18px 12px",
+                      borderBottom: `1px solid ${dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)"}`,
+                      background: dark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.01)",
+                      display: "flex", alignItems: "center", justifyContent: "space-between"
+                    }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <div style={{
+                          width: 28, height: 28, borderRadius: 8,
+                          background: "linear-gradient(135deg,rgba(91,94,244,0.2),rgba(129,140,248,0.15))",
+                          color: "var(--ac)", display: "flex", alignItems: "center", justifyContent: "center"
+                        }}>
+                          <Ic n="bell" s={14} />
+                        </div>
+                        <span style={{ fontSize: 15, fontWeight: 900, color: "var(--txt)" }}>Notifications</span>
+                        {unreadNotifsCount > 0 && (
+                          <span style={{
+                            fontSize: 10, fontWeight: 900, background: "rgba(239,68,68,0.15)",
+                            color: "#ef4444", border: "1px solid rgba(239,68,68,0.25)",
+                            padding: "1px 7px", borderRadius: 99
+                          }}>
+                            {unreadNotifsCount} new
+                          </span>
+                        )}
                       </div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 12, fontWeight: 800, color: "var(--txt)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{emp.name}</div>
-                        <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace" }}>{emp.id} · {emp.department || "General"}</div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        {unreadNotifsCount > 0 && (
+                          <button
+                            onClick={onMarkAllNotifsRead}
+                            style={{
+                              background: "none", border: "none", color: "var(--ac)",
+                              fontSize: 11, fontWeight: 800, cursor: "pointer", padding: "4px 6px",
+                              borderRadius: 6, transition: "background 0.2s"
+                            }}
+                            title="Mark all as read"
+                          >
+                            ✓ Read All
+                          </button>
+                        )}
+                        {notifications.length > 0 && (
+                          <button
+                            onClick={onClearAllNotifs}
+                            style={{
+                              background: "none", border: "none", color: "var(--txt3)",
+                              fontSize: 11, fontWeight: 800, cursor: "pointer", padding: "4px 6px",
+                              borderRadius: 6, transition: "background 0.2s"
+                            }}
+                            title="Clear all notifications"
+                          >
+                            🗑️ Clear
+                          </button>
+                        )}
                       </div>
-                      <span style={{
-                        fontSize: 9, fontWeight: 800, padding: "2px 7px", borderRadius: 6,
-                        background: emp.status === "active" ? "rgba(0,229,168,0.15)" : "rgba(248,113,113,0.15)",
-                        color: emp.status === "active" ? "#00e5a8" : "#f87171",
-                        border: emp.status === "active" ? "1px solid rgba(0,229,168,0.3)" : "1px solid rgba(248,113,113,0.3)"
-                      }}>
-                        {emp.status || "active"}
-                      </span>
                     </div>
-                  ))
-                ) : (
-                  <div style={{ padding: "16px", textAlign: "center", color: "var(--txt3)", fontSize: 12 }}>
-                    🔍 No employees found for "{searchVal}"
+
+                    {/* Filter Tabs */}
+                    <div style={{
+                      display: "flex", gap: 6, padding: "10px 14px",
+                      borderBottom: `1px solid ${dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)"}`,
+                      background: dark ? "rgba(0,0,0,0.2)" : "rgba(0,0,0,0.02)",
+                      overflowX: "auto"
+                    }}>
+                      {[
+                        { id: "all", label: "All", count: notifications.length },
+                        { id: "alerts", label: "🚨 Alerts", count: notifsSummary?.alerts || 0 },
+                        { id: "leaves", label: "📋 Leaves", count: notifsSummary?.leaves || 0 },
+                        { id: "attendance", label: "⏱️ Attendance", count: notifsSummary?.attendance || 0 },
+                      ].map(tab => (
+                        <button
+                          key={tab.id}
+                          onClick={() => setNotifFilter(tab.id)}
+                          style={{
+                            background: notifFilter === tab.id
+                              ? "var(--ac)"
+                              : (dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)"),
+                            color: notifFilter === tab.id ? "#ffffff" : "var(--txt2)",
+                            border: "none", padding: "4px 10px", borderRadius: 99,
+                            fontSize: 11, fontWeight: 800, cursor: "pointer",
+                            whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 4,
+                            transition: "all 0.2s ease"
+                          }}
+                        >
+                          <span>{tab.label}</span>
+                          <span style={{
+                            fontSize: 9, opacity: 0.8, background: notifFilter === tab.id ? "rgba(255,255,255,0.25)" : "transparent",
+                            padding: "0 4px", borderRadius: 99
+                          }}>
+                            {tab.count}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Notification Items List */}
+                    <div style={{ maxHeight: 380, overflowY: "auto", padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 }}>
+                      {(() => {
+                        const filtered = notifications.filter(n => notifFilter === "all" || n.category === notifFilter);
+                        if (filtered.length === 0) {
+                          return (
+                            <div style={{ textAlign: "center", padding: "36px 16px" }}>
+                              <div style={{ fontSize: 32, marginBottom: 8 }}>🎉</div>
+                              <div style={{ fontSize: 13, fontWeight: 900, color: "var(--txt)" }}>All Caught Up!</div>
+                              <div style={{ fontSize: 11, color: "var(--txt3)", marginTop: 2 }}>No notifications in this category.</div>
+                            </div>
+                          );
+                        }
+
+                        return filtered.map(n => {
+                          const iconConfig = {
+                            absence_alert: { icon: "🚨", bg: "rgba(239,68,68,0.14)", color: "#ef4444", border: "rgba(239,68,68,0.3)" },
+                            leave_overstay: { icon: "⚠️", bg: "rgba(245,158,11,0.14)", color: "#f59e0b", border: "rgba(245,158,11,0.3)" },
+                            leave: { icon: "📋", bg: "rgba(99,102,241,0.14)", color: "#6366f1", border: "rgba(99,102,241,0.3)" },
+                            late_arrival: { icon: "⏰", bg: "rgba(251,191,36,0.14)", color: "#fbbf24", border: "rgba(251,191,36,0.3)" },
+                            punch_in: { icon: "✅", bg: "rgba(34,197,94,0.14)", color: "#22c55e", border: "rgba(34,197,94,0.3)" },
+                            punch_out: { icon: "🏁", bg: "rgba(59,130,246,0.14)", color: "#3b82f6", border: "rgba(59,130,246,0.3)" },
+                            punch_out_reminder: { icon: "⏳", bg: "rgba(245,158,11,0.14)", color: "#f59e0b", border: "rgba(245,158,11,0.3)" },
+                            half_day: { icon: "⏱️", bg: "rgba(251,191,36,0.14)", color: "#fbbf24", border: "rgba(251,191,36,0.3)" },
+                            lunch_overstay: { icon: "🍽️", bg: "rgba(249,115,22,0.14)", color: "#f97316", border: "rgba(249,115,22,0.3)" },
+                            leave_approved: { icon: "🌴", bg: "rgba(34,197,94,0.14)", color: "#22c55e", border: "rgba(34,197,94,0.3)" },
+                            leave_rejected: { icon: "❌", bg: "rgba(239,68,68,0.14)", color: "#ef4444", border: "rgba(239,68,68,0.3)" },
+                            milestone: { icon: "🏆", bg: "rgba(234,179,8,0.14)", color: "#eab308", border: "rgba(234,179,8,0.3)" },
+                            vacation: { icon: "🏖️", bg: "rgba(168,85,247,0.14)", color: "#a855f7", border: "rgba(168,85,247,0.3)" }
+                          }[n.type] || { icon: "🔔", bg: "rgba(91,94,244,0.14)", color: "var(--ac)", border: "rgba(91,94,244,0.3)" };
+
+                          return (
+                            <div
+                              key={n.id}
+                              className="notif-item"
+                              style={{
+                                display: "flex", alignItems: "flex-start", gap: 10, padding: "10px 12px",
+                                borderRadius: 14,
+                                background: n.isRead
+                                  ? (dark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.015)")
+                                  : (dark ? "linear-gradient(135deg,rgba(91,94,244,0.14),rgba(129,140,248,0.06))" : "linear-gradient(135deg,rgba(91,94,244,0.08),rgba(129,140,248,0.04))"),
+                                border: n.isRead
+                                  ? (dark ? "1px solid rgba(255,255,255,0.05)" : "1px solid rgba(0,0,0,0.05)")
+                                  : "1px solid rgba(91,94,244,0.25)",
+                                cursor: "pointer", position: "relative"
+                              }}
+                              onClick={() => {
+                                if (onNotificationClick) onNotificationClick(n);
+                                setNotifOpen(false);
+                              }}
+                            >
+                              {/* Type Icon / Avatar */}
+                              <div style={{
+                                width: 36, height: 36, borderRadius: 10,
+                                background: iconConfig.bg, border: `1px solid ${iconConfig.border}`,
+                                display: "flex", alignItems: "center", justifyContent: "center",
+                                fontSize: 16, flexShrink: 0, marginTop: 2
+                              }}>
+                                {iconConfig.icon}
+                              </div>
+
+                              {/* Content */}
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4, marginBottom: 2 }}>
+                                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                                    <div style={{ fontSize: 12, fontWeight: 900, color: "var(--txt)", lineHeight: 1.2 }}>
+                                      {n.title}
+                                    </div>
+                                    {!n.isRead && (
+                                      <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#ef4444", flexShrink: 0, boxShadow: "0 0 6px #ef4444" }} />
+                                    )}
+                                  </div>
+                                  <span style={{ fontSize: 9.5, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", whiteSpace: "nowrap" }}>
+                                    {fmtRelativeTime(n.time)}
+                                  </span>
+                                </div>
+                                <div style={{ fontSize: 11, color: "var(--txt2)", lineHeight: 1.4, wordBreak: "break-word" }}>
+                                  {n.message}
+                                </div>
+                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 4 }}>
+                                  <span style={{ fontSize: 10, fontWeight: 800, color: "var(--ac)" }}>
+                                    View Details →
+                                  </span>
+                                  {/* Dismiss button */}
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (onDismissNotif) onDismissNotif(n.id);
+                                    }}
+                                    style={{
+                                      background: "none", border: "none", color: "var(--txt3)",
+                                      fontSize: 11, cursor: "pointer", padding: "1px 4px", borderRadius: 4
+                                    }}
+                                    title="Dismiss"
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        });
+                      })()}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* User Profile Dropdown Pill (Expanded on Mobile) */}
+              <div className="drop-wrap" ref={ref}>
+                <div
+                  className="tb-user"
+                  onClick={() => setOpen(x => !x)}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 7,
+                    padding: isMobile ? "4px 9px 4px 4px" : "5px 12px 5px 6px",
+                    borderRadius: 14, border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
+                    background: dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)",
+                    cursor: "pointer", transition: "all 0.2s ease", flexShrink: 0
+                  }}
+                >
+                  {user.photo
+                    ? <img src={user.photo} alt="av" style={{ width: 28, height: 28, borderRadius: "50%", objectFit: "cover", border: "1.5px solid var(--ac)", flexShrink: 0 }} />
+                    : <div className="tb-av" style={{ width: 28, height: 28, borderRadius: "50%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 900, flexShrink: 0 }}>{user.avatar}</div>}
+                  <div style={{ textAlign: "left", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+                    <div style={{
+                      fontSize: isMobile ? 11 : 12,
+                      fontWeight: 900,
+                      color: "var(--txt)",
+                      lineHeight: 1.15,
+                      maxWidth: isMobile ? 65 : 120,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap"
+                    }}>
+                      {user.name}
+                    </div>
+                    <div style={{
+                      fontSize: 8.5,
+                      color: "var(--txt3)",
+                      fontWeight: 700,
+                      marginTop: 1,
+                      fontFamily: "'JetBrains Mono',monospace",
+                      lineHeight: 1
+                    }}>
+                      {user.role === "admin" ? "Admin" : user.id}
+                    </div>
+                  </div>
+                  <span style={{ fontSize: 9, color: "var(--txt3)", marginLeft: 1 }}>▾</span>
+                </div>
+
+                {/* REDESIGNED RESPONSIVE PROFILE DROPDOWN */}
+                {open && (
+                  <div className="drop-panel" style={{
+                    position: "absolute", top: "calc(100% + 12px)",
+                    right: isMobile ? -10 : 0,
+                    width: isMobile ? "calc(100vw - 28px)" : 320,
+                    maxWidth: 340,
+                    background: dark ? "rgba(16, 20, 36, 0.98)" : "#ffffff",
+                    backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
+                    border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
+                    borderRadius: 22, boxShadow: "0 20px 60px rgba(0,0,0,0.55)",
+                    overflow: "hidden", zIndex: 99999
+                  }}>
+                    {/* Hidden Photo Input */}
+                    <input
+                      type="file"
+                      ref={fileInputRef}
+                      style={{ display: "none" }}
+                      accept="image/*"
+                      onChange={handlePhotoUpload}
+                    />
+
+                    {/* Profile Header */}
+                    <div style={{
+                      padding: "18px 16px 14px",
+                      borderBottom: `1px solid ${dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)"}`,
+                      background: dark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.01)"
+                    }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                        {/* Avatar with Camera Badge */}
+                        <div style={{ position: "relative", flexShrink: 0 }}>
+                          {user.photo ? (
+                            <img
+                              src={user.photo}
+                              alt="av"
+                              style={{
+                                width: 52, height: 52, borderRadius: "50%",
+                                objectFit: "cover", border: "2px solid var(--ac)", display: "block"
+                              }}
+                            />
+                          ) : (
+                            <div style={{
+                              width: 52, height: 52, borderRadius: "50%",
+                              background: "linear-gradient(135deg,#5b5ef4,#818cf8)",
+                              display: "flex", alignItems: "center", justifyContent: "center",
+                              fontSize: 18, fontWeight: 900, color: "#fff", flexShrink: 0
+                            }}>
+                              {user.avatar}
+                            </div>
+                          )}
+                          <button
+                            onClick={() => fileInputRef.current?.click()}
+                            title="Change photo"
+                            style={{
+                              position: "absolute", bottom: -2, right: -2,
+                              width: 22, height: 22, borderRadius: "50%",
+                              background: "var(--ac)", border: `2px solid ${dark ? "#101424" : "#ffffff"}`,
+                              color: "#fff", display: "flex", alignItems: "center", justifyContent: "center",
+                              fontSize: 10, cursor: "pointer", boxShadow: "0 2px 6px rgba(0,0,0,0.4)"
+                            }}
+                          >
+                            📷
+                          </button>
+                        </div>
+
+                        {/* Name & Details */}
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{
+                            fontSize: 14, fontWeight: 900, color: "var(--txt)",
+                            overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap"
+                          }}>
+                            {user.name}
+                          </div>
+                          <div style={{
+                            fontSize: 11, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace",
+                            overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+                            marginTop: 1
+                          }} title={user.email}>
+                            {user.email}
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
+                            <span className={`bdg ${user.role === "admin" ? "b-pn" : "b-ac"}`} style={{ fontSize: 9.5, padding: "1px 7px", borderRadius: 99 }}>
+                              {user.role === "admin" ? "👑 Admin" : "👤 Employee"}
+                            </span>
+                            <span style={{ fontSize: 9.5, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace" }}>
+                              {user.id}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Photo management action pills */}
+                      <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
+                        <button
+                          onClick={() => fileInputRef.current?.click()}
+                          disabled={photoUploading}
+                          style={{
+                            flex: 1, padding: "5px 8px", borderRadius: 8,
+                            background: dark ? "rgba(91,94,244,0.15)" : "rgba(91,94,244,0.08)",
+                            border: "1px solid rgba(91,94,244,0.25)", color: "var(--ac)",
+                            fontSize: 11, fontWeight: 800, cursor: photoUploading ? "wait" : "pointer",
+                            display: "flex", alignItems: "center", justifyContent: "center", gap: 4
+                          }}
+                        >
+                          <span>📷</span> {photoUploading ? "Uploading..." : (user.photo ? "Change Photo" : "Upload Photo")}
+                        </button>
+                        {user.photo && (
+                          <button
+                            onClick={handleRemovePhoto}
+                            disabled={photoUploading}
+                            style={{
+                              padding: "5px 8px", borderRadius: 8,
+                              background: dark ? "rgba(239,68,68,0.15)" : "rgba(239,68,68,0.08)",
+                              border: "1px solid rgba(239,68,68,0.25)", color: "#ef4444",
+                              fontSize: 11, fontWeight: 800, cursor: photoUploading ? "wait" : "pointer"
+                            }}
+                            title="Remove photo"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Menu Items */}
+                    <div style={{ padding: "6px 8px" }}>
+                      {/* Password Change Button */}
+                      <div
+                        className="drop-item"
+                        onClick={() => { setPwdModalOpen(true); setOpen(false); }}
+                        style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", borderRadius: 10, cursor: "pointer", fontSize: 12.5, fontWeight: 800, color: "var(--txt)" }}
+                      >
+                        <span style={{ fontSize: 14 }}>🔐</span> Change Password
+                      </div>
+
+                      {user.role === "admin" ? (
+                        <>
+                          <div
+                            className="drop-item"
+                            onClick={() => { onSettings(); setOpen(false); }}
+                            style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", borderRadius: 10, cursor: "pointer", fontSize: 12.5, fontWeight: 800, color: "var(--txt)" }}
+                          >
+                            <Ic n="gear" s={14} /> Portal Settings
+                          </div>
+                          <div
+                            className="drop-item"
+                            onClick={() => { onCompanySettings(); setOpen(false); }}
+                            style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", borderRadius: 10, cursor: "pointer", fontSize: 12.5, fontWeight: 800, color: "var(--txt)" }}
+                          >
+                            <Ic n="briefcase" s={14} /> Company Branding
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div
+                            className="drop-item"
+                            onClick={() => { if (onNavigate) onNavigate("leave"); setOpen(false); }}
+                            style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", borderRadius: 10, cursor: "pointer", fontSize: 12.5, fontWeight: 800, color: "var(--txt)" }}
+                          >
+                            <span style={{ fontSize: 14 }}>🌴</span> My Leave Requests
+                          </div>
+                          <div
+                            className="drop-item"
+                            onClick={() => { if (onNavigate) onNavigate("history"); setOpen(false); }}
+                            style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", borderRadius: 10, cursor: "pointer", fontSize: 12.5, fontWeight: 800, color: "var(--txt)" }}
+                          >
+                            <span style={{ fontSize: 14 }}>⏱️</span> Punch & Attendance History
+                          </div>
+                        </>
+                      )}
+
+                      <div style={{ height: 1, background: dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)", margin: "4px 0" }} />
+
+                      <div
+                        className="drop-item red"
+                        onClick={onLogout}
+                        style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 12px", borderRadius: 10, cursor: "pointer", fontSize: 12.5, fontWeight: 800, color: "#f87171" }}
+                      >
+                        <Ic n="out" s={14} /> Sign Out
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
             </div>
-          )}
+          </>
+        )}
+      </div>
+
+      {/* ── CHANGE PASSWORD MODAL ── */}
+      {pwdModalOpen && (
+        <div style={{
+          position: "fixed", inset: 0, zIndex: 999999,
+          background: "rgba(0,0,0,0.7)", backdropFilter: "blur(8px)",
+          display: "flex", alignItems: "center", justifyContent: "center", padding: 16
+        }}>
+          <div style={{
+            background: dark ? "rgba(18, 22, 38, 0.98)" : "#ffffff",
+            border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
+            borderRadius: 24, padding: "26px 24px", width: "100%", maxWidth: 400,
+            boxShadow: "0 24px 64px rgba(0,0,0,0.6)", position: "relative"
+          }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 18 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <div style={{
+                  width: 36, height: 36, borderRadius: 10,
+                  background: "linear-gradient(135deg,rgba(91,94,244,0.2),rgba(129,140,248,0.15))",
+                  display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18
+                }}>
+                  🔐
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: "var(--txt)" }}>Change Password</h3>
+                  <p style={{ margin: "2px 0 0", fontSize: 11, color: "var(--txt3)" }}>Update your account security credentials</p>
+                </div>
+              </div>
+              <button
+                onClick={() => { setPwdModalOpen(false); setPwdError(""); setPwdMsg(""); }}
+                style={{ background: "none", border: "none", color: "var(--txt3)", fontSize: 18, cursor: "pointer", padding: "2px 6px" }}
+              >
+                ✕
+              </button>
+            </div>
+
+            {pwdError && (
+              <div style={{ padding: "8px 12px", borderRadius: 10, background: "rgba(239,68,68,0.12)", border: "1px solid rgba(239,68,68,0.25)", color: "#ef4444", fontSize: 12, fontWeight: 700, marginBottom: 12 }}>
+                ⚠️ {pwdError}
+              </div>
+            )}
+            {pwdMsg && (
+              <div style={{ padding: "8px 12px", borderRadius: 10, background: "rgba(34,197,94,0.12)", border: "1px solid rgba(34,197,94,0.25)", color: "#22c55e", fontSize: 12, fontWeight: 700, marginBottom: 12 }}>
+                ✅ {pwdMsg}
+              </div>
+            )}
+
+            <form onSubmit={handleChangePassword}>
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: "block", fontSize: 11, fontWeight: 800, color: "var(--txt2)", marginBottom: 6, textTransform: "uppercase", letterSpacing: ".05em" }}>
+                  Current Password
+                </label>
+                <div style={{ position: "relative" }}>
+                  <input
+                    type={pwdShowCurrent ? "text" : "password"}
+                    value={pwdCurrent}
+                    onChange={e => setPwdCurrent(e.target.value)}
+                    placeholder="Enter current password"
+                    required
+                    style={{
+                      width: "100%", padding: "10px 38px 10px 12px", borderRadius: 12,
+                      border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
+                      background: dark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.02)",
+                      color: "var(--txt)", fontSize: 13, outline: "none", boxSizing: "border-box"
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setPwdShowCurrent(!pwdShowCurrent)}
+                    style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", color: "var(--txt3)", cursor: "pointer" }}
+                  >
+                    {pwdShowCurrent ? "👁️" : "👁️‍🗨️"}
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: "block", fontSize: 11, fontWeight: 800, color: "var(--txt2)", marginBottom: 6, textTransform: "uppercase", letterSpacing: ".05em" }}>
+                  New Password
+                </label>
+                <div style={{ position: "relative" }}>
+                  <input
+                    type={pwdShowNew ? "text" : "password"}
+                    value={pwdNew}
+                    onChange={e => setPwdNew(e.target.value)}
+                    placeholder="Min 4 characters"
+                    required
+                    style={{
+                      width: "100%", padding: "10px 38px 10px 12px", borderRadius: 12,
+                      border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
+                      background: dark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.02)",
+                      color: "var(--txt)", fontSize: 13, outline: "none", boxSizing: "border-box"
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setPwdShowNew(!pwdShowNew)}
+                    style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", color: "var(--txt3)", cursor: "pointer" }}
+                  >
+                    {pwdShowNew ? "👁️" : "👁️‍🗨️"}
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ marginBottom: 20 }}>
+                <label style={{ display: "block", fontSize: 11, fontWeight: 800, color: "var(--txt2)", marginBottom: 6, textTransform: "uppercase", letterSpacing: ".05em" }}>
+                  Confirm New Password
+                </label>
+                <div style={{ position: "relative" }}>
+                  <input
+                    type={pwdShowConfirm ? "text" : "password"}
+                    value={pwdConfirm}
+                    onChange={e => setPwdConfirm(e.target.value)}
+                    placeholder="Re-enter new password"
+                    required
+                    style={{
+                      width: "100%", padding: "10px 38px 10px 12px", borderRadius: 12,
+                      border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
+                      background: dark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.02)",
+                      color: "var(--txt)", fontSize: 13, outline: "none", boxSizing: "border-box"
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setPwdShowConfirm(!pwdShowConfirm)}
+                    style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", color: "var(--txt3)", cursor: "pointer" }}
+                  >
+                    {pwdShowConfirm ? "👁️" : "👁️‍🗨️"}
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ display: "flex", gap: 10 }}>
+                <button
+                  type="button"
+                  onClick={() => { setPwdModalOpen(false); setPwdError(""); setPwdMsg(""); }}
+                  style={{
+                    flex: 1, padding: "10px", borderRadius: 12, border: `1px solid ${dark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.1)"}`,
+                    background: "none", color: "var(--txt2)", fontSize: 13, fontWeight: 800, cursor: "pointer"
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={pwdLoading}
+                  style={{
+                    flex: 2, padding: "10px", borderRadius: 12, border: "none",
+                    background: "linear-gradient(135deg, #4f46e5, #6366f1)", color: "#fff",
+                    fontSize: 13, fontWeight: 900, cursor: pwdLoading ? "wait" : "pointer",
+                    boxShadow: "0 4px 16px rgba(79,70,229,0.35)", display: "flex", alignItems: "center", justifyContent: "center", gap: 6
+                  }}
+                >
+                  {pwdLoading ? "Updating..." : "Update Password"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
-      {/* Right Navbar Controls */}
-      <div className="tb-right" style={{ display: "flex", alignItems: "center", gap: 14 }}>
-        {/* Live Clock & Date Pill */}
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", lineHeight: 1.2 }} className="hide-mobile">
-          <Clock />
-          <span style={{ fontSize: 10, fontWeight: 700, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", marginTop: 2 }}>
-            {todayFormatted}
-          </span>
-        </div>
-
-        {/* Theme Toggle Button */}
-        <button
-          className="icon-btn"
-          onClick={toggleDark}
-          title={dark ? "Switch to Light mode" : "Switch to Dark mode"}
-          style={{
-            width: 38, height: 38, borderRadius: 12,
-            border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
-            background: dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)",
-            color: dark ? "#fbbf24" : "#4f46e5", cursor: "pointer", transition: "all 0.2s ease"
-          }}
-        >
-          <Ic n={dark ? "sun" : "moon"} s={16} />
-        </button>
-
-        {/* Notification Bell Button */}
-        <div style={{ position: "relative" }}>
-          <button
-            className="icon-btn"
-            title="Notifications"
-            style={{
-              width: 38, height: 38, borderRadius: 12,
-              border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
-              background: dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)",
-              color: "var(--txt2)", cursor: "pointer", transition: "all 0.2s ease"
-            }}
-          >
-            <Ic n="bell" s={16} />
-          </button>
-          <span style={{
-            position: "absolute", top: -3, right: -3,
-            minWidth: 16, height: 16, borderRadius: 99,
-            background: "linear-gradient(135deg, #f87171, #dc2626)",
-            color: "#fff", fontSize: 9, fontWeight: 900,
-            display: "flex", alignItems: "center", justifyContent: "center",
-            padding: "0 3px", border: "2px solid var(--card)",
-            boxShadow: "0 0 8px rgba(248,113,113,0.6)"
-          }}>12</span>
-        </div>
-
-        {/* User Profile Dropdown Pill */}
-        <div className="drop-wrap" ref={ref}>
-          <div
-            className="tb-user"
-            onClick={() => setOpen(x => !x)}
-            style={{
-              display: "flex", alignItems: "center", gap: 10, padding: "5px 12px 5px 6px",
-              borderRadius: 14, border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
-              background: dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)",
-              cursor: "pointer", transition: "all 0.2s ease"
-            }}
-          >
-            {user.photo
-              ? <img src={user.photo} alt="av" style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover", border: "1px solid var(--ac)" }} />
-              : <div className="tb-av" style={{ width: 32, height: 32, borderRadius: "50%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900 }}>{user.avatar}</div>}
-            <div style={{ textAlign: "left" }} className="hide-mobile">
-              <div style={{ fontSize: 12, fontWeight: 900, color: "var(--txt)", lineHeight: 1.1 }}>{user.name}</div>
-              <div style={{ fontSize: 9, color: "var(--txt3)", fontWeight: 700, marginTop: 2 }}>{user.role === "admin" ? "Admin" : user.id}</div>
-            </div>
-            <span style={{ fontSize: 10, color: "var(--txt3)", marginLeft: 2 }}>▾</span>
+      {/* MOBILE FULL-SCREEN LIVE SEARCH DROPDOWN OVERLAY */}
+      {isMobile && mobileSearchOpen && (
+        <div style={{
+          position: "fixed", top: 66, left: 0, right: 0, bottom: 0,
+          background: dark ? "rgba(10, 13, 24, 0.97)" : "rgba(255, 255, 255, 0.98)",
+          backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
+          zIndex: 99999, overflowY: "auto", padding: "16px 14px 80px",
+          display: "flex", flexDirection: "column", gap: 8,
+          animation: "fadeUp 0.2s cubic-bezier(0.34,1.56,0.64,1)"
+        }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6, padding: "0 4px" }}>
+            <span style={{ fontSize: 11, fontWeight: 900, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>
+              {searchVal ? `Results (${matchingResults.length})` : "Active Employees"}
+            </span>
+            <span
+              onClick={handleCloseSearch}
+              style={{ fontSize: 12, color: "var(--ac)", fontWeight: 800, cursor: "pointer" }}
+            >Close ✕</span>
           </div>
 
-          {open && (
-            <div className="drop-panel" style={{
-              position: "absolute", top: "calc(100% + 10px)", right: 0, width: 230,
-              background: dark ? "rgba(20, 24, 42, 0.95)" : "#ffffff",
-              border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
-              borderRadius: 18, boxShadow: "0 16px 40px rgba(0,0,0,0.5)", overflow: "hidden", zIndex: 300
-            }}>
-              {/* Profile Header */}
-              <div className="drop-head" style={{ padding: "16px", borderBottom: `1px solid ${dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)"}`, background: dark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                  {user.photo
-                    ? <img src={user.photo} alt="av" style={{ width: 44, height: 44, borderRadius: "50%", objectFit: "cover", border: "2px solid var(--ac)" }} />
-                    : <div style={{ width: 44, height: 44, borderRadius: "50%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, fontWeight: 900, color: "#fff" }}>{user.avatar}</div>}
-                  <div>
-                    <div style={{ fontSize: 13, fontWeight: 900, color: "var(--txt)" }}>{user.name}</div>
-                    <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", marginTop: 2 }}>{user.email}</div>
-                    <div style={{ marginTop: 4 }}>
-                      <span className={`bdg ${user.role === "admin" ? "b-pn" : "b-ac"}`} style={{ fontSize: 9, padding: "2px 7px" }}>
-                        {user.role === "admin" ? "👑 Admin" : "👤 Employee"}
+          {matchingResults.length > 0 ? (
+            matchingResults.map(emp => (
+              <div
+                key={emp.id}
+                onClick={() => handleSelectEmp(emp)}
+                style={{
+                  display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12,
+                  padding: "12px 14px", borderRadius: 16, cursor: "pointer",
+                  background: dark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.02)",
+                  border: `1px solid ${dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`,
+                  boxShadow: "0 2px 8px rgba(0,0,0,0.04)", transition: "all 0.15s ease"
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flex: 1 }}>
+                  <div style={{ width: 42, height: 42, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(129,140,248,0.3)" }}>
+                    {emp.photo
+                      ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 900, color: "#fff" }}>{emp.avatar || emp.name?.slice(0, 2).toUpperCase()}</div>}
+                  </div>
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontSize: 14, fontWeight: 900, color: "var(--txt)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {emp.name}
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3, flexWrap: "wrap" }}>
+                      <span style={{ fontSize: 10, color: "var(--ac)", fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, background: "rgba(91,94,244,0.1)", padding: "1px 6px", borderRadius: 4 }}>
+                        {emp.id}
+                      </span>
+                      <span style={{ fontSize: 11, color: "var(--txt3)", fontWeight: 600 }}>
+                        {emp.department || "General"}
                       </span>
                     </div>
                   </div>
                 </div>
+
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                  <span style={{
+                    fontSize: 10, fontWeight: 800, padding: "3px 8px", borderRadius: 6,
+                    background: emp.status === "active" ? "rgba(0,229,168,0.15)" : "rgba(248,113,113,0.15)",
+                    color: emp.status === "active" ? "#00e5a8" : "#f87171",
+                    border: emp.status === "active" ? "1px solid rgba(0,229,168,0.3)" : "1px solid rgba(248,113,113,0.3)"
+                  }}>
+                    {emp.status || "active"}
+                  </span>
+                  <span style={{ color: "var(--txt3)", fontSize: 14, fontWeight: 800 }}>→</span>
+                </div>
               </div>
-              {/* Menu Items */}
-              {user.role === "admin" && (
-                <>
-                  <div className="drop-item" onClick={() => { onSettings(); setOpen(false); }}>
-                    <Ic n="gear" s={14} />Settings
-                  </div>
-                  <div className="drop-item" onClick={() => { onCompanySettings(); setOpen(false); }}>
-                    <Ic n="briefcase" s={14} />Company Settings
-                  </div>
-                </>
-              )}
-              <div className="drop-sep" style={{ height: 1, background: dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)", margin: "4px 0" }} />
-              <div className="drop-item red" onClick={onLogout} style={{ color: "#f87171" }}>
-                <Ic n="out" s={14} />Sign Out
-              </div>
+            ))
+          ) : (
+            <div style={{ padding: "36px 16px", textAlign: "center", color: "var(--txt3)" }}>
+              <div style={{ fontSize: 36, marginBottom: 8 }}>🔍</div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: "var(--txt)" }}>No employees found</div>
+              <div style={{ fontSize: 12, marginTop: 4, color: "var(--txt3)" }}>No matching results for "{searchVal}"</div>
             </div>
           )}
         </div>
-      </div>
-    </div>
+      )}
+    </>
   );
 }
 
@@ -3207,7 +4097,7 @@ function AboutPg({ user }) {
 }
 
 // ─── ADMIN DASHBOARD ──────────────────────────────────────────────────────────
-function AdminHome({ token, dk, onNavigate, searchQuery = "" }) {
+function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = null }) {
   const [att, setAtt] = useState([]);
   const [emps, setEmps] = useState([]);
   const [leaves, setLeaves] = useState([]);
@@ -3764,19 +4654,31 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "" }) {
             <tbody>
               {filteredAe.map((emp) => {
                 const r = tr.find(a => a.employeeId === emp.id);
+                const isHighlighted = highlightEmpId && (emp.id.toLowerCase() === highlightEmpId.toLowerCase() || emp.name?.toLowerCase().includes(highlightEmpId.toLowerCase()));
                 return (
-                  <tr key={emp.id} style={{ borderTop: `1px solid ${cardBorder}`, transition: "background .15s" }}
-                    onMouseEnter={e => e.currentTarget.style.background = dk ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)"}
-                    onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
+                  <tr key={emp.id} style={{
+                    borderTop: `1px solid ${cardBorder}`, transition: "all .15s",
+                    background: isHighlighted ? "linear-gradient(135deg,rgba(91,94,244,0.18),rgba(129,140,248,0.1))" : "transparent",
+                    boxShadow: isHighlighted ? "inset 0 0 0 2px var(--ac), 0 0 16px rgba(91,94,244,0.3)" : "none"
+                  }}
+                    onMouseEnter={e => e.currentTarget.style.background = isHighlighted ? "rgba(91,94,244,0.22)" : dk ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)"}
+                    onMouseLeave={e => e.currentTarget.style.background = isHighlighted ? "rgba(91,94,244,0.18)" : "transparent"}>
                     <td style={{ padding: "12px 18px" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        <div style={{ width: 36, height: 36, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(129,140,248,0.3)" }}>
+                        <div style={{ width: 36, height: 36, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: isHighlighted ? "2px solid var(--ac)" : "2px solid rgba(129,140,248,0.3)", boxShadow: isHighlighted ? "0 0 10px rgba(91,94,244,0.5)" : "none" }}>
                           {emp.photo
                             ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                             : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900, color: "#fff" }}>{emp.avatar}</div>}
                         </div>
                         <div>
-                          <div style={{ fontWeight: 800, fontSize: 13, color: "var(--txt)" }}>{emp.name}</div>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                            <div style={{ fontWeight: 800, fontSize: 13, color: "var(--txt)" }}>{emp.name}</div>
+                            {isHighlighted && (
+                              <span style={{ fontSize: 9, fontWeight: 900, background: "var(--ac)", color: "#fff", padding: "1px 5px", borderRadius: 4, textTransform: "uppercase" }}>
+                                ⭐ Selected
+                              </span>
+                            )}
+                          </div>
                           <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace" }}>{emp.id}</div>
                         </div>
                       </div>
@@ -3860,14 +4762,18 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "" }) {
 }
 
 // ─── ADMIN EMPLOYEES ──────────────────────────────────────────────────────────
-function AdminEmps({ token, planInfo }) {
-  const [emps, setEmps] = useState([]); const [att, setAtt] = useState([]); const [q, setQ] = useState("");
+function AdminEmps({ token, planInfo, highlightEmpId = null }) {
+  const [emps, setEmps] = useState([]); const [att, setAtt] = useState([]); const [q, setQ] = useState(highlightEmpId || "");
   const [showAdd, setShowAdd] = useState(false); const [firePop, setFirePop] = useState(null);
   const [delPop, setDelPop] = useState(null);
   const [enrollEmpPop, setEnrollEmpPop] = useState(null);
   const [ld, setLd] = useState(true); const [addErr, setAddErr] = useState(""); const [addOk, setAddOk] = useState("");
   const [form, setForm] = useState({ id: "", name: "", phone: "", password: "", department: "Engineering" });
   useEffect(() => { Promise.all([apiCall("/auth/employees", "GET", null, token), apiCall("/attendance", "GET", null, token)]).then(([e, a]) => { setEmps(e); setAtt(a); }).finally(() => setLd(false)); }, [token]);
+
+  useEffect(() => {
+    if (highlightEmpId) setQ(highlightEmpId);
+  }, [highlightEmpId]);
 
   const activeCount = emps.filter(e => e.status === "active").length;
   const limit = planInfo?.employeeLimit ?? -1;
@@ -3970,22 +4876,35 @@ function AdminEmps({ token, planInfo }) {
                 const pr = myA.filter(a => ["Present", "Late"].includes(a.status)).length;
                 const rate = myA.length ? Math.round((pr / myA.length) * 100) : 0;
                 const isFired = emp.status === "fired";
+                const isHighlighted = highlightEmpId && (emp.id.toLowerCase() === highlightEmpId.toLowerCase() || emp.name?.toLowerCase().includes(highlightEmpId.toLowerCase()));
                 const rateColor = rate >= 85 ? "var(--gr)" : rate >= 70 ? "var(--ye)" : "var(--re)";
                 return (
                   <tr key={emp.id}
-                    style={{ borderTop: "1px solid var(--bdr)", transition: "background .15s", opacity: isFired ? 0.6 : 1, background: isFired ? "rgba(248,113,113,0.03)" : "transparent" }}
-                    onMouseEnter={e => e.currentTarget.style.background = "rgba(91,94,244,0.05)"}
-                    onMouseLeave={e => e.currentTarget.style.background = isFired ? "rgba(248,113,113,0.03)" : "transparent"}>
+                    style={{
+                      borderTop: "1px solid var(--bdr)", transition: "all .15s",
+                      opacity: isFired ? 0.6 : 1,
+                      background: isHighlighted ? "linear-gradient(135deg,rgba(91,94,244,0.18),rgba(129,140,248,0.1))" : isFired ? "rgba(248,113,113,0.03)" : "transparent",
+                      boxShadow: isHighlighted ? "inset 0 0 0 2px var(--ac), 0 0 16px rgba(91,94,244,0.3)" : "none"
+                    }}
+                    onMouseEnter={e => e.currentTarget.style.background = isHighlighted ? "rgba(91,94,244,0.22)" : "rgba(91,94,244,0.05)"}
+                    onMouseLeave={e => e.currentTarget.style.background = isHighlighted ? "rgba(91,94,244,0.18)" : isFired ? "rgba(248,113,113,0.03)" : "transparent"}>
 
                     <td style={{ padding: "10px 14px" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        <div style={{ width: 34, height: 34, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: `2px solid ${isFired ? "rgba(248,113,113,0.35)" : "rgba(91,94,244,0.3)"}`, boxShadow: `0 0 0 3px ${isFired ? "rgba(248,113,113,0.08)" : "rgba(91,94,244,0.08)"}` }}>
+                        <div style={{ width: 34, height: 34, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: isHighlighted ? "2px solid var(--ac)" : `2px solid ${isFired ? "rgba(248,113,113,0.35)" : "rgba(91,94,244,0.3)"}`, boxShadow: isHighlighted ? "0 0 10px rgba(91,94,244,0.5)" : `0 0 0 3px ${isFired ? "rgba(248,113,113,0.08)" : "rgba(91,94,244,0.08)"}` }}>
                           {emp.photo
                             ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover", filter: isFired ? "grayscale(50%)" : "" }} />
                             : <div style={{ width: "100%", height: "100%", background: isFired ? "linear-gradient(135deg,#f87171,#dc2626)" : "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900, color: "#fff" }}>{emp.avatar}</div>}
                         </div>
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 800, fontSize: 13, opacity: isFired ? 0.5 : 1 }}>{emp.name}</div>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                            <div style={{ fontWeight: 800, fontSize: 13, opacity: isFired ? 0.5 : 1 }}>{emp.name}</div>
+                            {isHighlighted && (
+                              <span style={{ fontSize: 9, fontWeight: 900, background: "var(--ac)", color: "#fff", padding: "1px 5px", borderRadius: 4, textTransform: "uppercase" }}>
+                                ⭐ Selected
+                              </span>
+                            )}
+                          </div>
                           <div style={{ fontSize: 10, color: "var(--txt3)", maxWidth: 140, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{emp.email}</div>
                         </div>
                       </div>
@@ -4144,10 +5063,10 @@ function AdminEmps({ token, planInfo }) {
 }
 
 // ─── ADMIN ATTENDANCE ─────────────────────────────────────────────────────────
-function AdminAtt({ token }) {
+function AdminAtt({ token, initialEmpModal = null, highlightEmpId = null, onCloseEmpModal }) {
   const [att, setAtt] = useState([]);
   const [emps, setEmps] = useState([]);
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(highlightEmpId || "");
   const [df, setDf] = useState("");
   const [sf, setSf] = useState("");
   const [editM, setEditM] = useState(null);
@@ -4156,15 +5075,34 @@ function AdminAtt({ token }) {
   const [dlModal, setDlModal] = useState(false);
   const [dlEmp, setDlEmp] = useState("all");
   const [dlMonth, setDlMonth] = useState(() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; });
-  const [empModal, setEmpModal] = useState(null);
+  const [empModal, setEmpModal] = useState(initialEmpModal);
   const [delPop, setDelPop] = useState(null);
 
   useEffect(() => {
     Promise.all([
       apiCall("/attendance", "GET", null, token),
       apiCall("/auth/employees", "GET", null, token)
-    ]).then(([a, e]) => { setAtt(a); setEmps(e); }).finally(() => setLd(false));
+    ]).then(([a, e]) => {
+      setAtt(a);
+      setEmps(e);
+      if (initialEmpModal) {
+        const found = e.find(x => x.id === initialEmpModal.id) || initialEmpModal;
+        setEmpModal(found);
+      }
+    }).finally(() => setLd(false));
   }, [token]);
+
+  useEffect(() => {
+    if (initialEmpModal) {
+      setEmpModal(initialEmpModal);
+    }
+  }, [initialEmpModal]);
+
+  useEffect(() => {
+    if (highlightEmpId) {
+      setQ(highlightEmpId);
+    }
+  }, [highlightEmpId]);
 
   const doDownload = () => {
     const [yr, mo] = dlMonth.split("-");
@@ -4344,77 +5282,98 @@ function AdminAtt({ token }) {
           </div>
         </div>
         <div style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 6 }}>
-          {rows.map(r => (
-            <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 14, background: "linear-gradient(135deg,rgba(91,94,244,0.04),rgba(129,140,248,0.02))", border: "1px solid rgba(91,94,244,0.08)", transition: "all .2s" }}
-              onMouseEnter={e => { e.currentTarget.style.background = "linear-gradient(135deg,rgba(91,94,244,0.09),rgba(129,140,248,0.05))"; e.currentTarget.style.borderColor = "rgba(91,94,244,0.18)"; e.currentTarget.style.transform = "translateX(3px)"; }}
-              onMouseLeave={e => { e.currentTarget.style.background = "linear-gradient(135deg,rgba(91,94,244,0.04),rgba(129,140,248,0.02))"; e.currentTarget.style.borderColor = "rgba(91,94,244,0.08)"; e.currentTarget.style.transform = "none"; }}>
+          {rows.map(r => {
+            const isHighlighted = highlightEmpId && (r.employeeId.toLowerCase() === highlightEmpId.toLowerCase() || r.employeeName?.toLowerCase().includes(highlightEmpId.toLowerCase()));
+            return (
+              <div key={r.id} style={{
+                display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 14,
+                background: isHighlighted ? "linear-gradient(135deg,rgba(91,94,244,0.18),rgba(129,140,248,0.1))" : "linear-gradient(135deg,rgba(91,94,244,0.04),rgba(129,140,248,0.02))",
+                border: isHighlighted ? "2px solid var(--ac)" : "1px solid rgba(91,94,244,0.08)",
+                boxShadow: isHighlighted ? "0 0 20px rgba(91,94,244,0.35)" : "none",
+                transform: isHighlighted ? "scale(1.005)" : "none",
+                transition: "all .2s"
+              }}
+                onMouseEnter={e => { e.currentTarget.style.background = isHighlighted ? "linear-gradient(135deg,rgba(91,94,244,0.24),rgba(129,140,248,0.15))" : "linear-gradient(135deg,rgba(91,94,244,0.09),rgba(129,140,248,0.05))"; e.currentTarget.style.borderColor = "rgba(91,94,244,0.3)"; e.currentTarget.style.transform = "translateX(3px)"; }}
+                onMouseLeave={e => { e.currentTarget.style.background = isHighlighted ? "linear-gradient(135deg,rgba(91,94,244,0.18),rgba(129,140,248,0.1))" : "linear-gradient(135deg,rgba(91,94,244,0.04),rgba(129,140,248,0.02))"; e.currentTarget.style.borderColor = isHighlighted ? "var(--ac)" : "rgba(91,94,244,0.08)"; e.currentTarget.style.transform = isHighlighted ? "scale(1.005)" : "none"; }}>
 
-              {/* Avatar */}
-              <div style={{ width: 40, height: 40, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(91,94,244,0.2)", boxShadow: "0 2px 8px rgba(91,94,244,0.12)", cursor: "pointer" }}
-                onClick={() => setEmpModal(emps.find(e => e.id === r.employeeId) || { id: r.employeeId, name: r.employeeName, avatar: r.employeeName?.slice(0, 2).toUpperCase(), department: r.department })}>
-                {(() => { const emp = emps.find(e => e.id === r.employeeId); return emp?.photo ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 900, color: "#fff" }}>{emp?.avatar || "?"}</div>; })()}
-              </div>
-
-              {/* 2-row layout for rest */}
-              <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
-
-                {/* Row 1: Name + date + action buttons */}
-                <div style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 800, color: "var(--ac)", textDecoration: "underline dotted", cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                      onClick={() => setEmpModal(emps.find(e => e.id === r.employeeId) || { id: r.employeeId, name: r.employeeName, avatar: r.employeeName?.slice(0, 2).toUpperCase(), department: r.department })}>
-                      {r.employeeName}
-                    </div>
-                    <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {r.employeeId} · {fmtDate(r.date)}
-                    </div>
-                  </div>
-                  <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
-                    <button className="btn btn-s btn-xs" onClick={() => { setEditM(r); setEditF({ checkIn: r.checkIn || "", checkOut: r.checkOut || "", status: r.status }); }}><Ic n="edit" s={11} /></button>
-                    <button className="btn btn-d btn-xs" onClick={() => setDelPop(r)}><Ic n="trash" s={11} /></button>
-                  </div>
+                {/* Avatar */}
+                <div style={{ width: 40, height: 40, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: isHighlighted ? "2px solid var(--ac)" : "2px solid rgba(91,94,244,0.2)", boxShadow: isHighlighted ? "0 0 10px rgba(91,94,244,0.5)" : "0 2px 8px rgba(91,94,244,0.12)", cursor: "pointer" }}
+                  onClick={() => setEmpModal(emps.find(e => e.id === r.employeeId) || { id: r.employeeId, name: r.employeeName, avatar: r.employeeName?.slice(0, 2).toUpperCase(), department: r.department })}>
+                  {(() => { const emp = emps.find(e => e.id === r.employeeId); return emp?.photo ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 900, color: "#fff" }}>{emp?.avatar || "?"}</div>; })()}
                 </div>
 
-                {/* Row 2: Time pills + status */}
-                <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: r.checkIn ? "rgba(34,212,160,0.1)" : "rgba(255,255,255,0.03)", border: r.checkIn ? "1px solid rgba(34,212,160,0.22)" : "1px solid var(--bdr)", borderRadius: 8, padding: "4px 8px", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: r.checkIn ? "var(--gr)" : "var(--txt3)" }}>
-                    {r.checkIn && <span style={{ width: 5, height: 5, borderRadius: "50%", background: "var(--gr)", flexShrink: 0 }} />}
-                    {r.checkIn ? fmtTime(r.checkIn) : "—"}
-                  </span>
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: r.checkOut ? "rgba(248,113,113,0.1)" : "rgba(255,255,255,0.03)", border: r.checkOut ? "1px solid rgba(248,113,113,0.22)" : "1px solid var(--bdr)", borderRadius: 8, padding: "4px 8px", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: r.checkOut ? "var(--re)" : "var(--txt3)" }}>
-                    {r.checkOut && <span style={{ width: 5, height: 5, borderRadius: "50%", background: "var(--re)", flexShrink: 0 }} />}
-                    {r.checkOut ? fmtTime(r.checkOut) : "—"}
-                  </span>
-                  {r.lunchIn && (
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: r.lunchLate ? "rgba(251,191,36,0.1)" : "rgba(34,212,160,0.08)", border: r.lunchLate ? "1px solid rgba(251,191,36,0.22)" : "1px solid rgba(34,212,160,0.18)", borderRadius: 8, padding: "4px 8px", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: r.lunchLate ? "var(--ye)" : "var(--gr)" }}>
-                      🍽️ {fmtTime(r.lunchIn)}
-                      {r.lunchLate && <span className="bdg b-l" style={{ fontSize: 9, padding: "1px 5px", marginLeft: 2 }}>Late</span>}
+                {/* 2-row layout for rest */}
+                <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+
+                  {/* Row 1: Name + date + action buttons */}
+                  <div style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        <div style={{ fontSize: 13, fontWeight: 800, color: "var(--ac)", textDecoration: "underline dotted", cursor: "pointer", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                          onClick={() => setEmpModal(emps.find(e => e.id === r.employeeId) || { id: r.employeeId, name: r.employeeName, avatar: r.employeeName?.slice(0, 2).toUpperCase(), department: r.department })}>
+                          {r.employeeName}
+                        </div>
+                        {isHighlighted && (
+                          <span style={{ fontSize: 9, fontWeight: 900, background: "var(--ac)", color: "#fff", padding: "1px 6px", borderRadius: 6, textTransform: "uppercase", letterSpacing: ".04em" }}>
+                            ⭐ Selected
+                          </span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {r.employeeId} · {fmtDate(r.date)}
+                      </div>
+                    </div>
+                    <div style={{ display: "flex", gap: 4, flexShrink: 0 }}>
+                      <button className="btn btn-s btn-xs" onClick={() => { setEditM(r); setEditF({ checkIn: r.checkIn || "", checkOut: r.checkOut || "", status: r.status }); }}><Ic n="edit" s={11} /></button>
+                      <button className="btn btn-d btn-xs" onClick={() => setDelPop(r)}><Ic n="trash" s={11} /></button>
+                    </div>
+                  </div>
+
+                  {/* Row 2: Time pills + status */}
+                  <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: r.checkIn ? "rgba(34,212,160,0.1)" : "rgba(255,255,255,0.03)", border: r.checkIn ? "1px solid rgba(34,212,160,0.22)" : "1px solid var(--bdr)", borderRadius: 8, padding: "4px 8px", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: r.checkIn ? "var(--gr)" : "var(--txt3)" }}>
+                      {r.checkIn && <span style={{ width: 5, height: 5, borderRadius: "50%", background: "var(--gr)", flexShrink: 0 }} />}
+                      {r.checkIn ? fmtTime(r.checkIn) : "—"}
                     </span>
-                  )}
-                  <Bdg s={r.status} />
-                  {r.markedByAdmin && <span style={{ fontSize: 9, color: "var(--txt3)", fontWeight: 700 }}>admin</span>}
-                </div>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: r.checkOut ? "rgba(248,113,113,0.1)" : "rgba(255,255,255,0.03)", border: r.checkOut ? "1px solid rgba(248,113,113,0.22)" : "1px solid var(--bdr)", borderRadius: 8, padding: "4px 8px", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: r.checkOut ? "var(--re)" : "var(--txt3)" }}>
+                      {r.checkOut && <span style={{ width: 5, height: 5, borderRadius: "50%", background: "var(--re)", flexShrink: 0 }} />}
+                      {r.checkOut ? fmtTime(r.checkOut) : "—"}
+                    </span>
+                    {r.lunchIn && (
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: r.lunchLate ? "rgba(251,191,36,0.1)" : "rgba(34,212,160,0.08)", border: r.lunchLate ? "1px solid rgba(251,191,36,0.22)" : "1px solid rgba(34,212,160,0.18)", borderRadius: 8, padding: "4px 8px", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: r.lunchLate ? "var(--ye)" : "var(--gr)" }}>
+                        🍽️ {fmtTime(r.lunchIn)}
+                        {r.lunchLate && <span className="bdg b-l" style={{ fontSize: 9, padding: "1px 5px", marginLeft: 2 }}>Late</span>}
+                      </span>
+                    )}
+                    <Bdg s={r.status} />
+                    {r.markedByAdmin && <span style={{ fontSize: 9, color: "var(--txt3)", fontWeight: 700 }}>admin</span>}
+                  </div>
 
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
           {rows.length === 0 && <EmptyState icon="🔍" title="No records found" sub="Try different filters or date range." />}
         </div>
       </div>
 
       {/* Employee Detail Modal */}
       {empModal && (
-        <div className="m-bg" onClick={e => e.target === e.currentTarget && setEmpModal(null)}>
+        <div className="m-bg" onClick={e => e.target === e.currentTarget && (setEmpModal(null), onCloseEmpModal && onCloseEmpModal())}>
           <div className="m-box" style={{ maxWidth: 600 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 20, flexWrap: "wrap" }}>
-              <div className="av" style={{ width: 48, height: 48, fontSize: 16, flexShrink: 0, overflow: "hidden", padding: 0 }}>
+              <div className="av" style={{ width: 52, height: 52, fontSize: 18, flexShrink: 0, overflow: "hidden", padding: 0, border: "2px solid var(--ac)", boxShadow: "0 0 16px rgba(91,94,244,0.3)" }}>
                 {empModal.photo
                   ? <img src={empModal.photo} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} />
-                  : empModal.avatar}
+                  : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, color: "#fff" }}>{empModal.avatar || empModal.name?.slice(0, 2).toUpperCase()}</div>}
               </div>
-              <div style={{ flex: 1 }}>
+              <div style={{ flex: 1, minWidth: 160 }}>
                 <div style={{ fontSize: 18, fontWeight: 900 }}>{empModal.name}</div>
-                <div style={{ fontSize: 12, color: "var(--txt3)" }}>{empModal.id} · {empModal.department}</div>
+                <div style={{ fontSize: 12, color: "var(--txt3)", display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
+                  <span style={{ fontFamily: "'JetBrains Mono',monospace", background: "rgba(91,94,244,0.1)", padding: "1px 6px", borderRadius: 4, color: "var(--ac)", fontWeight: 700 }}>{empModal.id}</span>
+                  <span>·</span>
+                  <span>{empModal.department || "General"}</span>
+                </div>
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 {[
@@ -4447,8 +5406,15 @@ function AdminAtt({ token }) {
                 </tbody>
               </table>
             </div>
-            <div className="m-foot">
-              <button className="btn btn-s" onClick={() => setEmpModal(null)}>Close</button>
+            <div className="m-foot" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 18 }}>
+              <button
+                className="btn btn-p btn-sm"
+                style={{ width: "auto", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", gap: 6 }}
+                onClick={() => downloadEmpPDF(empModal, empRecords, "")}
+              >
+                <Ic n="doc" s={13} />Download PDF Report
+              </button>
+              <button className="btn btn-s" onClick={() => { setEmpModal(null); if (onCloseEmpModal) onCloseEmpModal(); }}>Close</button>
             </div>
           </div>
         </div>
@@ -5005,20 +5971,14 @@ function AdminAllEmployees({ token }) {
 
 // ─── ADMIN SETTINGS ───────────────────────────────────────────────────────────
 
-function CompanySettings({ token, user, onUpdate, planInfo }) {
+function CompanySettings({ token, user, onUpdate }) {
   const [form, setForm] = useState({ companyName: user.companyName || "", companyLogo: user.companyLogo || "" });
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState("");
   const [delPassword, setDelPassword] = useState("");
   const [delModal, setDelModal] = useState(false);
 
-  const hasBranding = planInfo?.features?.customBranding === true || planInfo?.planType === 'pro' || planInfo?.planType === 'enterprise' || planInfo?.planType === 'free_trial' || !planInfo || (planInfo?.planName && planInfo.planName.toLowerCase().includes('pro'));
-
   const handleLogoUpload = (e) => {
-    if (!hasBranding) {
-      alert("🔒 Custom Logo Upload is a Pro or Enterprise Plan feature. Upgrade your plan to upload custom logos.");
-      return;
-    }
     const file = e.target.files[0];
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) return setMsg("Logo too large (Max 2MB)");
@@ -5028,10 +5988,6 @@ function CompanySettings({ token, user, onUpdate, planInfo }) {
   };
 
   const saveBranding = async () => {
-    if (!hasBranding) {
-      alert("🔒 Custom Branding is available on Pro & Enterprise Plans. Upgrade your plan to save custom branding.");
-      return;
-    }
     setLoading(true); setMsg("");
     try {
       const r = await apiCall('/auth/company/branding', 'PUT', form, token);
@@ -5053,43 +6009,31 @@ function CompanySettings({ token, user, onUpdate, planInfo }) {
   return (
     <div className="page">
       <div className="ph">
-        <div className="ph-t">🏢 Company &amp; Subscription</div>
-        <div className="ph-s">Manage branding, plan tier, limits and company settings.</div>
+        <div className="ph-t">🏢 Company Branding & Settings</div>
+        <div className="ph-s">Customize your company name, logo and organization settings.</div>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, alignItems: "start" }}>
         <div className="l-card">
           <h3 className="m-title" style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <span>Branding</span>
-            {!hasBranding && <span style={{ fontSize: 11, background: "rgba(248,113,113,0.12)", color: "#f87171", border: "1px solid rgba(248,113,113,0.25)", padding: "2px 8px", borderRadius: 6, fontWeight: 800 }}>🔒 Enterprise Feature</span>}
+            <span style={{ fontSize: 11, background: "rgba(34,197,94,0.12)", color: "#22c55e", border: "1px solid rgba(34,197,94,0.25)", padding: "2px 8px", borderRadius: 6, fontWeight: 800 }}>✓ Included in All Plans</span>
           </h3>
-
-          {!hasBranding && (
-            <div style={{ background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.2)", borderRadius: 10, padding: 12, marginBottom: 15, fontSize: 12, color: "#f87171", fontWeight: 700 }}>
-              🔒 Custom Branding (Logo & Domain) is locked on your current plan ({planInfo?.planName || 'Starter'}). Upgrade to <strong>Enterprise</strong> to unlock custom branding.
-            </div>
-          )}
 
           {msg && <div style={{ background: "rgba(167,139,250,0.1)", color: "var(--ac)", padding: 12, borderRadius: 8, marginBottom: 15, fontSize: 13, fontWeight: 700 }}>{msg}</div>}
 
           <label className="fl">Company Name</label>
-          <input className="fi" disabled={!hasBranding} value={form.companyName} onChange={e => setForm(p => ({ ...p, companyName: e.target.value }))} placeholder="e.g. Acme Corp" />
+          <input className="fi" value={form.companyName} onChange={e => setForm(p => ({ ...p, companyName: e.target.value }))} placeholder="e.g. Acme Corp" />
 
           <label className="fl" style={{ marginTop: 15 }}>Company Logo</label>
           <div style={{ display: "flex", alignItems: "center", gap: 15, marginTop: 5 }}>
             <div style={{ width: 60, height: 60, borderRadius: 12, border: "1px dashed var(--bdr)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", background: "var(--bg)" }}>
               {form.companyLogo ? <img src={form.companyLogo} style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <Ic n="image" s={20} c="var(--txt3)" />}
             </div>
-            <input type="file" accept="image/*" disabled={!hasBranding} onChange={handleLogoUpload} style={{ fontSize: 12, opacity: hasBranding ? 1 : 0.5, cursor: hasBranding ? "pointer" : "not-allowed" }} />
+            <input type="file" accept="image/*" onChange={handleLogoUpload} style={{ fontSize: 12, cursor: "pointer" }} />
           </div>
 
-          {hasBranding ? (
-            <button className="btn btn-p" style={{ width: "100%", marginTop: 20 }} onClick={saveBranding} disabled={loading}>{loading ? "Saving..." : "Save Branding"}</button>
-          ) : (
-            <button className="btn" style={{ width: "100%", marginTop: 20, background: "rgba(248,113,113,0.15)", color: "#f87171", border: "1px solid rgba(248,113,113,0.3)", cursor: "not-allowed", opacity: 0.8, fontWeight: 800 }} title="🔒 Upgrade to Enterprise to unlock Custom Branding" onClick={saveBranding}>
-              🔒 Custom Branding Locked (Enterprise)
-            </button>
-          )}
+          <button className="btn btn-p" style={{ width: "100%", marginTop: 20 }} onClick={saveBranding} disabled={loading}>{loading ? "Saving..." : "Save Branding"}</button>
         </div>
 
         <div className="l-card" style={{ border: "1px solid rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.03)" }}>
@@ -5820,11 +6764,116 @@ function AttendancePortal() {
   const [planInfo, setPlanInfo] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [adminEmps, setAdminEmps] = useState([]);
+  const [selectedEmpModal, setSelectedEmpModal] = useState(null);
+  const [highlightEmpId, setHighlightEmpId] = useState(null);
+
+  const [notifications, setNotifications] = useState([]);
+  const [unreadNotifsCount, setUnreadNotifsCount] = useState(0);
+  const [notifsSummary, setNotifsSummary] = useState({ total: 0, unread: 0, alerts: 0, leaves: 0, attendance: 0 });
 
   const toggleDark = () => { setDark(!dark); localStorage.setItem("ams_dark", !dark); };
-  const login = (u) => { setUser(u); setShowWelcome(true); setPg("dashboard"); };
-  const logout = () => { setUser(null); localStorage.removeItem("ams_token"); localStorage.removeItem("ams_user"); setPg("dashboard"); };
+  const login = (u) => {
+    setUser(u);
+    localStorage.setItem("ams_user", JSON.stringify(u));
+    setShowWelcome(true);
+    setPg(u.role === "admin" ? "admin-dashboard" : "dashboard");
+  };
+  const logout = () => {
+    setUser(null);
+    localStorage.removeItem("ams_token");
+    localStorage.removeItem("ams_user");
+    setPg("dashboard");
+  };
   const handleSetPg = (k) => { setPg(k); if (k === "admin-leaves") setSeenLeaves(true); };
+
+  const handleSelectEmployee = (emp) => {
+    setSelectedEmpModal(emp);
+    setHighlightEmpId(emp.id);
+    setPg("admin-attendance");
+    setTimeout(() => {
+      setHighlightEmpId(null);
+    }, 12000);
+  };
+
+  const fetchNotifications = async () => {
+    const t = localStorage.getItem("ams_token");
+    if (!t || !user) return;
+    try {
+      const data = await apiCall("/notifications", "GET", null, t);
+      if (data && data.notifications) {
+        setNotifications(data.notifications);
+        setUnreadNotifsCount(data.unreadCount || 0);
+        setNotifsSummary(data.summary || { total: data.notifications.length, unread: data.unreadCount, alerts: 0, leaves: 0, attendance: 0 });
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    fetchNotifications();
+    const interval = setInterval(fetchNotifications, 15000); // 15s live sync
+    return () => clearInterval(interval);
+  }, [user, pg]);
+
+  const handleMarkNotifRead = async (notifKey) => {
+    setNotifications(p => p.map(n => n.id === notifKey ? { ...n, isRead: true } : n));
+    setUnreadNotifsCount(c => Math.max(0, c - 1));
+    const t = localStorage.getItem("ams_token");
+    if (t) {
+      try { await apiCall(`/notifications/${notifKey}/read`, "PUT", null, t); } catch {}
+    }
+  };
+
+  const handleMarkAllNotifsRead = async () => {
+    const unreadKeys = notifications.filter(n => !n.isRead).map(n => n.id);
+    setNotifications(p => p.map(n => ({ ...n, isRead: true })));
+    setUnreadNotifsCount(0);
+    const t = localStorage.getItem("ams_token");
+    if (t && unreadKeys.length > 0) {
+      try { await apiCall('/notifications/read-all', "PUT", { keys: unreadKeys }, t); } catch {}
+    }
+  };
+
+  const handleDismissNotif = async (notifKey) => {
+    const target = notifications.find(n => n.id === notifKey);
+    setNotifications(p => p.filter(n => n.id !== notifKey));
+    if (target && !target.isRead) {
+      setUnreadNotifsCount(c => Math.max(0, c - 1));
+    }
+    const t = localStorage.getItem("ams_token");
+    if (t) {
+      try { await apiCall(`/notifications/${notifKey}`, "DELETE", null, t); } catch {}
+    }
+  };
+
+  const handleClearAllNotifs = async () => {
+    const allKeys = notifications.map(n => n.id);
+    setNotifications([]);
+    setUnreadNotifsCount(0);
+    const t = localStorage.getItem("ams_token");
+    if (t && allKeys.length > 0) {
+      try { await apiCall('/notifications', "DELETE", { keys: allKeys }, t); } catch {}
+    }
+  };
+
+  const handleNotificationClick = (notif) => {
+    handleMarkNotifRead(notif.id);
+    if (notif.actionTarget === "admin-leaves") {
+      setPg("admin-leaves");
+    } else if (notif.actionTarget === "admin-attendance") {
+      if (notif.employeeId) {
+        const found = adminEmps.find(e => e.id === notif.employeeId) || { id: notif.employeeId, name: notif.employeeName };
+        handleSelectEmployee(found);
+      } else {
+        setPg("admin-attendance");
+      }
+    } else if (notif.actionTarget === "leave") {
+      setPg("leave");
+    } else if (notif.actionTarget === "history") {
+      setPg("history");
+    }
+  };
 
   useEffect(() => {
     const t = localStorage.getItem("ams_token");
@@ -5847,15 +6896,15 @@ function AttendancePortal() {
     "attendance": <MarkAttend user={user} token={token} />,
     "leave": <LeavePg user={user} token={token} />,
     "history": <HistPg user={user} token={token} />,
-    "admin-dashboard": <AdminHome token={token} dk={dark} planInfo={planInfo} onNavigate={handleSetPg} searchQuery={searchQuery} />,
-    "admin-employees": <AdminEmps token={token} planInfo={planInfo} />,
-    "admin-attendance": <AdminAtt token={token} />,
+    "admin-dashboard": <AdminHome token={token} dk={dark} planInfo={planInfo} onNavigate={handleSetPg} searchQuery={searchQuery} highlightEmpId={highlightEmpId} />,
+    "admin-employees": <AdminEmps token={token} planInfo={planInfo} highlightEmpId={highlightEmpId} />,
+    "admin-attendance": <AdminAtt token={token} initialEmpModal={selectedEmpModal} highlightEmpId={highlightEmpId} onCloseEmpModal={() => setSelectedEmpModal(null)} />,
     "admin-analytics": <AnalyticsPg token={token} dark={dark} planInfo={planInfo} />,
     "about": <AboutPg user={user} />,
     "admin-allemployees": <AdminAllEmployees token={token} planInfo={planInfo} />,
     "admin-leaves": <AdminLeaves token={token} onPendingUpdate={(n) => { setPendingLeaves(n); if (n === 0) { setSeenLeaves(false); } }} />,
     "admin-settings": <AdminSettings token={token} user={user} onUpdate={u => setUser(u)} />,
-    "admin-company": <CompanySettings token={token} user={user} onUpdate={u => { setUser(u); localStorage.setItem("ams_user", JSON.stringify(u)); }} planInfo={planInfo} />,
+    "admin-company": <CompanySettings token={token} user={user} onUpdate={u => { setUser(u); localStorage.setItem("ams_user", JSON.stringify(u)); }} />,
   };
 
   if (fired) return <><style>{CSS(dark)}</style><Fired onBack={() => setFired(false)} /></>;
@@ -5866,7 +6915,23 @@ function AttendancePortal() {
       <style>{CSS(dark)}</style>
       {showWelcome && <WelcomeModal user={user} onClose={() => setShowWelcome(false)} />}
       <div className="page-wrap">
-        <Topbar user={user} dark={dark} toggleDark={toggleDark} onLogout={logout} onSettings={() => setPg("admin-settings")} onCompanySettings={() => setPg("admin-company")} onSearch={setSearchQuery} emps={adminEmps} onNavigate={handleSetPg} />
+        <Topbar
+          user={user} dark={dark} toggleDark={toggleDark}
+          onLogout={logout} onSettings={() => setPg("admin-settings")}
+          onCompanySettings={() => setPg("admin-company")}
+          onSearch={setSearchQuery} emps={adminEmps}
+          onNavigate={handleSetPg} onSelectEmployee={handleSelectEmployee}
+          notifications={notifications}
+          unreadNotifsCount={unreadNotifsCount}
+          notifsSummary={notifsSummary}
+          onMarkNotifRead={handleMarkNotifRead}
+          onMarkAllNotifsRead={handleMarkAllNotifsRead}
+          onDismissNotif={handleDismissNotif}
+          onClearAllNotifs={handleClearAllNotifs}
+          onNotificationClick={handleNotificationClick}
+          onUpdateUser={u => { setUser(u); localStorage.setItem("ams_user", JSON.stringify(u)); }}
+          onRefreshNotifications={fetchNotifications}
+        />
         <ServerStatus />
         {(() => {
           const isAnalyticsLocked = planInfo && planInfo.features?.analytics === false;
