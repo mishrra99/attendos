@@ -1930,35 +1930,54 @@ function Topbar({
                   </span>
                 )}
 
+                {/* Mobile Backdrop Overlay */}
+                {isMobile && notifOpen && (
+                  <div
+                    onClick={() => setNotifOpen(false)}
+                    style={{
+                      position: "fixed", inset: 0,
+                      background: "rgba(0,0,0,0.55)", backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)",
+                      zIndex: 99990
+                    }}
+                  />
+                )}
+
                 {/* NOTIFICATIONS DROPDOWN PANEL */}
                 {notifOpen && (
                   <div style={{
-                    position: "absolute", top: "calc(100% + 12px)",
-                    right: isMobile ? -55 : 0,
-                    width: isMobile ? "calc(100vw - 24px)" : 390,
-                    maxWidth: 420,
+                    position: isMobile ? "fixed" : "absolute",
+                    top: isMobile ? 64 : "calc(100% + 12px)",
+                    left: isMobile ? 10 : "auto",
+                    right: isMobile ? 10 : 0,
+                    width: isMobile ? "auto" : 390,
+                    maxWidth: isMobile ? "none" : 420,
+                    maxHeight: isMobile ? "calc(88vh - 64px)" : "none",
+                    display: "flex", flexDirection: "column",
                     background: dark ? "rgba(16, 20, 36, 0.98)" : "#ffffff",
                     backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
-                    border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
-                    borderRadius: 22, boxShadow: "0 20px 60px rgba(0,0,0,0.55)",
-                    overflow: "hidden", zIndex: 9999
+                    border: `1px solid ${dark ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.1)"}`,
+                    borderRadius: isMobile ? 20 : 22,
+                    boxShadow: isMobile ? "0 24px 70px rgba(0,0,0,0.75)" : "0 20px 60px rgba(0,0,0,0.55)",
+                    overflow: "hidden", zIndex: 99999,
+                    animation: "fadeUp 0.2s cubic-bezier(0.34,1.56,0.64,1)"
                   }}>
                     {/* Header */}
                     <div style={{
-                      padding: "16px 18px 12px",
+                      padding: isMobile ? "12px 14px" : "16px 18px 12px",
                       borderBottom: `1px solid ${dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)"}`,
                       background: dark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.01)",
-                      display: "flex", alignItems: "center", justifyContent: "space-between"
+                      display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0
                     }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <div style={{
                           width: 28, height: 28, borderRadius: 8,
                           background: "linear-gradient(135deg,rgba(91,94,244,0.2),rgba(129,140,248,0.15))",
-                          color: "var(--ac)", display: "flex", alignItems: "center", justifyContent: "center"
+                          color: "var(--ac)", display: "flex", alignItems: "center", justifyContent: "center",
+                          flexShrink: 0
                         }}>
                           <Ic n="bell" s={14} />
                         </div>
-                        <span style={{ fontSize: 15, fontWeight: 900, color: "var(--txt)" }}>Notifications</span>
+                        <span style={{ fontSize: isMobile ? 14 : 15, fontWeight: 900, color: "var(--txt)" }}>Notifications</span>
                         {unreadNotifsCount > 0 && (
                           <span style={{
                             fontSize: 10, fontWeight: 900, background: "rgba(239,68,68,0.15)",
@@ -1996,15 +2015,30 @@ function Topbar({
                             🗑️ Clear
                           </button>
                         )}
+                        {isMobile && (
+                          <button
+                            onClick={() => setNotifOpen(false)}
+                            style={{
+                              background: dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)",
+                              border: "none", color: "var(--txt2)",
+                              width: 26, height: 26, borderRadius: "50%",
+                              display: "flex", alignItems: "center", justifyContent: "center",
+                              fontSize: 12, fontWeight: 900, cursor: "pointer", marginLeft: 2
+                            }}
+                            title="Close"
+                          >
+                            ✕
+                          </button>
+                        )}
                       </div>
                     </div>
 
                     {/* Filter Tabs */}
                     <div style={{
-                      display: "flex", gap: 6, padding: "10px 14px",
+                      display: "flex", gap: 6, padding: isMobile ? "8px 10px" : "10px 14px",
                       borderBottom: `1px solid ${dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)"}`,
                       background: dark ? "rgba(0,0,0,0.2)" : "rgba(0,0,0,0.02)",
-                      overflowX: "auto"
+                      overflowX: "auto", flexShrink: 0, scrollbarWidth: "none"
                     }}>
                       {[
                         { id: "all", label: "All", count: notifications.length },
@@ -2023,7 +2057,7 @@ function Topbar({
                             border: "none", padding: "4px 10px", borderRadius: 99,
                             fontSize: 11, fontWeight: 800, cursor: "pointer",
                             whiteSpace: "nowrap", display: "flex", alignItems: "center", gap: 4,
-                            transition: "all 0.2s ease"
+                            transition: "all 0.2s ease", flexShrink: 0
                           }}
                         >
                           <span>{tab.label}</span>
@@ -2038,13 +2072,17 @@ function Topbar({
                     </div>
 
                     {/* Notification Items List */}
-                    <div style={{ maxHeight: 380, overflowY: "auto", padding: "8px 10px", display: "flex", flexDirection: "column", gap: 6 }}>
+                    <div style={{
+                      maxHeight: isMobile ? "calc(88vh - 175px)" : 380,
+                      overflowY: "auto", padding: isMobile ? "6px 8px" : "8px 10px",
+                      display: "flex", flexDirection: "column", gap: 6, flex: 1
+                    }}>
                       {(() => {
                         const filtered = notifications.filter(n => notifFilter === "all" || n.category === notifFilter);
                         if (filtered.length === 0) {
                           return (
-                            <div style={{ textAlign: "center", padding: "36px 16px" }}>
-                              <div style={{ fontSize: 32, marginBottom: 8 }}>🎉</div>
+                            <div style={{ textAlign: "center", padding: "32px 16px" }}>
+                              <div style={{ fontSize: 30, marginBottom: 6 }}>🎉</div>
                               <div style={{ fontSize: 13, fontWeight: 900, color: "var(--txt)" }}>All Caught Up!</div>
                               <div style={{ fontSize: 11, color: "var(--txt3)", marginTop: 2 }}>No notifications in this category.</div>
                             </div>
@@ -2073,7 +2111,8 @@ function Topbar({
                               key={n.id}
                               className="notif-item"
                               style={{
-                                display: "flex", alignItems: "flex-start", gap: 10, padding: "10px 12px",
+                                display: "flex", alignItems: "flex-start", gap: 10,
+                                padding: isMobile ? "9px 10px" : "10px 12px",
                                 borderRadius: 14,
                                 background: n.isRead
                                   ? (dark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.015)")
@@ -2090,10 +2129,10 @@ function Topbar({
                             >
                               {/* Type Icon / Avatar */}
                               <div style={{
-                                width: 36, height: 36, borderRadius: 10,
+                                width: 34, height: 34, borderRadius: 10,
                                 background: iconConfig.bg, border: `1px solid ${iconConfig.border}`,
                                 display: "flex", alignItems: "center", justifyContent: "center",
-                                fontSize: 16, flexShrink: 0, marginTop: 2
+                                fontSize: 15, flexShrink: 0, marginTop: 1
                               }}>
                                 {iconConfig.icon}
                               </div>
@@ -2101,23 +2140,26 @@ function Topbar({
                               {/* Content */}
                               <div style={{ flex: 1, minWidth: 0 }}>
                                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4, marginBottom: 2 }}>
-                                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                                    <div style={{ fontSize: 12, fontWeight: 900, color: "var(--txt)", lineHeight: 1.2 }}>
+                                  <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                                    <div style={{
+                                      fontSize: 12, fontWeight: 900, color: "var(--txt)", lineHeight: 1.2,
+                                      overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap"
+                                    }}>
                                       {n.title}
                                     </div>
                                     {!n.isRead && (
                                       <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#ef4444", flexShrink: 0, boxShadow: "0 0 6px #ef4444" }} />
                                     )}
                                   </div>
-                                  <span style={{ fontSize: 9.5, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", whiteSpace: "nowrap" }}>
+                                  <span style={{ fontSize: 9, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", whiteSpace: "nowrap", flexShrink: 0 }}>
                                     {fmtRelativeTime(n.time)}
                                   </span>
                                 </div>
-                                <div style={{ fontSize: 11, color: "var(--txt2)", lineHeight: 1.4, wordBreak: "break-word" }}>
+                                <div style={{ fontSize: 11, color: "var(--txt2)", lineHeight: 1.35, wordBreak: "break-word" }}>
                                   {n.message}
                                 </div>
                                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 4 }}>
-                                  <span style={{ fontSize: 10, fontWeight: 800, color: "var(--ac)" }}>
+                                  <span style={{ fontSize: 9.5, fontWeight: 800, color: "var(--ac)" }}>
                                     View Details →
                                   </span>
                                   {/* Dismiss button */}
