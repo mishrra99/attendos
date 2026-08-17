@@ -48,6 +48,20 @@ const PORTAL_TABLES = [
     status          TEXT DEFAULT 'Pending',
     "submittedAt"   TEXT,
     "tenantId"      TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS portal_company_about (
+    "tenantId"      TEXT PRIMARY KEY,
+    "companyName"   TEXT,
+    "aboutText"     TEXT,
+    "tagline"       TEXT,
+    "industry"      TEXT,
+    "website"       TEXT,
+    "location"      TEXT,
+    "phone"         TEXT,
+    "email"         TEXT,
+    "officeHours"   TEXT,
+    "instructions"  TEXT,
+    "updatedAt"     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`
 ];
 

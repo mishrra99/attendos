@@ -196,6 +196,23 @@ await query(`ALTER TABLE attendance ADD CONSTRAINT attendance_tenant_unique UNIQ
   `);
   await query(`CREATE INDEX IF NOT EXISTS idx_notif_status_user ON portal_notifications_status ("tenantId", "userId")`);
 
+  await query(`
+    CREATE TABLE IF NOT EXISTS portal_company_about (
+      "tenantId"      TEXT PRIMARY KEY,
+      "companyName"   TEXT,
+      "aboutText"     TEXT,
+      "tagline"       TEXT,
+      "industry"      TEXT,
+      "website"       TEXT,
+      "location"      TEXT,
+      "phone"         TEXT,
+      "email"         TEXT,
+      "officeHours"   TEXT,
+      "instructions"  TEXT,
+      "updatedAt"     TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+
   console.log('✅ Tables ready');
   await seedUsers();
 };
@@ -684,6 +701,107 @@ app.put('/api/auth/change-photo', auth, async (req, res) => {
       await query('DELETE FROM users WHERE "tenantId"=$1', [req.user.tenantId]);
       res.json({ msg: 'Company deleted successfully' });
     } catch (e) { res.status(500).json({ msg: e.message }); }
+  });
+
+  // GET /api/auth/company/about — Get company details (Tenant-scoped, available to Admin & Employees)
+  app.get('/api/auth/company/about', auth, async (req, res) => {
+    try {
+      const tid = req.user.tenantId;
+      if (!tid) return res.status(400).json({ msg: 'Tenant ID missing' });
+
+      // Fetch company name & logo from users
+      let brandRes = await query('SELECT "companyName", "companyLogo" FROM users WHERE "tenantId"=$1 AND "companyName" IS NOT NULL LIMIT 1', [tid]);
+      if (brandRes.rows.length === 0) {
+        brandRes = await query('SELECT "companyName", "companyLogo" FROM portal_users WHERE "tenantId"=$1 AND "companyName" IS NOT NULL LIMIT 1', [tid]);
+      }
+      const companyName = brandRes.rows[0]?.companyName || req.user.companyName || 'AttendOS Platform';
+      const companyLogo = brandRes.rows[0]?.companyLogo || req.user.companyLogo || '';
+
+      // Fetch detailed about info from portal_company_about
+      const aboutRes = await query('SELECT * FROM portal_company_about WHERE "tenantId"=$1', [tid]);
+      let data = aboutRes.rows[0] || {};
+
+      res.json({
+        tenantId: tid,
+        companyName: data.companyName || companyName,
+        companyLogo: companyLogo,
+        aboutText: data.aboutText || 'Welcome to our organization portal. We strive for excellence, teamwork, and innovation.',
+        tagline: data.tagline || 'Employee Attendance & Workplace Portal',
+        industry: data.industry || 'Information Technology',
+        website: data.website || '',
+        location: data.location || '',
+        phone: data.phone || '',
+        email: data.email || '',
+        officeHours: data.officeHours || 'Monday – Friday, 9:30 AM – 6:30 PM',
+        instructions: data.instructions || '',
+        updatedAt: data.updatedAt || null
+      });
+    } catch (e) {
+      res.status(500).json({ msg: e.message });
+    }
+  });
+
+  // PUT /api/auth/company/about — Update company details (Admin only)
+  app.put('/api/auth/company/about', auth, adminOnly, async (req, res) => {
+    try {
+      const tid = req.user.tenantId;
+      if (!tid) return res.status(400).json({ msg: 'Tenant ID missing' });
+
+      const {
+        companyName,
+        aboutText,
+        tagline,
+        industry,
+        website,
+        location,
+        phone,
+        email,
+        officeHours,
+        instructions
+      } = req.body;
+
+      // Upsert into portal_company_about
+      await query(`
+        INSERT INTO portal_company_about ("tenantId", "companyName", "aboutText", "tagline", "industry", "website", "location", "phone", "email", "officeHours", "instructions", "updatedAt")
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+        ON CONFLICT ("tenantId") DO UPDATE SET
+          "companyName" = EXCLUDED."companyName",
+          "aboutText" = EXCLUDED."aboutText",
+          "tagline" = EXCLUDED."tagline",
+          "industry" = EXCLUDED."industry",
+          "website" = EXCLUDED."website",
+          "location" = EXCLUDED."location",
+          "phone" = EXCLUDED."phone",
+          "email" = EXCLUDED."email",
+          "officeHours" = EXCLUDED."officeHours",
+          "instructions" = EXCLUDED."instructions",
+          "updatedAt" = NOW()
+      `, [tid, companyName, aboutText, tagline, industry, website, location, phone, email, officeHours, instructions]);
+
+      // If companyName provided, sync to users & portal_users
+      if (companyName && companyName.trim()) {
+        await query('UPDATE users SET "companyName"=$1 WHERE "tenantId"=$2', [companyName.trim(), tid]);
+        await query('UPDATE portal_users SET "companyName"=$1 WHERE "tenantId"=$2', [companyName.trim(), tid]);
+      }
+
+      res.json({
+        msg: 'Company about details updated successfully.',
+        tenantId: tid,
+        companyName,
+        aboutText,
+        tagline,
+        industry,
+        website,
+        location,
+        phone,
+        email,
+        officeHours,
+        instructions,
+        updatedAt: new Date().toISOString()
+      });
+    } catch (e) {
+      res.status(500).json({ msg: e.message });
+    }
   });
 
   // Get all employees
@@ -1878,6 +1996,33 @@ app.get('/api/notifications', auth, async (req, res) => {
             }
           }
         }
+      }
+
+      // 5. Company Info / About Details Updated Notice
+      try {
+        const aboutRes = await query('SELECT "updatedAt", "companyName" FROM portal_company_about WHERE "tenantId"=$1', [tenantId]);
+        if (aboutRes.rows.length > 0 && aboutRes.rows[0].updatedAt) {
+          const upDate = new Date(aboutRes.rows[0].updatedAt);
+          const upKeyDate = upDate.toISOString().substring(0, 10);
+          const key = `emp_about_updated_${tenantId}_${upKeyDate}`;
+          const st = statusMap.get(key);
+          if (!st?.isDismissed) {
+            notifs.push({
+              id: key,
+              rawId: tenantId,
+              type: 'milestone',
+              category: 'alerts',
+              severity: 'info',
+              title: '🏢 Company Info Updated',
+              message: `${aboutRes.rows[0].companyName || 'Company'} details & workplace guidelines have been updated by Admin. View the About page for full details.`,
+              time: upDate.toISOString(),
+              isRead: st?.isRead || false,
+              actionTarget: 'about'
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('⚠️ Failed to load company about notification:', err.message);
       }
     }
 
