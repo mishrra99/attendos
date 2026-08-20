@@ -1,100 +1,112 @@
-import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Mail, Lock, LogIn, ArrowRight, Loader2, AlertCircle, Sparkles, Camera } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
-import toast from 'react-hot-toast';
-import FaceScannerModal from '../ui/FaceScannerModal';
-import authStorage from '../../utils/authStorage';
+import { useState } from 'react'
+import { motion } from 'framer-motion'
+import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2, AlertCircle, Sparkles, ScanFace, ShieldCheck } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import toast from 'react-hot-toast'
+import FaceScannerModal from '../ui/FaceScannerModal'
+import authStorage from '../../utils/authStorage'
+import Logo from '../ui/Logo'
 
 export default function Login() {
-  const [formData, setFormData] = useState({ email: '', password: '' });
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [showFaceModal, setShowFaceModal] = useState(false);
-  const navigate = useNavigate();
+  const [formData, setFormData] = useState({ email: '', password: '' })
+  const [showPassword, setShowPassword] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [showFaceModal, setShowFaceModal] = useState(false)
+  const navigate = useNavigate()
 
   const handleFaceLogin = async (descriptor) => {
-    setLoading(true);
-    setError('');
-    const toastId = toast.loading('Authenticating with Face AI...');
+    setLoading(true)
+    setError('')
+    const toastId = toast.loading('Authenticating with Face AI...')
 
     try {
       const res = await fetch('/api/face-login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ descriptor }),
-      });
+      })
 
-      const data = await res.json();
+      const data = await res.json()
       if (data.success) {
-        toast.success(data.message || 'Face matched! Welcome back.', { id: toastId });
-        authStorage.setItem('token', data.data.token);
-        authStorage.setItem('user', JSON.stringify(data.data.user));
+        toast.success(data.message || 'Face matched! Welcome back.', { id: toastId })
+        authStorage.setItem('token', data.data.token)
+        authStorage.setItem('user', JSON.stringify(data.data.user))
 
         // Redirect based on role
-        window.location.href = data.data.user.role === 'admin' ? '/admin/overview' : '/dashboard';
+        window.location.href = data.data.user.role === 'admin' ? '/admin/overview' : '/dashboard'
       } else {
-        toast.error(data.message || 'Face recognition failed.', { id: toastId });
-        setError(data.message || 'Face recognition failed. Please use email and password.');
+        toast.error(data.message || 'Face recognition failed.', { id: toastId })
+        setError(data.message || 'Face recognition failed. Please use email and password.')
       }
     } catch (err) {
-      console.error('Face Login Error:', err);
-      toast.error('Network error during face authentication.', { id: toastId });
-      setError('Network error during face login.');
+      console.error('Face Login Error:', err)
+      toast.error('Network error during face authentication.', { id: toastId })
+      setError('Network error during face login.')
     } finally {
-      setLoading(false);
+      setLoading(false)
     }
-  };
+  }
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
+    e.preventDefault()
+    setLoading(true)
+    setError('')
 
     try {
       const res = await fetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
-      });
+      })
 
-      const contentType = res.headers.get("content-type");
+      const contentType = res.headers.get("content-type")
       if (!contentType || !contentType.includes("application/json")) {
-        throw new Error(`Server returned non-JSON response (${res.status}). The backend might be down or misconfigured.`);
+        throw new Error(`Server returned non-JSON response (${res.status}).`)
       }
 
-      const data = await res.json();
+      const data = await res.json()
       if (data.success) {
-        toast.success('Welcome back!');
-        authStorage.setItem('token', data.data.token);
-        authStorage.setItem('user', JSON.stringify(data.data.user));
+        toast.success('Welcome back!')
+        authStorage.setItem('token', data.data.token)
+        authStorage.setItem('user', JSON.stringify(data.data.user))
         
         // Redirect based on role
-        window.location.href = data.data.user.role === 'admin' ? '/admin/overview' : '/dashboard';
+        window.location.href = data.data.user.role === 'admin' ? '/admin/overview' : '/dashboard'
       } else {
-        setError(data.message || 'Login failed');
+        setError(data.message || 'Login failed. Please check your credentials.')
       }
     } catch (err) {
-      console.error('Login Fetch Error:', err);
-      setError(err.message || 'Connection refused. Is the server running?');
+      console.error('Login Fetch Error:', err)
+      setError(err.message || 'Connection refused. Is the backend running?')
     } finally {
-      setLoading(false);
+      setLoading(false)
     }
-  };
+  }
 
   return (
-    <div className="section-padding flex items-center justify-center min-h-[80vh]">
+    <div className="min-h-[85vh] flex items-center justify-center section-padding relative overflow-hidden">
+      {/* Background ambient lighting */}
+      <div className="ambient-glow bg-cyan-500/15 top-[10%] left-[-10%]" />
+      <div className="ambient-glow bg-indigo-500/15 bottom-[10%] right-[-10%]" />
+
       <motion.div 
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="glass-card p-8 sm:p-12 w-full max-w-md relative overflow-hidden"
+        initial={{ opacity: 0, scale: 0.96, y: 15 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.4 }}
+        className="glass-card p-8 sm:p-10 w-full max-w-md relative overflow-hidden bg-slate-950/85 border border-white/10 shadow-2xl"
       >
-        <div className="absolute inset-0 opacity-5" style={{ background: 'var(--accent-gradient)' }} />
-        
         <div className="relative z-10">
           <div className="text-center mb-8">
-            <h1 className="font-outfit text-3xl font-bold text-theme-primary mb-2">Welcome Back</h1>
-            <p className="text-theme-secondary text-sm">Access your AttendOS dashboard</p>
+            <div className="flex justify-center mb-4">
+              <Logo size="small" />
+            </div>
+            <h1 className="font-outfit text-2xl sm:text-3xl font-extrabold text-theme-primary mb-1">
+              Sign In to AttendOS
+            </h1>
+            <p className="text-theme-secondary text-xs sm:text-sm">
+              Enter your credentials or use Biometric Face ID
+            </p>
           </div>
 
           {/* AI Face Login Button */}
@@ -102,68 +114,94 @@ export default function Login() {
             <button
               onClick={() => setShowFaceModal(true)}
               type="button"
-              className="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 hover:opacity-90 text-white font-bold text-sm shadow-lg shadow-indigo-500/25 flex items-center justify-center gap-2.5 transition-all group"
+              className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600 hover:opacity-95 text-white font-bold text-xs shadow-lg shadow-cyan-500/20 flex items-center justify-center gap-2 transition-all group"
             >
-              <Camera size={18} className="group-hover:scale-110 transition-transform" />
-              <span>Login with Face AI 🤖</span>
-              <Sparkles size={16} className="text-amber-300" />
+              <ScanFace size={16} className="group-hover:scale-110 transition-transform" />
+              <span>Authenticate with Biometric Face AI</span>
+              <Sparkles size={14} className="text-cyan-200" />
             </button>
             <div className="relative flex py-4 items-center">
-              <div className="flex-grow border-t border-white/10"></div>
-              <span className="flex-shrink mx-4 text-xs font-semibold text-theme-tertiary uppercase">Or password login</span>
-              <div className="flex-grow border-t border-white/10"></div>
+              <div className="flex-grow border-t border-theme"></div>
+              <span className="flex-shrink mx-3 text-[10px] font-mono uppercase tracking-wider text-theme-tertiary">
+                Or password login
+              </span>
+              <div className="flex-grow border-t border-theme"></div>
             </div>
           </div>
 
           {error && (
-            <div className="mb-6 p-4 rounded-xl bg-red-500/10 text-red-500 text-xs flex items-center gap-2 border border-red-500/20">
-              <AlertCircle size={14} />
-              {error}
+            <div className="mb-5 p-3.5 rounded-xl bg-red-500/10 text-red-400 text-xs flex items-center gap-2 border border-red-500/20">
+              <AlertCircle size={15} className="flex-shrink-0" />
+              <span>{error}</span>
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="text-xs font-semibold text-theme-tertiary uppercase tracking-wider mb-2 block">Email Address</label>
+              <label className="text-xs font-semibold text-theme-primary mb-1.5 block">
+                Work Email Address
+              </label>
               <div className="relative">
-                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-theme-tertiary" size={18} />
+                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-theme-tertiary" size={16} />
                 <input 
-                  type="email" required placeholder="name@company.com"
-                  className="w-full pl-12 pr-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:ring-2 ring-indigo-500 outline-none transition-all text-theme-primary"
-                  value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})}
+                  type="email" 
+                  required 
+                  placeholder="name@company.com"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/5 border border-theme focus:ring-2 focus:ring-cyan-400 outline-none transition-all text-xs font-medium text-theme-primary"
+                  value={formData.email} 
+                  onChange={e => setFormData({...formData, email: e.target.value})}
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-theme-tertiary uppercase tracking-wider mb-2 block">Password</label>
+              <label className="text-xs font-semibold text-theme-primary mb-1.5 block">
+                Password
+              </label>
               <div className="relative">
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-theme-tertiary" size={18} />
+                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-theme-tertiary" size={16} />
                 <input 
-                  type="password" required placeholder="••••••••"
-                  className="w-full pl-12 pr-4 py-3 rounded-xl bg-white/5 border border-white/10 focus:ring-2 ring-indigo-500 outline-none transition-all text-theme-primary"
-                  value={formData.password} onChange={e => setFormData({...formData, password: e.target.value})}
+                  type={showPassword ? "text" : "password"} 
+                  required 
+                  placeholder="••••••••"
+                  className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-white/5 border border-theme focus:ring-2 focus:ring-cyan-400 outline-none transition-all text-xs font-medium text-theme-primary"
+                  value={formData.password} 
+                  onChange={e => setFormData({...formData, password: e.target.value})}
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-theme-tertiary hover:text-theme-primary transition-colors"
+                >
+                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
               </div>
             </div>
 
             <button 
               disabled={loading}
               type="submit" 
-              className="btn-primary w-full py-4 flex items-center justify-center gap-2 group"
-              data-haptic="powerUp"
+              className="btn-primary w-full py-3 text-xs justify-center shadow-lg shadow-cyan-500/25 mt-2"
             >
-              {loading ? <Loader2 className="animate-spin" size={20} /> : (
+              {loading ? (
                 <>
-                  Sign In
-                  <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform" />
+                  <Loader2 className="animate-spin" size={16} />
+                  <span>Verifying credentials...</span>
+                </>
+              ) : (
+                <>
+                  <span>Sign In</span>
+                  <ArrowRight size={14} />
                 </>
               )}
             </button>
           </form>
 
-          <p className="mt-8 text-center text-sm text-theme-secondary">
-            Don't have an account? <Link to="/register" className="text-indigo-400 hover:text-indigo-300 font-semibold tracking-wide">Register your company</Link>
+          <p className="mt-6 text-center text-xs text-theme-secondary">
+            Don't have an account?{' '}
+            <Link to="/register" className="text-cyan-400 hover:text-cyan-300 font-bold transition-colors">
+              Register your organization
+            </Link>
           </p>
         </div>
       </motion.div>
@@ -175,9 +213,8 @@ export default function Login() {
         onCapture={handleFaceLogin}
         mode="scan"
         title="AttendOS Face AI Login"
-        subtitle="Align your face with the camera to log in automatically"
+        subtitle="Align your face with the camera to authenticate"
       />
     </div>
-  );
+  )
 }
-

@@ -31,9 +31,9 @@ export default function Logo({ className = '', iconOnly = false, size = 'normal'
       </div>
 
       {!iconOnly && (
-        <span className={`font-outfit font-extrabold tracking-tight ${textSize} text-white flex items-center`}>
-          Attend<span className="bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-400 bg-clip-text text-transparent ml-0.5">OS</span>
-          <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 ml-1 inline-block animate-ping" />
+        <span className={`font-outfit font-extrabold tracking-tight ${textSize} text-theme-primary flex items-center`}>
+          Attend<span className="bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 bg-clip-text text-transparent ml-0.5">OS</span>
+          <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 ml-1 inline-block animate-ping" />
         </span>
       )}
     </div>

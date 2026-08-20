@@ -1,0 +1,423 @@
+import React, { useEffect, useRef, useCallback, useState } from 'react'
+import { applyGlass, enableGlass, removeGlass, DEFAULT_CONFIG, DEFAULT_SWITCHER_CONFIG } from '../../utils/liquidGlassEngine'
+
+export default function LiquidGlassNav({
+  items = [],
+  activeId,
+  onSelect,
+  className = '',
+  id = 'liquid-glass-nav',
+}) {
+  const navWrapRef = useRef(null)
+  const navInnerRef = useRef(null)
+  const glowRef = useRef(null)
+  const indicatorRef = useRef(null)
+  const itemRefs = useRef([])
+  const prevActiveIndexRef = useRef(0)
+  const [isHovered, setIsHovered] = useState(false)
+
+  const activeIndex = Math.max(0, items.findIndex(item => item.id === activeId || item.path === activeId))
+  const activeIndexRef = useRef(activeIndex)
+  activeIndexRef.current = activeIndex
+
+  const DRAG_THRESHOLD = 4
+  const OVERSHOOT = 14
+
+  // Measure element geometry from DOM
+  const getNavMetrics = useCallback(() => {
+    const nav = navInnerRef.current
+    if (!nav) return { navRect: { left: 0, width: 0, top: 0, height: 0 }, scale: 1 }
+    const nr = nav.getBoundingClientRect()
+    const sx = nr.width > 0 ? nav.clientWidth / nr.width : 1
+    return { navRect: nr, scale: sx }
+  }, [])
+
+  const getItemMetrics = useCallback((idx) => {
+    const { navRect, scale } = getNavMetrics()
+    const btn = itemRefs.current[idx]
+    if (!btn) return { left: 4, width: 80, center: 44, top: 0 }
+    const ir = btn.getBoundingClientRect()
+    const rawLeft = (ir.left - navRect.left) * scale
+    const rawWidth = ir.width * scale
+    
+    // Clamp neatly inside the capsule bounds so it never overflows
+    const navW = navInnerRef.current ? navInnerRef.current.clientWidth : navRect.width
+    const left = Math.max(4, Math.min(navW - rawWidth - 4, rawLeft))
+    const width = Math.min(navW - 8, rawWidth)
+
+    return { left, width, center: left + width / 2, top: ir.top - navRect.top }
+  }, [getNavMetrics])
+
+  const setGlow = useCallback((clientX, clientY, alpha) => {
+    const nav = navInnerRef.current
+    if (!nav) return
+    const nr = nav.getBoundingClientRect()
+    const sx = nr.width > 0 ? nav.clientWidth / nr.width : 1
+    const lx = (clientX - nr.left) * sx
+    const ly = (clientY - nr.top) * sx
+    nav.style.setProperty('--gx', `${lx}px`)
+    nav.style.setProperty('--gy', `${ly}px`)
+    nav.style.setProperty('--ga', String(alpha))
+  }, [])
+
+  const setIndicator = useCallback((left, width, animate = true, customDuration = null) => {
+    const ind = indicatorRef.current
+    if (!ind) return
+    if (!animate) {
+      const old = ind.style.transition
+      ind.style.transition = 'none'
+      ind.style.left = `${left}px`
+      ind.style.width = `${width}px`
+      ind.offsetWidth // force layout reflow
+      ind.style.transition = old
+      return
+    }
+    if (customDuration) {
+      ind.style.transition = `left ${customDuration}s cubic-bezier(0.22, 1, 0.36, 1), width ${customDuration * 0.85}s cubic-bezier(0.22, 1, 0.36, 1), transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease, box-shadow 0.25s ease`
+    }
+    ind.style.left = `${left}px`
+    ind.style.width = `${width}px`
+  }, [])
+
+  const snapToIndex = useCallback((i, animate = true, customDuration = null) => {
+    const m = getItemMetrics(i)
+    setIndicator(m.left, m.width, animate, customDuration)
+  }, [getItemMetrics, setIndicator])
+
+  useEffect(() => {
+    const nav = navInnerRef.current
+    const navWrap = navWrapRef.current
+    const glow = glowRef.current
+    const indicator = indicatorRef.current
+    const buttons = itemRefs.current.filter(Boolean)
+
+    if (!nav || !navWrap || !glow || !indicator || !buttons.length) return
+
+    // Apply CodePen Liquid Glass Material to Outer Capsule
+    applyGlass(navWrap, () => ({
+      ...DEFAULT_CONFIG,
+      glassThickness: 60,
+      bezelWidth: 35,
+      ior: 1.42,
+      blur: 0.8,
+      specularOpacity: 0.6,
+      balancedSpecular: true,
+    }))
+
+    let pointerId = null
+    let pressX = 0
+    let pressY = 0
+    let lastPointerX = 0
+    let lastPointerTime = 0
+    let velocityX = 0
+    let dragMode = false
+    let pressWidth = 0
+    let finishTimer = null
+    let targetIndex = activeIndexRef.current
+    let rafId = null
+
+    function nearestIndex(localX) {
+      let best = 0
+      let bestD = Infinity
+      for (let i = 0; i < buttons.length; i++) {
+        const d = Math.abs(localX - getItemMetrics(i).center)
+        if (d < bestD) {
+          bestD = d
+          best = i
+        }
+      }
+      return best
+    }
+
+    function beginInteraction(clientX, clientY) {
+      clearTimeout(finishTimer)
+      indicator.classList.add('interacting')
+      navWrap.classList.add('engaged')
+      setGlow(clientX, clientY, 0.24)
+      enableGlass(indicator, () => ({ ...DEFAULT_SWITCHER_CONFIG, balancedSpecular: true }))
+    }
+
+    function endInteraction() {
+      clearTimeout(finishTimer)
+      finishTimer = setTimeout(() => {
+        indicator.classList.remove('interacting')
+        indicator.style.transform = ''
+        indicator.style.transition = ''
+        nav.classList.remove('dragging')
+        navWrap.classList.remove('engaged')
+        nav.style.setProperty('--ga', '0')
+        removeGlass(indicator)
+      }, 450)
+    }
+
+    function dragMove(clientX) {
+      const { navRect, scale } = getNavMetrics()
+      const localX = (clientX - navRect.left) * scale
+      
+      // Calculate dynamic velocity & inertia
+      const now = performance.now()
+      const dt = Math.max(1, now - lastPointerTime)
+      const instantVx = (clientX - lastPointerX) / dt
+      velocityX = velocityX * 0.6 + instantVx * 0.4
+      lastPointerX = clientX
+      lastPointerTime = now
+
+      const w = pressWidth || getItemMetrics(activeIndexRef.current).width
+      let left = localX - w / 2
+      const maxLeft = nav.clientWidth - w - 4
+      left = Math.min(Math.max(left, 4 - OVERSHOOT), maxLeft + OVERSHOOT)
+      
+      // Zero-latency direct coordinate application
+      indicator.style.transition = 'none'
+      indicator.style.left = `${left}px`
+      indicator.style.width = `${w}px`
+
+      // Real-time fluid dynamic stretch
+      const speed = Math.min(Math.abs(velocityX) * 2.0, 1.0)
+      const dir = Math.sign(velocityX) || 0
+      const stretchX = (1.06 + speed * 0.14).toFixed(3)
+      const squishY = (1.06 - speed * 0.10).toFixed(3)
+      const skewAngle = (-dir * speed * 4).toFixed(2)
+
+      indicator.style.transform = `scale(${stretchX}, ${squishY}) skewX(${skewAngle}deg)`
+
+      targetIndex = nearestIndex(localX)
+    }
+
+    function clearPointerHandlers() {
+      if (rafId) cancelAnimationFrame(rafId)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerCancel)
+    }
+
+    function finishSelection() {
+      nav.classList.remove('dragging')
+      indicator.style.transition = ''
+      indicator.style.transform = ''
+      if (onSelect && items[targetIndex]) {
+        onSelect(items[targetIndex])
+      }
+      snapToIndex(targetIndex, true)
+      endInteraction()
+    }
+
+    function onPointerMove(e) {
+      if (e.pointerId !== pointerId) return
+      const dx = Math.abs(e.clientX - pressX)
+      const dy = Math.abs(e.clientY - pressY)
+      if (!dragMode && (dx > DRAG_THRESHOLD || dy > DRAG_THRESHOLD)) {
+        dragMode = true
+        nav.classList.add('dragging')
+        indicator.style.transition = 'none'
+      }
+
+      if (dragMode) {
+        setGlow(e.clientX, e.clientY, 0.18)
+        if (rafId) cancelAnimationFrame(rafId)
+        rafId = requestAnimationFrame(() => dragMove(e.clientX))
+      } else {
+        setGlow(e.clientX, e.clientY, 0.22)
+      }
+    }
+
+    function onPointerUp(e) {
+      if (e.pointerId !== pointerId) return
+      clearPointerHandlers()
+      finishSelection()
+      pointerId = null
+      dragMode = false
+    }
+
+    function onPointerCancel(e) {
+      if (e.pointerId !== pointerId) return
+      clearPointerHandlers()
+      nav.classList.remove('dragging')
+      indicator.style.transition = ''
+      indicator.style.transform = ''
+      snapToIndex(activeIndexRef.current, true)
+      endInteraction()
+      pointerId = null
+      dragMode = false
+    }
+
+    function armPointer(idx, e) {
+      if (pointerId !== null) return
+      pointerId = e.pointerId
+      dragMode = false
+      targetIndex = idx
+      pressX = e.clientX
+      pressY = e.clientY
+      lastPointerX = e.clientX
+      lastPointerTime = performance.now()
+      velocityX = 0
+      pressWidth = getItemMetrics(idx).width
+
+      beginInteraction(e.clientX, e.clientY)
+
+      window.addEventListener('pointermove', onPointerMove)
+      window.addEventListener('pointerup', onPointerUp)
+      window.addEventListener('pointercancel', onPointerCancel)
+    }
+
+    const unbindList = buttons.map((btn, idx) => {
+      btn.style.touchAction = 'none'
+      const onDown = (e) => {
+        if (!e.isPrimary || e.button !== 0) return
+        e.preventDefault()
+        armPointer(idx, e)
+      }
+      btn.addEventListener('pointerdown', onDown)
+      return () => btn.removeEventListener('pointerdown', onDown)
+    })
+
+    const initialTimer = setTimeout(() => snapToIndex(activeIndexRef.current, false), 40)
+    const handleResize = () => snapToIndex(activeIndexRef.current, false)
+    window.addEventListener('resize', handleResize)
+
+    return () => {
+      clearTimeout(initialTimer)
+      clearTimeout(finishTimer)
+      clearPointerHandlers()
+      window.removeEventListener('resize', handleResize)
+      unbindList.forEach(u => u())
+      removeGlass(navWrap)
+      removeGlass(indicator)
+    }
+  }, [items, onSelect, getItemMetrics, getNavMetrics, setGlow, snapToIndex])
+
+  // Smooth liquid spring transition on scroll / programmatic activeId changes
+  useEffect(() => {
+    const indicator = indicatorRef.current
+    const nav = navInnerRef.current
+    if (!indicator || !nav) return
+
+    if (prevActiveIndexRef.current !== activeIndex) {
+      // Trigger liquid traveling deformation
+      indicator.classList.add('traveling')
+      
+      // Calculate travel distance across tabs
+      const distance = Math.abs(activeIndex - prevActiveIndexRef.current)
+      const dynamicDuration = Math.min(0.72, Math.max(0.46, 0.42 + distance * 0.04))
+
+      // Update ambient cursor glow to target tab center
+      const m = getItemMetrics(activeIndex)
+      const navRect = nav.getBoundingClientRect()
+      const glowX = navRect.left + m.center
+      const glowY = navRect.top + navRect.height / 2
+      setGlow(glowX, glowY, 0.22)
+
+      // Smoothly animate indicator position with distance-scaled spring
+      snapToIndex(activeIndex, true, dynamicDuration)
+
+      // Settle liquid deformation after transition completes
+      const settleTimer = setTimeout(() => {
+        indicator.classList.remove('traveling')
+        indicator.style.transition = ''
+        setGlow(glowX, glowY, 0)
+      }, Math.round(dynamicDuration * 1000) + 50)
+
+      prevActiveIndexRef.current = activeIndex
+      return () => clearTimeout(settleTimer)
+    } else {
+      snapToIndex(activeIndex, false)
+    }
+  }, [activeIndex, getItemMetrics, setGlow, snapToIndex])
+
+  // Smooth Click Navigation with Animated Scroll & Distance-Scaled Cross-Bar Glide
+  const handleItemClick = (e, item, idx) => {
+    e.preventDefault()
+    
+    // Smooth animated scroll to target section if anchored
+    if (item.href && item.href.includes('#')) {
+      const targetId = item.href.split('#')[1]
+      const targetEl = document.getElementById(targetId)
+      if (targetEl) {
+        const navHeight = 90
+        const elementPosition = targetEl.getBoundingClientRect().top + window.pageYOffset
+        const offsetPosition = Math.max(0, elementPosition - navHeight)
+
+        window.scrollTo({
+          top: offsetPosition,
+          behavior: 'smooth'
+        })
+        window.history.pushState(null, '', item.href)
+      }
+    }
+
+    if (onSelect) {
+      onSelect(item)
+    }
+
+    // Distance-scaled smooth glide duration
+    const distance = Math.abs(idx - activeIndexRef.current)
+    const dynamicDuration = Math.min(0.75, Math.max(0.48, 0.44 + distance * 0.045))
+
+    if (indicatorRef.current) {
+      indicatorRef.current.classList.add('traveling')
+      setTimeout(() => {
+        if (indicatorRef.current) {
+          indicatorRef.current.classList.remove('traveling')
+          indicatorRef.current.style.transition = ''
+        }
+      }, Math.round(dynamicDuration * 1000) + 50)
+    }
+    
+    snapToIndex(idx, true, dynamicDuration)
+  }
+
+  return (
+    <header 
+      ref={navWrapRef}
+      className={`ios26-nav lg-demo-target ${className}`}
+      data-radius="999"
+      id={id}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => {
+        setIsHovered(false)
+        if (navInnerRef.current) navInnerRef.current.style.setProperty('--ga', '0')
+      }}
+      onMouseMove={(e) => setGlow(e.clientX, e.clientY, 0.20)}
+    >
+      <div 
+        ref={navInnerRef}
+        className={`ios26-nav-inner ${isHovered ? 'hover-active' : ''}`}
+      >
+        {/* Dynamic Cursor Ambient Glow */}
+        <div ref={glowRef} className="nav-glow" id="navGlow" />
+
+        {/* Moving Liquid Glass Tab Indicator */}
+        <div 
+          ref={indicatorRef} 
+          className={`tab-indicator ${isHovered ? 'hovered' : ''}`} 
+          id="tabIndicator"
+          data-radius="999"
+        />
+
+        {/* Navigation Items */}
+        {items.map((item, idx) => {
+          const isSelected = idx === activeIndex
+          const Icon = item.icon
+
+          return (
+            <a
+              key={item.id || item.path || idx}
+              ref={(el) => (itemRefs.current[idx] = el)}
+              href={item.href || item.path || '#'}
+              onClick={(e) => handleItemClick(e, item, idx)}
+              className={`ios-item ${isSelected ? 'active' : ''}`}
+              aria-current={isSelected ? 'page' : undefined}
+            >
+              {React.isValidElement(Icon) ? (
+                Icon
+              ) : Icon ? (
+                <Icon className="ios-icon" size={22} />
+              ) : null}
+              <span>{item.label}</span>
+            </a>
+          )
+        })}
+      </div>
+    </header>
+  )
+}

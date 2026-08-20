@@ -10,7 +10,10 @@ import {
   CheckCircle2,
   HardDrive,
   Key,
-  Unlock
+  Unlock,
+  Camera,
+  ShieldAlert,
+  Zap
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import authStorage from '../../utils/authStorage';
@@ -53,12 +56,12 @@ export default function AdminSettings() {
         body: JSON.stringify({
           name: form.name,
           email: form.email,
-          password: form.newPassword // Backend uses 'password' for update
+          password: form.newPassword
         }),
       });
       const data = await res.json();
       if (data.success) {
-        toast.success('Admin identity updated');
+        toast.success('Admin identity updated successfully');
         const updated = { ...admin, name: form.name, email: form.email };
         localStorage.setItem('user', JSON.stringify(updated));
         window.dispatchEvent(new Event('user-updated'));
@@ -74,9 +77,8 @@ export default function AdminSettings() {
   };
 
   const registerDevice = async () => {
-    const toastId = toast.loading('Registering hardware...');
+    const toastId = toast.loading('Registering hardware terminal...');
     try {
-      // Create a unique device fingerprint
       const deviceId = btoa(navigator.userAgent + navigator.hardwareConcurrency);
       
       const res = await fetch('/api/admin/register-device', {
@@ -90,7 +92,7 @@ export default function AdminSettings() {
       
       const data = await res.json();
       if (data.success) {
-        toast.success('Hardware Bound Successfully', { id: toastId });
+        toast.success('Hardware Terminal Bound Successfully', { id: toastId });
       } else {
         toast.error(data.message || 'Registration failed', { id: toastId });
       }
@@ -153,42 +155,51 @@ export default function AdminSettings() {
   };
 
   return (
-    <div className="max-w-4xl">
-      <div className="mb-6 sm:mb-10">
-        <h2 className="text-2xl sm:text-3xl font-bold text-theme-primary font-outfit uppercase tracking-tight">Admin System Settings</h2>
-        <p className="text-sm sm:text-base text-theme-secondary mt-1">Configure your administrative identity and security protocols.</p>
+    <div className="max-w-4xl space-y-6">
+      {/* Header */}
+      <div>
+        <div className="flex items-center gap-2 mb-1 text-cyan-400 font-mono tracking-wider uppercase text-xs">
+          <ShieldCheck size={14} />
+          <span>System & Hardware Protocols</span>
+        </div>
+        <h2 className="text-2xl sm:text-3xl font-extrabold text-theme-primary font-outfit tracking-tight">
+          Admin System Security & Identity
+        </h2>
+        <p className="text-xs sm:text-sm text-theme-secondary mt-0.5">
+          Configure administrative identity, passwordless biometric access, and cryptographic hardware locks.
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Profile Section */}
-        <div className="md:col-span-2 space-y-6">
-          <div className="glass-card p-8">
-            <h4 className="text-lg font-bold text-theme-primary mb-6 flex items-center gap-2">
-              <User size={18} className="text-indigo-400" />
-              Administrative Identity
+        <div className="lg:col-span-2 space-y-6">
+          <div className="glass-card p-6 sm:p-8">
+            <h4 className="text-sm font-bold text-theme-primary font-outfit mb-5 flex items-center gap-2">
+              <User size={16} className="text-cyan-400" />
+              <span>Administrative Identity Credentials</span>
             </h4>
             
-            <form onSubmit={handleUpdate} className="space-y-5">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <form onSubmit={handleUpdate} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 block">Admin Display Name</label>
+                  <label className="text-xs font-semibold text-theme-primary mb-1.5 block">Admin Name</label>
                   <div className="relative">
-                    <User className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600" size={16} />
+                    <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-theme-tertiary" size={15} />
                     <input 
                       type="text"
-                      className="w-full pl-12 pr-4 py-3 rounded-xl bg-transparent border border-theme outline-none focus:border-indigo-500 transition-all text-theme-primary"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-cyan-400 text-xs text-theme-primary"
                       value={form.name}
                       onChange={e => setForm({ ...form, name: e.target.value })}
                     />
                   </div>
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 block">System Email</label>
+                  <label className="text-xs font-semibold text-theme-primary mb-1.5 block">Admin Email</label>
                   <div className="relative">
-                    <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600" size={16} />
+                    <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-theme-tertiary" size={15} />
                     <input 
                       type="email"
-                      className="w-full pl-12 pr-4 py-3 rounded-xl bg-transparent border border-theme outline-none focus:border-indigo-500 transition-all text-theme-primary"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-cyan-400 text-xs text-theme-primary"
                       value={form.email}
                       onChange={e => setForm({ ...form, email: e.target.value })}
                     />
@@ -197,136 +208,109 @@ export default function AdminSettings() {
               </div>
 
               <div>
-                <label className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 block">Change Secure Password</label>
+                <label className="text-xs font-semibold text-theme-primary mb-1.5 block">Change Master Password</label>
                 <div className="relative">
-                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600" size={16} />
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-theme-tertiary" size={15} />
                   <input 
                     type="password"
                     placeholder="Enter new password to change"
-                    className="w-full pl-12 pr-4 py-3 rounded-xl bg-transparent border border-theme outline-none focus:border-indigo-500 transition-all text-theme-primary"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-cyan-400 text-xs text-theme-primary placeholder-white/20"
                     value={form.newPassword}
                     onChange={e => setForm({ ...form, newPassword: e.target.value })}
                   />
                 </div>
               </div>
 
-              <div className="pt-4">
-                <button type="submit" disabled={loading} className="btn-primary w-full py-4 flex items-center justify-center gap-2">
-                   <Save size={18} />
-                   {loading ? 'Saving Changes...' : 'Synchronize Identity'}
+              <div className="pt-2">
+                <button 
+                  type="submit" 
+                  disabled={loading} 
+                  className="btn-primary w-full py-3 text-xs font-bold shadow-lg shadow-cyan-500/25 flex items-center justify-center gap-2"
+                >
+                  <Save size={14} />
+                  <span>{loading ? 'Saving Changes...' : 'Synchronize Identity'}</span>
                 </button>
               </div>
             </form>
-          </div>
-
-          {/* Admin Face ID Management Card */}
-          <div className="glass-card p-8 border-indigo-500/30 bg-gradient-to-br from-indigo-950/30 to-purple-950/20">
-            <h4 className="text-lg font-bold text-theme-primary mb-2 flex items-center gap-2">
-              <span className="text-2xl">🤖</span>
-              Admin AI Face Recognition
-            </h4>
-            <p className="text-sm text-slate-300 mb-6">
-              Enable passwordless 1-click login for your admin account using facial recognition.
-            </p>
-            <button
-              onClick={() => {
-                const el = document.querySelector('button:has(svg)');
-                window.location.reload();
-              }}
-              className="py-3 px-6 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center gap-2"
-            >
-              📷 Open Admin Face ID Scanner
-            </button>
           </div>
         </div>
 
         {/* Security / Device Section */}
         <div className="space-y-6">
-          <div className="glass-card p-8 border-indigo-500/20 bg-indigo-500/5">
-            <h4 className="text-lg font-bold text-theme-primary mb-4 flex items-center gap-2">
-               <ShieldCheck size={18} className="text-indigo-400" />
-               Hardware Lock
+          <div className="glass-card p-6 sm:p-7 border-cyan-500/20 bg-cyan-500/5">
+            <h4 className="text-sm font-bold text-theme-primary font-outfit mb-2 flex items-center gap-2">
+              <ShieldCheck size={16} className="text-cyan-400" />
+              <span>Hardware Terminal Lock</span>
             </h4>
-            <p className="text-sm text-slate-500 mb-6">
-              Binding your admin session to this device allows you to decrypt user passwords via hardware verification.
+            <p className="text-xs text-theme-secondary mb-4 leading-relaxed">
+              Binding your admin session to this device allows cryptographic decryption of user credentials.
             </p>
             <button 
-               onClick={registerDevice}
-               className="w-full py-3 px-4 rounded-xl border border-indigo-500/30 text-indigo-400 font-bold text-sm hover:bg-indigo-500/10 transition-all flex items-center justify-center gap-2"
+              onClick={registerDevice}
+              className="w-full py-2.5 px-4 rounded-xl border border-cyan-500/30 text-cyan-300 font-bold text-xs hover:bg-cyan-500/10 transition-all flex items-center justify-center gap-2"
             >
-               <Smartphone size={16} />
-               Register This Terminal
+              <Smartphone size={14} />
+              <span>Register This Terminal</span>
             </button>
             
-            <hr className="border-white/10 my-6" />
+            <hr className="border-theme my-5" />
             
-            <form onSubmit={handleSetHardwarePassword} className="space-y-4 mb-6">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-widest block">Set Hardware Reset Password</label>
-              <div className="space-y-3">
-                <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600" size={16} />
-                  <input 
-                    type="password"
-                    placeholder="Current admin password"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-black/20 border border-white/10 outline-none focus:border-indigo-500 transition-all text-sm text-theme-primary"
-                    value={currentAdminPassword}
-                    onChange={e => setCurrentAdminPassword(e.target.value)}
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <Key className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600" size={16} />
-                    <input 
-                      type="password"
-                      placeholder="New reset password"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-black/20 border border-white/10 outline-none focus:border-indigo-500 transition-all text-sm text-theme-primary"
-                      value={hardwarePassword}
-                      onChange={e => setHardwarePassword(e.target.value)}
-                    />
-                  </div>
-                  <button type="submit" className="px-4 py-2.5 bg-indigo-500 hover:bg-indigo-600 text-white rounded-xl text-sm font-bold transition-all">
-                    Set
-                  </button>
-                </div>
+            <form onSubmit={handleSetHardwarePassword} className="space-y-3 mb-5">
+              <label className="text-[10px] font-mono font-bold text-theme-tertiary uppercase tracking-wider block">Set Hardware Reset Key</label>
+              <input 
+                type="password"
+                placeholder="Current admin password"
+                className="w-full px-3.5 py-2 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-cyan-400 text-xs text-theme-primary"
+                value={currentAdminPassword}
+                onChange={e => setCurrentAdminPassword(e.target.value)}
+              />
+              <div className="flex gap-2">
+                <input 
+                  type="password"
+                  placeholder="New reset key"
+                  className="flex-1 px-3.5 py-2 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-cyan-400 text-xs text-theme-primary"
+                  value={hardwarePassword}
+                  onChange={e => setHardwarePassword(e.target.value)}
+                />
+                <button type="submit" className="px-3.5 py-2 bg-cyan-500 hover:bg-cyan-400 text-slate-950 rounded-xl text-xs font-bold transition-all">
+                  Set
+                </button>
               </div>
             </form>
 
-            <form onSubmit={handleResetHardwareLock} className="space-y-4">
-              <label className="text-xs font-bold text-slate-500 uppercase tracking-widest block">Reset Hardware Binding</label>
+            <form onSubmit={handleResetHardwareLock} className="space-y-2">
+              <label className="text-[10px] font-mono font-bold text-theme-tertiary uppercase tracking-wider block">Reset Hardware Binding</label>
               <div className="flex gap-2">
-                <div className="relative flex-1">
-                  <Unlock className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600" size={16} />
-                  <input 
-                    type="password"
-                    placeholder="Enter reset password"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-black/20 border border-white/10 outline-none focus:border-red-500 transition-all text-sm text-theme-primary"
-                    value={resetPassword}
-                    onChange={e => setResetPassword(e.target.value)}
-                  />
-                </div>
-                <button type="submit" className="px-4 py-2.5 bg-red-500/20 hover:bg-red-500 text-red-500 hover:text-white rounded-xl text-sm font-bold transition-all">
-                  Reset Lock
+                <input 
+                  type="password"
+                  placeholder="Enter reset key"
+                  className="flex-1 px-3.5 py-2 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-red-400 text-xs text-theme-primary"
+                  value={resetPassword}
+                  onChange={e => setResetPassword(e.target.value)}
+                />
+                <button type="submit" className="px-3.5 py-2 bg-red-500/20 hover:bg-red-500 text-red-400 hover:text-white rounded-xl text-xs font-bold transition-all">
+                  Reset
                 </button>
               </div>
             </form>
           </div>
 
-          <div className="glass-card p-8 border-white/5">
-             <h4 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-4">Current Protection</h4>
-             <div className="space-y-4">
-                <div className="flex items-center gap-3">
-                   <CheckCircle2 size={16} className="text-emerald-500" />
-                   <span className="text-sm text-slate-300">256-bit AES Active</span>
-                </div>
-                <div className="flex items-center gap-3">
-                   <CheckCircle2 size={16} className="text-emerald-500" />
-                   <span className="text-sm text-slate-300">Device ID Bound</span>
-                </div>
-                <div className="flex items-center gap-3 text-slate-600">
-                   <HardDrive size={16} />
-                   <span className="text-sm">Storage: PostgreSQL</span>
-                </div>
-             </div>
+          <div className="glass-card p-6">
+            <h4 className="text-[10px] font-mono font-bold text-theme-tertiary uppercase tracking-widest mb-3.5">Active Security Stack</h4>
+            <div className="space-y-2.5 text-xs">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 size={14} className="text-emerald-400" />
+                <span className="text-theme-secondary font-medium">AES-256 Vector Encryption</span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 size={14} className="text-emerald-400" />
+                <span className="text-theme-secondary font-medium">Hardware Biometric Binding</span>
+              </div>
+              <div className="flex items-center gap-2.5 text-theme-tertiary">
+                <HardDrive size={14} />
+                <span className="font-mono text-[11px]">Storage: PostgreSQL 16</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>

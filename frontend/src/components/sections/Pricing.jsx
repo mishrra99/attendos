@@ -1,16 +1,15 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { motion, useInView } from 'framer-motion'
-import { useRef } from 'react'
-import { Check, Crown, Sparkles, Zap, ArrowRight, Lock } from 'lucide-react'
-import toast from 'react-hot-toast'
+import { Check, Crown, Sparkles, Zap, ArrowRight, Lock, ShieldCheck } from 'lucide-react'
 import authStorage from '../../utils/authStorage'
 
-// ── Canonical plan definitions (must match backend PLAN_PRICING) ──────────────
+// ── Canonical plan definitions (matching backend PLAN_PRICING map) ───────────
 const plans = [
   {
     name: 'Free Trial',
     planType: 'free_trial',
     icon: Sparkles,
+    badge: 'Zero Risk',
     description: 'Full premium access for 7 days. No credit card required.',
     monthlyPrice: 0,
     yearlyPrice: 0,
@@ -18,88 +17,93 @@ const plans = [
     monthlyEquivalent: 0,
     savingsLabel: null,
     popular: false,
+    color: '#00F0FF',
     features: [
       'Full Premium Access — 7 Days',
-      'Unlimited Employees',
-      'AI Face Recognition',
-      'Advanced Analytics',
-      'All Reports',
-      'Multi-Admin & Roles',
-      'Every Premium Feature',
+      'Unlimited Staff Profiles',
+      'AI Face Biometric Scanner',
+      'Real-Time Analytics & Crons',
+      'Multi-Admin & Role Management',
+      'Exportable Excel & PDF Reports',
     ],
-    buttonLabel: 'Get 7-Day Free Trial',
+    buttonLabel: 'Start 7-Day Free Trial',
     isTrial: true,
   },
   {
     name: 'Starter',
     planType: 'starter',
     icon: Zap,
-    description: 'Perfect for small teams getting started.',
+    badge: 'Small Teams',
+    description: 'Perfect for small teams and offices getting started.',
     monthlyPrice: 799,
-    yearlyPrice: 667,          // monthly equivalent when billed yearly
-    yearlyTotal: 7999,         // actual yearly charge
+    yearlyPrice: 667,
+    yearlyTotal: 7999,
     monthlyEquivalent: 667,
-    savingsLabel: 'Save ₹1,589/year',
+    savingsLabel: 'Save ₹1,589 / year',
     popular: false,
+    color: '#10B981',
     features: [
-      'Up to 25 Employees',
-      'Basic Attendance Tracking',
-      'Simple Reports',
-      'Email Support',
+      'Up to 25 Staff Profiles',
+      'Geofenced Mobile Check-ins',
+      'Basic Timesheets & Reports',
+      'Standard Email Support',
     ],
     lockedFeatures: [
-      'AI Face Recognition',
-      'Advanced Analytics',
+      'AI Face Biometric Scanner',
+      'Advanced Department Analytics',
     ],
-    buttonLabel: 'Subscribe Now',
+    buttonLabel: 'Select Starter Plan',
     isTrial: false,
   },
   {
     name: 'Pro',
     planType: 'pro',
     icon: Sparkles,
-    description: 'For growing companies needing advanced tools.',
+    badge: 'Most Popular',
+    description: 'For growing businesses requiring neural vision biometrics.',
     monthlyPrice: 2399,
-    yearlyPrice: 2000,         // monthly equivalent when billed yearly
-    yearlyTotal: 23999,        // actual yearly charge
+    yearlyPrice: 2000,
+    yearlyTotal: 23999,
     monthlyEquivalent: 2000,
-    savingsLabel: 'Save ₹4,789/year',
+    savingsLabel: 'Save ₹4,789 / year',
     popular: true,
+    color: '#6366F1',
     features: [
-      'Up to 200 Employees',
-      'AI Face Recognition',
-      'Advanced Analytics',
-      'All Starter Features',
+      'Up to 200 Staff Profiles',
+      'AI Face Biometric Scanner',
+      'Automated Absent/Late Crons',
+      'Advanced Department Analytics',
       'Priority Support',
     ],
     lockedFeatures: [
-      'Multi-Admin & Role Management',
-      'Dedicated Onboarding',
+      'Multi-Admin Role Hierarchy',
+      'Dedicated Onboarding Engineer',
     ],
-    buttonLabel: 'Subscribe Now',
+    buttonLabel: 'Select Pro Plan',
     isTrial: false,
   },
   {
     name: 'Enterprise',
     planType: 'enterprise',
     icon: Crown,
-    description: 'Unlimited scale with every feature unlocked.',
+    badge: 'Unlimited Scale',
+    description: 'Unlimited capacity with full white-glove onboarding.',
     monthlyPrice: 6399,
-    yearlyPrice: 5333,         // monthly equivalent when billed yearly
-    yearlyTotal: 63999,        // actual yearly charge
+    yearlyPrice: 5333,
+    yearlyTotal: 63999,
     monthlyEquivalent: 5333,
-    savingsLabel: 'Save ₹12,789/year',
+    savingsLabel: 'Save ₹12,789 / year',
     popular: false,
+    color: '#F59E0B',
     features: [
-      'Unlimited Employees',
-      'AI Face Recognition',
-      'Advanced Analytics',
+      'Unlimited Staff Profiles',
+      'AI Face Biometric Scanner',
       'Multi-Admin & Role Management',
-      'Dedicated Onboarding',
-      'Dedicated Support',
-      'All Future Premium Features',
+      'Automated Scheduled Reports',
+      'Dedicated Account Manager',
+      'Custom SLA & 24/7 Phone Support',
     ],
-    buttonLabel: 'Subscribe Now',
+    buttonLabel: 'Select Enterprise Plan',
     isTrial: false,
   },
 ]
@@ -118,7 +122,10 @@ export default function Pricing({ onSelectPlan }) {
       setTrialLoading(false)
       return
     }
-    fetch('/api/payment/trial-status', {
+    const isLocal = window.location.hostname.includes('localhost') || window.location.hostname.includes('127.0.0.1')
+    const apiUrl = isLocal ? '/api/payment/trial-status' : 'https://attendos-backend.onrender.com/api/payment/trial-status'
+
+    fetch(apiUrl, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(r => r.json())
@@ -145,60 +152,50 @@ export default function Pricing({ onSelectPlan }) {
   }
 
   return (
-    <section ref={ref} className="section-padding relative" id="pricing">
-      <div className="container mx-auto px-4">
+    <section ref={ref} className="section-padding relative overflow-hidden" id="pricing">
+      {/* Background glow */}
+      <div className="ambient-glow bg-cyan-500/15 top-[15%] left-[-10%]" />
+      <div className="ambient-glow bg-indigo-500/15 bottom-[10%] right-[-10%]" />
+
+      <div className="container-narrow mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         {/* Section Header */}
-        <motion.div
-          className="text-center mb-12"
-          initial={{ opacity: 0, y: 30 }}
-          animate={isInView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.6 }}
-        >
-          <span
-            className="inline-block px-4 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider mb-4"
-            style={{
-              background: 'var(--bg-glass)',
-              border: '1px solid var(--border-glow)',
-              color: 'var(--accent-primary)',
-            }}
-          >
-            Pricing
+        <div className="text-center max-w-3xl mx-auto mb-12">
+          <span className="inline-block px-4 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider mb-4 glass border border-cyan-500/30 text-cyan-400">
+            Transparent Pricing
           </span>
-          <h2 className="font-outfit text-3xl sm:text-4xl lg:text-5xl font-bold text-theme-primary mb-4">
-            Pick your <span className="gradient-text">plan</span>
+          <h2 className="font-outfit text-3xl sm:text-4xl lg:text-5xl font-extrabold text-theme-primary mb-4 tracking-tight">
+            Simple, predictable <span className="gradient-text">plans for every team</span>
           </h2>
-          <p className="text-theme-secondary text-lg max-w-2xl mx-auto mb-8">
-            Start for free or upgrade for professional features. All prices in Indian Rupees (₹).
+          <p className="text-theme-secondary text-base sm:text-lg leading-relaxed mb-8">
+            Start with our 7-day free trial or choose a plan tailored to your workforce size. All prices in Indian Rupees (₹).
           </p>
 
-          {/* Billing Toggle */}
-          <div className="inline-flex items-center gap-4 p-1.5 rounded-xl mb-12" style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border-primary)' }}>
+          {/* Billing Switcher Pill */}
+          <div className="inline-flex items-center gap-2 p-1.5 rounded-2xl glass border border-theme shadow-inner">
             <button
               onClick={() => setIsYearly(false)}
-              className={`px-5 py-2 rounded-lg text-sm font-medium transition-all duration-300 ${
-                !isYearly ? 'text-white shadow-lg' : 'text-theme-secondary hover:text-theme-primary'
+              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all duration-300 ${
+                !isYearly ? 'bg-indigo-600 text-white shadow-md' : 'text-theme-secondary hover:text-theme-primary'
               }`}
-              style={!isYearly ? { background: 'var(--accent-gradient)' } : {}}
             >
-              Monthly
+              Monthly Billing
             </button>
             <button
               onClick={() => setIsYearly(true)}
-              className={`px-5 py-2 rounded-lg text-sm font-medium transition-all duration-300 flex items-center gap-2 ${
-                isYearly ? 'text-white shadow-lg' : 'text-theme-secondary hover:text-theme-primary'
+              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all duration-300 flex items-center gap-2 ${
+                isYearly ? 'bg-indigo-600 text-white shadow-md' : 'text-theme-secondary hover:text-theme-primary'
               }`}
-              style={isYearly ? { background: 'var(--accent-gradient)' } : {}}
             >
-              Yearly
-              <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-white/20 text-white">
+              <span>Annual Billing</span>
+              <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-cyan-400 text-slate-950">
                 Save 20%+
               </span>
             </button>
           </div>
-        </motion.div>
+        </div>
 
-        {/* Pricing Cards */}
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* 4 Pricing Cards Grid */}
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {plans.map((plan, i) => {
             const isTrialPlan = plan.isTrial
             const isTrialBlocked = isTrialPlan && trialUsed
@@ -206,110 +203,127 @@ export default function Pricing({ onSelectPlan }) {
             return (
               <motion.div
                 key={plan.name}
-                className={`glass-card p-5 relative flex flex-col ${plan.popular ? 'ring-2' : ''}`}
-                style={plan.popular ? {
-                  '--tw-ring-color': 'var(--accent-primary)',
-                  boxShadow: '0 0 30px var(--glow-primary), var(--shadow-card)',
-                } : {}}
-                initial={{ opacity: 0, y: 40 }}
+                initial={{ opacity: 0, y: 25 }}
                 animate={isInView ? { opacity: 1, y: 0 } : {}}
-                transition={{ duration: 0.6, delay: i * 0.1 }}
+                transition={{ duration: 0.5, delay: i * 0.08 }}
+                className={`glass-card p-6 rounded-2xl relative flex flex-col justify-between group ${
+                  plan.popular ? 'border-indigo-500/60 shadow-2xl shadow-indigo-500/20' : 'border-theme'
+                }`}
               >
+                {/* Popular Badge */}
                 {plan.popular && (
-                  <div
-                    className="absolute -top-4 left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full text-[10px] font-bold text-white whitespace-nowrap z-20 shadow-lg shadow-indigo-500/20"
-                    style={{ background: 'var(--accent-gradient)' }}
-                  >
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider text-white bg-gradient-to-r from-cyan-500 to-indigo-600 shadow-lg shadow-indigo-500/30 z-20">
                     Most Popular
                   </div>
                 )}
 
                 {isTrialBlocked && (
-                  <div className="absolute -top-3 right-3 px-3 py-1 rounded-full text-[10px] font-bold bg-slate-700/80 text-slate-400 border border-white/10 z-20">
-                    Trial Used
+                  <div className="absolute -top-3 right-3 px-2.5 py-0.5 rounded-full text-[9px] font-bold bg-theme-secondary text-theme-tertiary border border-theme z-20">
+                    Trial Already Used
                   </div>
                 )}
 
-                <div className="mb-6">
-                  <div className="flex items-center gap-2 mb-2">
-                    <plan.icon size={16} style={{ color: 'var(--accent-primary)' }} />
-                    <h3 className="font-outfit text-sm font-bold text-theme-primary uppercase tracking-wider">{plan.name}</h3>
+                <div>
+                  {/* Plan Icon & Title */}
+                  <div className="flex items-center justify-between mb-4">
+                    <div
+                      className="w-10 h-10 rounded-xl flex items-center justify-center"
+                      style={{
+                        background: `radial-gradient(circle, ${plan.color}30 0%, ${plan.color}10 100%)`,
+                        color: plan.color,
+                        border: `1px solid ${plan.color}40`,
+                      }}
+                    >
+                      <plan.icon size={20} />
+                    </div>
+                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2.5 py-1 rounded-full glass border border-theme text-theme-tertiary">
+                      {plan.badge}
+                    </span>
                   </div>
-                  <p className="text-[10px] text-theme-tertiary leading-tight">{plan.description}</p>
-                </div>
 
-                {/* Price Display */}
-                <div className="mb-6">
-                  {plan.name === 'Free Trial' ? (
-                    <div>
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-3xl font-outfit font-extrabold text-theme-primary">₹0</span>
-                      </div>
-                      <p className="text-[10px] text-theme-tertiary mt-1">7 days full access</p>
-                    </div>
-                  ) : isYearly ? (
-                    <div>
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-3xl font-outfit font-extrabold text-theme-primary">₹{plan.yearlyTotal.toLocaleString('en-IN')}</span>
-                        <span className="text-theme-tertiary text-xs">/year</span>
-                      </div>
-                      <p className="text-[11px] font-semibold mt-1" style={{ color: 'var(--accent-primary)' }}>
-                        Only ₹{plan.monthlyEquivalent.toLocaleString('en-IN')}/month
-                      </p>
-                      {plan.savingsLabel && (
-                        <p className="text-[10px] text-emerald-400 mt-0.5">{plan.savingsLabel}</p>
-                      )}
-                    </div>
-                  ) : (
-                    <div>
-                      <div className="flex items-baseline gap-1">
-                        <span className="text-3xl font-outfit font-extrabold text-theme-primary">₹{plan.monthlyPrice.toLocaleString('en-IN')}</span>
-                        <span className="text-theme-tertiary text-xs">/month</span>
-                      </div>
-                      <p className="text-[10px] text-theme-tertiary mt-1">billed monthly</p>
-                    </div>
-                  )}
-                </div>
+                  <h3 className="font-outfit text-lg font-bold text-theme-primary mb-1">
+                    {plan.name}
+                  </h3>
+                  <p className="text-xs text-theme-secondary mb-6 min-h-[32px]">
+                    {plan.description}
+                  </p>
 
-                {/* Features */}
-                <div className="flex-grow">
-                  <ul className="space-y-2 mb-6">
+                  {/* Price Display */}
+                  <div className="mb-6 pb-6 border-b border-theme">
+                    {plan.name === 'Free Trial' ? (
+                      <div>
+                        <div className="flex items-baseline gap-1">
+                          <span className="text-3xl sm:text-4xl font-extrabold font-outfit text-theme-primary">₹0</span>
+                          <span className="text-xs text-theme-tertiary">/ 7 days</span>
+                        </div>
+                        <p className="text-[11px] text-cyan-400 font-medium mt-1">No credit card required</p>
+                      </div>
+                    ) : isYearly ? (
+                      <div>
+                        <div className="flex items-baseline gap-1">
+                          <span className="text-3xl sm:text-4xl font-extrabold font-outfit text-theme-primary">
+                            ₹{plan.yearlyTotal.toLocaleString('en-IN')}
+                          </span>
+                          <span className="text-xs text-theme-tertiary">/ year</span>
+                        </div>
+                        <div className="text-[11px] font-semibold text-cyan-400 mt-1">
+                          ₹{plan.monthlyEquivalent.toLocaleString('en-IN')} / month effective
+                        </div>
+                        {plan.savingsLabel && (
+                          <div className="text-[10px] text-emerald-400 font-bold mt-0.5">{plan.savingsLabel}</div>
+                        )}
+                      </div>
+                    ) : (
+                      <div>
+                        <div className="flex items-baseline gap-1">
+                          <span className="text-3xl sm:text-4xl font-extrabold font-outfit text-theme-primary">
+                            ₹{plan.monthlyPrice.toLocaleString('en-IN')}
+                          </span>
+                          <span className="text-xs text-theme-tertiary">/ month</span>
+                        </div>
+                        <p className="text-[11px] text-theme-tertiary mt-1">Billed monthly • Cancel anytime</p>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Feature Checklist */}
+                  <div className="space-y-2.5 mb-8">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-theme-tertiary font-bold block mb-2">
+                      Included Capabilities
+                    </span>
                     {plan.features.map((feature) => (
-                      <li key={feature} className="flex items-start gap-2 text-[11px] text-theme-secondary">
-                        <Check size={12} className="mt-0.5 flex-shrink-0" style={{ color: 'var(--accent-primary)' }} />
-                        {feature}
-                      </li>
+                      <div key={feature} className="flex items-start gap-2 text-xs text-theme-secondary">
+                        <Check size={14} className="text-cyan-400 flex-shrink-0 mt-0.5" />
+                        <span>{feature}</span>
+                      </div>
                     ))}
-                    {/* Locked features for non-enterprise plans */}
                     {plan.lockedFeatures?.map((feature) => (
-                      <li key={feature} className="flex items-start gap-2 text-[11px] text-theme-tertiary opacity-50">
-                        <Lock size={12} className="mt-0.5 flex-shrink-0" />
-                        {feature}
-                      </li>
+                      <div key={feature} className="flex items-start gap-2 text-xs text-theme-tertiary opacity-50">
+                        <Lock size={13} className="text-theme-tertiary flex-shrink-0 mt-0.5" />
+                        <span>{feature}</span>
+                      </div>
                     ))}
-                  </ul>
+                  </div>
                 </div>
 
-                {/* CTA Button */}
+                {/* CTA Action Button */}
                 {isTrialBlocked ? (
-                  // Trial already used — show disabled state permanently
-                  <div className="w-full py-2.5 rounded-xl font-bold text-xs text-center bg-white/5 border border-white/10 text-theme-tertiary cursor-not-allowed opacity-60 flex items-center justify-center gap-1.5">
-                    <Lock size={11} />
-                    Trial Already Used
+                  <div className="w-full py-3 rounded-xl font-bold text-xs text-center bg-theme-secondary border border-theme text-theme-tertiary cursor-not-allowed opacity-60 flex items-center justify-center gap-1.5">
+                    <Lock size={12} />
+                    <span>Trial Already Used</span>
                   </div>
                 ) : (
                   <button
                     onClick={() => handleSelectPlan(plan)}
                     disabled={trialLoading && isTrialPlan}
-                    className={`w-full py-2.5 rounded-xl font-bold text-xs transition-all duration-300 flex items-center justify-center gap-1.5 ${
+                    className={`w-full py-3 rounded-xl font-bold text-xs transition-all duration-300 flex items-center justify-center gap-2 ${
                       plan.popular || isTrialPlan
-                        ? 'text-white hover:opacity-90'
-                        : 'text-theme-primary bg-white/5 border border-white/10 hover:bg-white/10'
+                        ? 'btn-primary shadow-lg shadow-cyan-500/25'
+                        : 'btn-secondary'
                     }`}
-                    style={(plan.popular || isTrialPlan) ? { background: 'var(--accent-gradient)' } : {}}
                   >
-                    {plan.buttonLabel}
-                    <ArrowRight size={11} />
+                    <span>{plan.buttonLabel}</span>
+                    <ArrowRight size={13} />
                   </button>
                 )}
               </motion.div>

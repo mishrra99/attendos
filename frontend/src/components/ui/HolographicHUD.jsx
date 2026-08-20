@@ -23,13 +23,13 @@ export default function HolographicHUD() {
       <motion.div style={{ y: y1 }} className="absolute top-[20%] left-[10%] flex flex-col gap-1">
         <span className="text-[10px] text-indigo-500/30 font-mono">LAT: 51.5074 N</span>
         <span className="text-[10px] text-indigo-500/30 font-mono">LONG: 0.1278 W</span>
-        <div className="w-20 h-[1px] bg-gradient-to-right from-indigo-500/20 to-transparent" />
+        <div className="w-20 h-[1px] bg-gradient-to-r from-indigo-500/20 to-transparent" />
       </motion.div>
 
       <motion.div style={{ y: y2 }} className="absolute bottom-[30%] right-[15%] flex flex-col items-end gap-1">
         <span className="text-[10px] text-teal-500/20 font-mono">LIVE_FEED: ACTIVE</span>
         <span className="text-[10px] text-teal-500/20 font-mono">SYNC: 100%</span>
-        <div className="w-32 h-[1px] bg-gradient-to-left from-teal-500/20 to-transparent" />
+        <div className="w-32 h-[1px] bg-gradient-to-l from-teal-500/20 to-transparent" />
       </motion.div>
 
       {/* Decorative HUD Circles */}

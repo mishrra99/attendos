@@ -2,18 +2,20 @@ import { useState, useEffect } from 'react'
 import { Toaster } from 'react-hot-toast'
 import { motion, AnimatePresence } from 'framer-motion'
 import CommandPalette from './components/ui/CommandPalette'
-import LiveActivity from './components/ui/LiveActivity'
 import PageTransition from './components/layout/PageTransition'
 import HolographicHUD from './components/ui/HolographicHUD'
 import { BrowserRouter, Routes, Route, useLocation, Outlet, Navigate } from 'react-router-dom'
 import { ThemeProvider } from './hooks/useTheme'
 import Layout from './components/layout/Layout'
 import Hero from './components/sections/Hero'
+import LiveMetrics from './components/sections/LiveMetrics'
 import Features from './components/sections/Features'
-import HowItWorks from './components/sections/HowItWorks'
+import FaceRecognitionShowcase from './components/sections/FaceRecognitionShowcase'
 import ProductDemo from './components/sections/ProductDemo'
+import HowItWorks from './components/sections/HowItWorks'
+import SecurityReliability from './components/sections/SecurityReliability'
 import Pricing from './components/sections/Pricing'
-import Testimonials from './components/sections/Testimonials'
+import ContactSection from './components/sections/ContactSection'
 import FAQ from './components/sections/FAQ'
 import PaymentModal from './components/PaymentModal'
 import StaticPage from './components/pages/StaticPage'
@@ -28,7 +30,6 @@ import AdminSettings from './components/admin/AdminSettings'
 import AdminCMS from './components/admin/AdminCMS'
 import AttendancePortal from './components/portal/AttendancePortal'
 import { useSoundEffect } from './hooks/useSoundEffect'
-
 
 // Scroll to top on route change
 function ScrollToTop() {
@@ -56,11 +57,14 @@ function HomePage({ handleSelectPlan }) {
   return (
     <>
       <div id="hero"><Hero /></div>
+      <div id="metrics"><LiveMetrics /></div>
       <div id="features"><Features /></div>
-      <div id="how-it-works"><HowItWorks /></div>
+      <div id="terminal"><FaceRecognitionShowcase /></div>
       <div id="demo"><ProductDemo /></div>
+      <div id="how-it-works"><HowItWorks /></div>
+      <div id="security"><SecurityReliability /></div>
       <div id="pricing"><Pricing onSelectPlan={handleSelectPlan} /></div>
-      <div id="testimonials"><Testimonials /></div>
+      <div id="contact"><ContactSection /></div>
       <div id="faq"><FAQ /></div>
     </>
   )
@@ -76,38 +80,37 @@ function AppContent() {
     isTrial: false
   })
 
-  const { playSound } = useSoundEffect();
+  const { playSound } = useSoundEffect()
   
   useEffect(() => {
     const handleGlobalClick = (e) => {
-      const target = e.target.closest('button, a, [role="button"]');
-      if (!target) return;
+      const target = e.target.closest('button, a, [role="button"]')
+      if (!target) return
 
-      const manualSound = target.getAttribute('data-haptic');
+      const manualSound = target.getAttribute('data-haptic')
       if (manualSound) {
-        playSound(manualSound);
-        return;
+        playSound(manualSound)
+        return
       }
 
-      const text = target.textContent?.toLowerCase() || '';
-      const isNav = target.tagName === 'A' || target.closest('nav');
-      const isDestructive = text.includes('logout') || text.includes('delete') || text.includes('remove');
-      const isSuccess = text.includes('save') || text.includes('success') || text.includes('checkout') || text.includes('pay');
+      const text = target.textContent?.toLowerCase() || ''
+      const isNav = target.tagName === 'A' || target.closest('nav')
+      const isDestructive = text.includes('logout') || text.includes('delete') || text.includes('remove')
+      const isSuccess = text.includes('save') || text.includes('success') || text.includes('checkout') || text.includes('pay')
 
       if (isDestructive) {
-        playSound('warning');
+        playSound('warning')
       } else if (isSuccess) {
-        playSound('success');
+        playSound('success')
       } else if (isNav) {
-        playSound('nav');
+        playSound('nav')
       } else {
-        playSound('click');
+        playSound('click')
       }
-      
-    };
-    window.addEventListener('click', handleGlobalClick);
-    return () => window.removeEventListener('click', handleGlobalClick);
-  }, [playSound]);
+    }
+    window.addEventListener('click', handleGlobalClick)
+    return () => window.removeEventListener('click', handleGlobalClick)
+  }, [playSound])
 
   const handleSelectPlan = (plan, price, billing, isTrial = false) => {
     setPaymentModal({
@@ -129,7 +132,6 @@ function AppContent() {
     <>
       <ScrollToTop />
       {!isPortal && <CommandPalette />}
-      {!isPortal && <LiveActivity />}
       <Toaster 
         position="bottom-right"
         toastOptions={{
@@ -198,7 +200,7 @@ function AppContent() {
           </Route>
         </Routes>
     </>
-  );
+  )
 }
 
 export default function App() {
@@ -212,12 +214,12 @@ export default function App() {
 }
 
 function AppWithLocation() {
-  const location = useLocation();
-  const isPortal = location.pathname.startsWith('/portal');
+  const location = useLocation()
+  const isPortal = location.pathname.startsWith('/portal')
   return (
     <>
       {!isPortal && <HolographicHUD />}
       <AppContent />
     </>
-  );
+  )
 }

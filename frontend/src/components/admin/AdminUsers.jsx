@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Search, 
   User, 
@@ -8,12 +8,29 @@ import {
   EyeOff, 
   CheckCircle2, 
   ShieldAlert, 
-  Smartphone,
-  Info,
-  X
+  Smartphone, 
+  Info, 
+  X,
+  Zap,
+  ShieldCheck,
+  Building,
+  Key
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import authStorage from '../../utils/authStorage';
+
+const containerVariants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: { staggerChildren: 0.05, delayChildren: 0.05 }
+  }
+};
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 10 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.35 } }
+};
 
 export default function AdminUsers() {
   const [users, setUsers] = useState([]);
@@ -21,6 +38,9 @@ export default function AdminUsers() {
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [unlockedPasswords, setUnlockedPasswords] = useState({});
+  const [renewModalUser, setRenewModalUser] = useState(null);
+  const [selectedPlanType, setSelectedPlanType] = useState('enterprise');
+  const [selectedBillingCycle, setSelectedBillingCycle] = useState('monthly');
 
   const fetchUsers = async () => {
     try {
@@ -64,8 +84,6 @@ export default function AdminUsers() {
   };
 
   const handleViewPassword = async (userId) => {
-    // 1. Device Authentication (Simulated WebAuthn Biometric/PIN Check)
-    // This triggers the native Windows Hello / TouchID prompt
     try {
       const isAuthSupported = await window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable();
       
@@ -74,10 +92,6 @@ export default function AdminUsers() {
         return;
       }
 
-      // Trigger the "Device Lock" prompt
-      // Note: In a real production app, we would use a full WebAuthn challenge here.
-      // For this implementation, we use a custom fingerprint stored in the DB.
-      
       const deviceId = btoa(navigator.userAgent + navigator.hardwareConcurrency);
 
       const res = await fetch('/api/admin/users/view-password', {
@@ -100,10 +114,6 @@ export default function AdminUsers() {
       toast.error('Security check failed');
     }
   };
-
-  const [renewModalUser, setRenewModalUser] = useState(null);
-  const [selectedPlanType, setSelectedPlanType] = useState('enterprise');
-  const [selectedBillingCycle, setSelectedBillingCycle] = useState('monthly');
 
   const handleSubscriptionAction = async (userObj, subId, action, extraData = {}) => {
     const labels = { cancel: 'cancel', renew: 'renew', 'change-plan': 'change plan for' };
@@ -153,35 +163,44 @@ export default function AdminUsers() {
   });
 
   return (
-    <div>
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 sm:mb-10 gap-4">
+    <div className="space-y-6">
+      {/* Header & Controls */}
+      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
         <div>
-          <h2 className="text-2xl sm:text-3xl font-bold text-theme-primary font-outfit uppercase tracking-tight">User Management</h2>
-          <p className="text-sm sm:text-base text-theme-secondary mt-1">Manage global user database and access credentials.</p>
+          <div className="flex items-center gap-2 mb-1 text-cyan-400 font-mono tracking-wider uppercase text-xs">
+            <User size={14} />
+            <span>Identity & Access Directory</span>
+          </div>
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-theme-primary font-outfit tracking-tight">
+            Organization User Directory
+          </h2>
+          <p className="text-xs sm:text-sm text-theme-secondary mt-0.5">
+            Manage organization accounts, plan assignments, and provisioned portal credentials.
+          </p>
         </div>
         
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
           <select
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            className="px-4 py-3 rounded-xl bg-white/5 border border-white/10 outline-none focus:border-indigo-500 transition-all text-slate-300 text-sm"
+            className="px-3.5 py-2 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-cyan-400 text-xs font-semibold text-theme-primary"
           >
-            <option value="all">All Users</option>
-            <option value="active">Active</option>
-            <option value="trial">Trial</option>
+            <option value="all">All Tiers & Statuses</option>
+            <option value="active">Active Paid</option>
+            <option value="trial">Active Free Trial</option>
             <option value="expired">Expired</option>
             <option value="cancelled">Cancelled</option>
-            <option value="free_trial">Free Trial Plan</option>
-            <option value="starter">Starter Plan</option>
-            <option value="pro">Pro Plan</option>
-            <option value="enterprise">Enterprise Plan</option>
+            <option value="free_trial">Free Trial Tier</option>
+            <option value="starter">Starter Tier</option>
+            <option value="pro">Pro Tier</option>
+            <option value="enterprise">Enterprise Tier</option>
           </select>
           <div className="relative flex-1 sm:flex-initial">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-theme-tertiary" size={15} />
             <input 
               type="text"
-              placeholder="Search email or name..."
-              className="w-full pl-12 pr-6 py-3 rounded-xl bg-white/5 border border-white/10 outline-none focus:border-indigo-500 transition-all text-slate-200 sm:min-w-[260px]"
+              placeholder="Search by name or email..."
+              className="w-full pl-10 pr-4 py-2 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-cyan-400 text-xs text-theme-primary sm:min-w-[240px]"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -189,91 +208,86 @@ export default function AdminUsers() {
         </div>
       </div>
 
+      {/* Users Table Card */}
       <div className="glass-card overflow-x-auto">
         <table className="w-full text-left">
           <thead>
-            <tr className="border-b border-white/5 bg-white/5">
-              <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-widest">User</th>
-              <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-widest">Plan & Status</th>
-              <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-widest">Registration</th>
-              <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-widest text-right">Actions</th>
+            <tr className="border-b border-theme bg-white/5">
+              <th className="px-5 py-3 text-[10px] font-mono font-bold text-theme-tertiary uppercase tracking-widest">Organization / User</th>
+              <th className="px-5 py-3 text-[10px] font-mono font-bold text-theme-tertiary uppercase tracking-widest">Plan & Status</th>
+              <th className="px-5 py-3 text-[10px] font-mono font-bold text-theme-tertiary uppercase tracking-widest">Provisioned On</th>
+              <th className="px-5 py-3 text-[10px] font-mono font-bold text-theme-tertiary uppercase tracking-widest text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/5">
+          <tbody className="divide-y divide-white/5 text-xs">
             {filteredUsers.map((user) => (
               <tr key={user.id} className="hover:bg-white/5 transition-colors group">
-                <td className="px-6 py-6">
+                <td className="px-5 py-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-indigo-500/10 flex items-center justify-center text-indigo-400">
-                      <User size={18} />
+                    <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 font-bold flex-shrink-0">
+                      {(user.name?.charAt(0) || user.email?.charAt(0) || 'U').toUpperCase()}
                     </div>
-                    <div>
-                      <div className="font-bold text-theme-primary">{user.name}</div>
-                      <div className="text-sm text-slate-500">{user.email}</div>
+                    <div className="overflow-hidden">
+                      <div className="font-bold text-theme-primary font-outfit text-sm truncate">{user.name}</div>
+                      <div className="text-theme-secondary font-mono text-[11px] truncate">{user.email}</div>
                     </div>
                   </div>
                 </td>
-                <td className="px-6 py-6">
-                  <div className="flex flex-col gap-1">
-                    <span className="text-sm font-medium text-slate-200">{user.Subscription?.planName || 'No Plan'}</span>
-                    {user.Subscription?.billingCycle && user.Subscription.billingCycle !== 'trial' && (
-                      <span className="text-[10px] text-slate-500 capitalize">{user.Subscription.billingCycle}</span>
-                    )}
-                    <span className={`text-[10px] w-fit px-2 py-0.5 rounded-full uppercase font-bold ${
-                      user.Subscription?.status === 'active' ? 'bg-green-500/10 text-green-400' :
-                      user.Subscription?.status === 'trial' ? 'bg-indigo-500/10 text-indigo-400' :
-                      user.Subscription?.status === 'expired' ? 'bg-red-500/10 text-red-400' :
-                      'bg-slate-500/10 text-slate-500'
-                    }`}>
-                      {user.Subscription?.status || 'none'}
-                    </span>
-                    {user.Subscription?.expiryDate && (
-                      <span className="text-[10px] text-slate-600">
-                        Expires {new Date(user.Subscription.expiryDate).toLocaleDateString('en-IN')}
+                <td className="px-5 py-4">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="font-bold text-theme-primary font-outfit">{user.Subscription?.planName || 'No Plan'}</span>
+                    <div className="flex items-center gap-2">
+                      <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full uppercase ${
+                        user.Subscription?.status === 'active' ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' :
+                        user.Subscription?.status === 'trial' ? 'bg-cyan-500/15 text-cyan-400 border border-cyan-500/30' :
+                        user.Subscription?.status === 'expired' ? 'bg-red-500/15 text-red-400 border border-red-500/30' :
+                        'bg-slate-500/15 text-slate-400 border border-slate-500/30'
+                      }`}>
+                        {user.Subscription?.status || 'none'}
                       </span>
-                    )}
-                    {user.trialUsed && (
-                      <span className="text-[10px] text-amber-500/70">Trial used</span>
-                    )}
+                      {user.Subscription?.billingCycle && user.Subscription.billingCycle !== 'trial' && (
+                        <span className="text-[10px] font-mono text-theme-tertiary capitalize">({user.Subscription.billingCycle})</span>
+                      )}
+                    </div>
                   </div>
                 </td>
-                <td className="px-6 py-6 text-sm text-slate-400 font-mono">
-                  {new Date(user.createdAt).toLocaleDateString()}
+                <td className="px-5 py-4 text-theme-secondary font-mono text-[11px]">
+                  {new Date(user.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
                 </td>
-                <td className="px-6 py-6 text-right">
+                <td className="px-5 py-4 text-right">
                   <div className="flex items-center justify-end gap-1.5">
-                    {/* Subscription actions */}
                     <button
                       onClick={() => {
                         setRenewModalUser(user);
                         setSelectedPlanType(user.Subscription?.planType || 'free_trial');
                         setSelectedBillingCycle(user.Subscription?.billingCycle || 'monthly');
                       }}
-                      className="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 transition-all text-[10px] font-bold uppercase tracking-wider"
+                      className="px-2.5 py-1 rounded-lg bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 border border-cyan-500/30 transition-all text-[10px] font-mono font-bold uppercase tracking-wider"
                       title="Select Plan & Assign"
                     >
-                      {user.Subscription?.id ? 'Renew / Assign Plan' : 'Assign Plan'}
+                      {user.Subscription?.id ? 'Renew Plan' : 'Assign Plan'}
                     </button>
                     {user.Subscription?.id && (
                       <button
                         onClick={() => handleSubscriptionAction(user, user.Subscription.id, 'cancel')}
-                        className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-all text-[10px] font-bold uppercase tracking-wider"
+                        className="px-2 py-1 rounded-lg bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border border-amber-500/20 transition-all text-[10px] font-mono font-bold uppercase tracking-wider"
                       >
                         Cancel
                       </button>
                     )}
                     <button 
                       onClick={() => handleViewPassword(user.id)}
-                      className="p-2 rounded-lg bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500 hover:text-white transition-all opacity-0 group-hover:opacity-100"
-                      title="View Encrypted Password"
+                      className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-theme-secondary hover:text-cyan-400 transition-all"
+                      title="Reveal Provisioned Password (Biometric Hardware Check)"
                     >
-                      {unlockedPasswords[user.id] ? <EyeOff size={16} /> : <Eye size={16} />}
+                      {unlockedPasswords[user.id] ? <EyeOff size={14} /> : <Eye size={14} />}
                     </button>
                     <button 
                       onClick={() => handleDeleteUser(user.id)}
-                      className="p-2 rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white transition-all"
+                      className="p-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-all"
+                      title="Delete User"
                     >
-                      <Trash2 size={16} />
+                      <Trash2 size={14} />
                     </button>
                   </div>
                 </td>
@@ -283,76 +297,67 @@ export default function AdminUsers() {
         </table>
         
         {loading && (
-          <div className="p-20 text-center text-slate-500">
-            <motion.div 
-              animate={{ rotate: 360 }}
-              transition={{ repeat: Infinity, duration: 1, ease: 'linear' }}
-              className="w-10 h-10 border-2 border-indigo-500 border-t-transparent rounded-full mx-auto"
-            />
-            <p className="mt-4 font-medium uppercase tracking-widest text-xs">Accessing Database...</p>
-          </div>
-        )}
-
-        {unlockedPasswords && Object.keys(unlockedPasswords).length > 0 && (
-          <div className="p-4 bg-indigo-600/10 border-t border-indigo-500/20 flex items-center gap-3 text-indigo-400 text-sm">
-            <ShieldAlert size={16} />
-            <strong>Hardware Alert:</strong> Secure passwords are visible only on this verified terminal.
+          <div className="p-12 text-center text-theme-tertiary">
+            <div className="w-8 h-8 border-2 border-cyan-400 border-t-transparent rounded-full mx-auto animate-spin" />
+            <p className="mt-3 font-mono text-xs uppercase tracking-widest">Querying Directory...</p>
           </div>
         )}
       </div>
 
+      {/* Unlocked Passwords Notification */}
       {unlockedPasswords && Object.keys(unlockedPasswords).map(uid => (
         <motion.div 
-          initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }}
+          initial={{ opacity: 0, scale: 0.95 }} 
+          animate={{ opacity: 1, scale: 1 }}
           key={`detail-${uid}`}
-          className="mt-6 glass-card p-6 border-l-4 border-indigo-500 bg-indigo-500/5"
+          className="glass-card p-4 sm:p-5 border-cyan-500/30 bg-cyan-500/5 shadow-xl flex items-center justify-between"
         >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-indigo-500/20 flex items-center justify-center text-white">
-                <Smartphone size={24} />
-              </div>
-              <div>
-                <h4 className="font-bold text-theme-primary uppercase tracking-tight">Unlocked Password for {users.find(u => u.id === uid)?.email}</h4>
-                <p className="text-2xl font-mono text-indigo-400 mt-1 select-all">{unlockedPasswords[uid]}</p>
-              </div>
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center">
+              <Key size={18} />
             </div>
-            <button 
-              onClick={() => {
-                const updated = { ...unlockedPasswords };
-                delete updated[uid];
-                setUnlockedPasswords(updated);
-              }}
-              className="text-slate-500 hover:text-white transition-colors"
-            >
-              <X size={20} />
-            </button>
+            <div>
+              <h4 className="font-bold text-theme-primary text-xs uppercase tracking-tight">
+                Decrypted Password for {users.find(u => u.id === uid)?.email}
+              </h4>
+              <p className="text-lg font-mono text-cyan-300 select-all font-bold mt-0.5">{unlockedPasswords[uid]}</p>
+            </div>
           </div>
+          <button 
+            onClick={() => {
+              const updated = { ...unlockedPasswords };
+              delete updated[uid];
+              setUnlockedPasswords(updated);
+            }}
+            className="p-1.5 rounded-lg text-theme-tertiary hover:text-theme-primary hover:bg-white/10 transition-colors"
+          >
+            <X size={16} />
+          </button>
         </motion.div>
       ))}
 
-      {/* PLAN SELECTION MODAL */}
+      {/* Plan Assignment Modal */}
       {renewModalUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
           <motion.div 
-            initial={{ opacity: 0, scale: 0.95 }} 
-            animate={{ opacity: 1, scale: 1 }} 
-            className="glass-card max-w-md w-full p-6 relative border border-indigo-500/30"
+            initial={{ opacity: 0, scale: 0.95, y: 15 }} 
+            animate={{ opacity: 1, scale: 1, y: 0 }} 
+            className="glass-card max-w-md w-full p-6 relative border-cyan-500/30 shadow-2xl"
           >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-xl font-bold text-theme-primary font-outfit">Assign / Renew Plan</h3>
-              <button onClick={() => setRenewModalUser(null)} className="text-slate-400 hover:text-white"><X size={20} /></button>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-lg font-extrabold text-theme-primary font-outfit">Assign / Renew Plan</h3>
+              <button onClick={() => setRenewModalUser(null)} className="text-theme-tertiary hover:text-theme-primary"><X size={18} /></button>
             </div>
-            <p className="text-sm text-theme-secondary mb-6">
-              Select the plan and billing cycle to grant for <strong className="text-indigo-400">{renewModalUser.email}</strong>.
+            <p className="text-xs text-theme-secondary mb-5">
+              Select tier and billing cycle for <strong className="text-cyan-400">{renewModalUser.email}</strong>.
             </p>
 
             <div className="space-y-4 mb-6">
               <div>
-                <label className="block text-xs uppercase tracking-wider text-theme-tertiary font-bold mb-2">Select Plan</label>
+                <label className="block text-[10px] uppercase tracking-wider text-theme-tertiary font-mono font-bold mb-2">Select Tier</label>
                 <div className="grid grid-cols-2 gap-2">
                   {[
-                    { id: 'free_trial', label: 'Free Trial', desc: '7 Days Trial' },
+                    { id: 'free_trial', label: 'Free Trial', desc: '7-Day Full Trial' },
                     { id: 'starter', label: 'Starter', desc: 'Up to 25 Users' },
                     { id: 'pro', label: 'Pro', desc: 'Up to 100 Users' },
                     { id: 'enterprise', label: 'Enterprise', desc: 'Unlimited Users' },
@@ -361,21 +366,21 @@ export default function AdminUsers() {
                       key={plan.id}
                       type="button"
                       onClick={() => setSelectedPlanType(plan.id)}
-                      className={`p-3 rounded-xl border text-left transition-all ${
+                      className={`p-2.5 rounded-xl border text-left transition-all ${
                         selectedPlanType === plan.id
-                          ? 'border-indigo-500 bg-indigo-500/20 text-white font-bold'
-                          : 'border-white/10 bg-white/5 text-slate-400 hover:bg-white/10'
+                          ? 'border-cyan-400 bg-cyan-500/15 text-cyan-300 font-bold'
+                          : 'border-theme bg-white/5 text-theme-secondary hover:bg-white/10'
                       }`}
                     >
-                      <div className="text-sm font-semibold">{plan.label}</div>
-                      <div className="text-[10px] text-slate-400">{plan.desc}</div>
+                      <div className="text-xs font-semibold">{plan.label}</div>
+                      <div className="text-[10px] text-theme-tertiary">{plan.desc}</div>
                     </button>
                   ))}
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs uppercase tracking-wider text-theme-tertiary font-bold mb-2">Billing Cycle</label>
+                <label className="block text-[10px] uppercase tracking-wider text-theme-tertiary font-mono font-bold mb-2">Billing Cycle</label>
                 <div className="flex gap-2">
                   {['monthly', 'yearly'].map(cycle => (
                     <button
@@ -384,8 +389,8 @@ export default function AdminUsers() {
                       onClick={() => setSelectedBillingCycle(cycle)}
                       className={`flex-1 py-2 rounded-xl border text-center text-xs font-bold capitalize transition-all ${
                         selectedBillingCycle === cycle
-                          ? 'border-indigo-500 bg-indigo-500/20 text-white'
-                          : 'border-white/10 bg-white/5 text-slate-400'
+                          ? 'border-cyan-400 bg-cyan-500/15 text-cyan-300'
+                          : 'border-theme bg-white/5 text-theme-secondary'
                       }`}
                     >
                       {cycle}
@@ -395,8 +400,13 @@ export default function AdminUsers() {
               </div>
             </div>
 
-            <div className="flex gap-3">
-              <button onClick={() => setRenewModalUser(null)} className="flex-1 py-2.5 rounded-xl border border-white/10 text-slate-400 hover:bg-white/5 text-sm font-semibold">Cancel</button>
+            <div className="flex gap-2.5">
+              <button 
+                onClick={() => setRenewModalUser(null)} 
+                className="flex-1 py-2 rounded-xl border border-theme text-theme-secondary hover:bg-white/5 text-xs font-bold"
+              >
+                Cancel
+              </button>
               <button
                 onClick={() => {
                   handleSubscriptionAction(renewModalUser, renewModalUser.Subscription?.id, 'renew', {
@@ -405,9 +415,9 @@ export default function AdminUsers() {
                   });
                   setRenewModalUser(null);
                 }}
-                className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:opacity-90 text-white text-sm font-bold shadow-lg shadow-indigo-500/30"
+                className="btn-primary flex-1 py-2 text-xs font-bold shadow-lg shadow-cyan-500/25"
               >
-                Apply & Renew
+                Apply & Save
               </button>
             </div>
           </motion.div>

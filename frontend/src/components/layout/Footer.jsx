@@ -1,37 +1,35 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Zap, Twitter, Linkedin, Github, Mail, Loader2, CheckCircle2, AlertCircle } from 'lucide-react'
+import { Twitter, Linkedin, Github, Mail, Loader2, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react'
 import Logo from '../ui/Logo'
 
 const footerSections = [
   {
     title: 'Product',
     links: [
-      { label: 'Features', href: '/features' },
-      { label: 'Pricing', href: '/pricing' },
-      { label: 'Integrations', href: '/integrations' },
-      { label: 'Changelog', href: '/changelog' },
-      { label: 'Documentation', href: '/documentation' },
+      { label: 'Features', href: '/#features' },
+      { label: 'Pricing', href: '/#pricing' },
+      { label: 'Biometrics', href: '/#terminal' },
+      { label: 'Analytics Demo', href: '/#demo' },
+      { label: 'Security SLA', href: '/#security' },
     ],
   },
   {
     title: 'Company',
     links: [
-      { label: 'About Us', href: '/about' },
+      { label: 'About AttendOS', href: '/about' },
       { label: 'Careers', href: '/careers' },
-      { label: 'Blog', href: '/blog' },
-      { label: 'Press Kit', href: '/press' },
-      { label: 'Contact', href: '/contact' },
+      { label: 'Blog & Updates', href: '/blog' },
+      { label: 'Contact Support', href: '/#contact' },
     ],
   },
   {
     title: 'Resources',
     links: [
       { label: 'Help Center', href: '/help' },
-      { label: 'Community', href: '/community' },
-      { label: 'API Reference', href: '/api-reference' },
-      { label: 'Status Page', href: '/status' },
-      { label: 'Partners', href: '/partners' },
+      { label: 'FAQ', href: '/#faq' },
+      { label: 'API Telemetry', href: '/#metrics' },
+      { label: 'System Status', href: '/status' },
     ],
   },
   {
@@ -40,8 +38,7 @@ const footerSections = [
       { label: 'Privacy Policy', href: '/privacy' },
       { label: 'Terms of Service', href: '/terms' },
       { label: 'Cookie Policy', href: '/cookies' },
-      { label: 'GDPR', href: '/gdpr' },
-      { label: 'Security', href: '/security' },
+      { label: 'Security Whitepaper', href: '/security' },
     ],
   },
 ]
@@ -69,11 +66,11 @@ export default function Footer() {
     if (!email) return
 
     setStatus('loading')
+    setMessage('')
 
     try {
-      const apiEndpoint = window.location.hostname.includes('localhost') 
-        ? '/api/subscribe' 
-        : 'https://attendos-backend.onrender.com/api/subscribe';
+      const isLocal = window.location.hostname.includes('localhost') || window.location.hostname.includes('127.0.0.1')
+      const apiEndpoint = isLocal ? '/api/subscribe' : 'https://attendos-backend.onrender.com/api/subscribe'
 
       const response = await fetch(apiEndpoint, {
         method: 'POST',
@@ -83,83 +80,83 @@ export default function Footer() {
 
       const data = await response.json()
 
-      if (response.ok) {
+      if (response.ok && data.success) {
         setStatus('success')
-        setMessage(data.message || 'You have been subscribed!')
+        setMessage(data.message || 'You have been subscribed to AttendOS updates!')
         setEmail('')
       } else {
         setStatus('error')
-        setMessage(data.message || 'Something went wrong.')
+        setMessage(data.message || 'Something went wrong. Please check your email address.')
       }
     } catch (error) {
       setStatus('error')
       setMessage('Could not connect to server. Please try again.')
     }
 
-    // Reset status after 6 seconds
+    // Reset status message after 6 seconds
     setTimeout(() => {
       setStatus('idle')
     }, 6000)
   }
 
   return (
-    <footer className="relative border-t" style={{ borderColor: 'var(--border-primary)' }}>
-      <div className="section-padding container-narrow mx-auto">
-        {/* Newsletter */}
-        <div className="glass-card p-8 sm:p-12 mb-16 text-center relative overflow-hidden">
-          <div className="absolute inset-0 opacity-10"
-               style={{ background: 'var(--accent-gradient)' }} />
-          <div className="relative z-10">
-            <h3 className="font-outfit text-2xl sm:text-3xl font-bold text-theme-primary mb-3">
-              Stay in the loop
+    <footer className="relative border-t border-theme bg-theme-secondary/50 pt-16 pb-12 overflow-hidden">
+      <div className="container-narrow mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+        {/* Newsletter Box */}
+        <div className="glass-card p-8 sm:p-12 mb-16 rounded-3xl border border-theme shadow-2xl relative overflow-hidden text-center">
+          <div className="max-w-xl mx-auto relative z-10">
+            <span className="inline-block px-3.5 py-1 rounded-full text-[11px] font-mono font-bold uppercase tracking-wider mb-3 glass border border-cyan-500/30 text-cyan-400">
+              AttendOS Dispatch
+            </span>
+            <h3 className="font-outfit text-2xl sm:text-3xl font-extrabold text-theme-primary mb-3">
+              Stay ahead in workforce intelligence
             </h3>
-            <p className="text-theme-secondary mb-6 max-w-md mx-auto">
-              Get product updates, company news, and more delivered to your inbox.
+            <p className="text-theme-secondary text-xs sm:text-sm mb-6 leading-relaxed">
+              Receive release notes, security advisories, and workforce optimization best practices. Zero spam, unsubscribe anytime.
             </p>
-            <form onSubmit={handleSubscribe} className="flex flex-col sm:flex-row gap-3 max-w-md mx-auto">
+
+            <form onSubmit={handleSubscribe} className="flex flex-col sm:flex-row gap-2.5 max-w-md mx-auto">
               <input
                 type="email"
-                placeholder="Enter your email"
+                placeholder="Enter your work email"
                 required
-                className="flex-1 px-4 py-3 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 transition-all"
-                style={{
-                  background: 'var(--bg-secondary)',
-                  color: 'var(--text-primary)',
-                  border: '1px solid var(--border-primary)',
-                  '--tw-ring-color': 'var(--accent-primary)',
-                }}
-                id="newsletter-email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={status === 'loading'}
+                className="flex-1 px-4 py-3 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 transition-all bg-theme-primary border border-theme text-theme-primary focus:ring-cyan-400"
+                id="newsletter-email"
               />
               <button 
                 type="submit"
                 disabled={status === 'loading'}
-                className="btn-primary whitespace-nowrap min-w-[120px] flex items-center justify-center gap-2" 
+                className="btn-primary text-xs py-3 px-6 whitespace-nowrap justify-center shadow-lg shadow-cyan-500/25" 
                 id="newsletter-submit"
-                data-haptic="transmission"
               >
                 {status === 'loading' ? (
                   <>
-                    <Loader2 size={16} className="animate-spin" />
-                    Sending...
+                    <Loader2 size={14} className="animate-spin" />
+                    <span>Subscribing...</span>
                   </>
-                ) : 'Subscribe'}
+                ) : (
+                  <>
+                    <span>Subscribe</span>
+                    <ArrowRight size={13} />
+                  </>
+                )}
               </button>
             </form>
 
             {/* Status Messages */}
             {status === 'success' && (
-              <div className="mt-4 flex items-center justify-center gap-2 text-green-500 font-medium text-sm animate-in fade-in slide-in-from-top-2">
+              <div className="mt-4 flex items-center justify-center gap-2 text-emerald-400 font-semibold text-xs animate-in fade-in">
                 <CheckCircle2 size={16} />
-                {message}
+                <span>{message}</span>
               </div>
             )}
             {status === 'error' && (
-              <div className="mt-4 flex items-center justify-center gap-2 text-red-500 font-medium text-sm animate-in fade-in slide-in-from-top-2">
+              <div className="mt-4 flex items-center justify-center gap-2 text-red-400 font-semibold text-xs animate-in fade-in">
                 <AlertCircle size={16} />
-                {message}
+                <span>{message}</span>
               </div>
             )}
           </div>
@@ -169,18 +166,18 @@ export default function Footer() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-12">
           {footerSections.map((section) => (
             <div key={section.title}>
-              <h4 className="font-outfit font-semibold text-theme-primary mb-4 text-sm uppercase tracking-wider">
+              <h4 className="font-outfit font-bold text-theme-primary mb-4 text-xs uppercase tracking-wider">
                 {section.title}
               </h4>
               <ul className="space-y-2.5">
                 {section.links.map((link) => (
                   <li key={link.label}>
-                    <Link
-                      to={link.href}
-                      className="text-sm text-theme-secondary hover:text-theme-primary transition-colors duration-200"
+                    <a
+                      href={link.href}
+                      className="text-xs text-theme-secondary hover:text-cyan-400 transition-colors duration-200"
                     >
                       {link.label}
-                    </Link>
+                    </a>
                   </li>
                 ))}
               </ul>
@@ -188,26 +185,26 @@ export default function Footer() {
           ))}
         </div>
 
-        {/* Bottom Bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between pt-8 border-t gap-4"
-             style={{ borderColor: 'var(--border-primary)' }}>
-          <div className="flex items-center gap-2.5">
+        {/* Bottom Copyright Bar */}
+        <div className="flex flex-col sm:flex-row items-center justify-between pt-8 border-t border-theme gap-4">
+          <div className="flex items-center gap-3">
             <Logo size="small" />
             <span className="text-theme-tertiary text-xs">
-              © {new Date().getFullYear()} All rights reserved.
+              © {new Date().getFullYear()} AttendOS Technologies Inc. All rights reserved.
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             {socialLinks.map((social) => (
               <a
                 key={social.label}
                 href={social.href}
-                className="w-9 h-9 rounded-lg flex items-center justify-center text-theme-secondary hover:text-theme-primary transition-all duration-200 hover:bg-white/5"
-                style={{ border: '1px solid var(--border-primary)' }}
+                target="_blank"
+                rel="noreferrer"
+                className="w-9 h-9 rounded-xl glass border border-theme flex items-center justify-center text-theme-secondary hover:text-cyan-400 hover:border-cyan-400/40 transition-all"
                 aria-label={social.label}
               >
-                <social.icon size={16} />
+                <social.icon size={15} />
               </a>
             ))}
           </div>

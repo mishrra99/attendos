@@ -1,123 +1,107 @@
-import { motion, useInView } from 'framer-motion'
-import { useRef } from 'react'
-import { Building2, UserPlus, ScanFace, FileBarChart } from 'lucide-react'
+import { motion } from 'framer-motion'
+import { Building2, UserPlus, ScanFace, FileBarChart, ArrowRight } from 'lucide-react'
 
 const steps = [
   {
-    number: '01',
+    step: '01',
     icon: Building2,
-    title: 'Register Your Company',
-    description: 'Sign up and create your workspace in under 2 minutes. No credit card needed.',
+    title: 'Create Your Workspace',
+    description: 'Sign up in under 60 seconds. Choose your organization name and start with our 7-day full feature trial.',
+    color: '#00F0FF',
   },
   {
-    number: '02',
+    step: '02',
     icon: UserPlus,
-    title: 'Add Employees',
-    description: 'Import your team via CSV or add them manually. Set roles, departments, and shifts.',
+    title: 'Add & Onboard Staff',
+    description: 'Register employees with a single reference selfie or import teams via CSV. Configure shifts and departments.',
+    color: '#6366F1',
   },
   {
-    number: '03',
+    step: '03',
     icon: ScanFace,
-    title: 'Track Attendance',
-    description: 'Employees check in via face recognition, QR code, or GPS. Fully automated and tamper-proof.',
+    title: 'Sub-Second Check-ins',
+    description: 'Staff mark attendance at shared tablet kiosks, office laptops, or mobile geofenced portals without friction.',
+    color: '#EC4899',
   },
   {
-    number: '04',
+    step: '04',
     icon: FileBarChart,
-    title: 'View Reports',
-    description: 'Access real-time dashboards, export reports, and uncover workforce insights with AI analytics.',
+    title: 'Automated Audit Reports',
+    description: 'Access real-time telemetry dashboards, approve leave requests, and download automated Excel & PDF reports.',
+    color: '#10B981',
   },
 ]
 
 export default function HowItWorks() {
-  const ref = useRef(null)
-  const isInView = useInView(ref, { once: true, margin: '-80px' })
-
   return (
-    <section ref={ref} className="section-padding relative" id="how-it-works">
-      <div className="container-narrow mx-auto">
+    <section className="section-padding relative overflow-hidden" id="how-it-works">
+      {/* Background Glow */}
+      <div className="ambient-glow bg-cyan-500/10 top-[20%] right-[-5%]" />
+
+      <div className="container-narrow mx-auto relative z-10">
         {/* Section Header */}
-        <motion.div
-          className="text-center mb-16"
-          initial={{ opacity: 0, y: 30 }}
-          animate={isInView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.6 }}
-        >
-          <span
-            className="inline-block px-4 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider mb-4"
-            style={{
-              background: 'var(--bg-glass)',
-              border: '1px solid var(--border-glow)',
-              color: 'var(--accent-primary)',
-            }}
-          >
-            How It Works
+        <div className="text-center max-w-3xl mx-auto mb-16">
+          <span className="inline-block px-4 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider mb-4 glass border border-cyan-500/30 text-cyan-400">
+            Simple Workflow
           </span>
-          <h2 className="font-outfit text-3xl sm:text-4xl lg:text-5xl font-bold text-theme-primary mb-4">
-            Up and running in{' '}
-            <span className="gradient-text">4 simple steps</span>
+          <h2 className="font-outfit text-3xl sm:text-4xl lg:text-5xl font-extrabold text-theme-primary mb-4 tracking-tight">
+            Up and running in <span className="gradient-text">4 simple steps</span>
           </h2>
-          <p className="text-theme-secondary text-lg max-w-2xl mx-auto">
-            No complex setup. No steep learning curve. Just a streamlined process to get your team tracked instantly.
+          <p className="text-theme-secondary text-base sm:text-lg leading-relaxed">
+            Zero complex server setup, zero expensive proprietary hardware. Deploy modern workforce attendance in minutes.
           </p>
-        </motion.div>
+        </div>
 
-        {/* Steps */}
+        {/* 4 Steps Grid with Laser Connector Line */}
         <div className="relative">
-          {/* Connecting Line (Desktop) */}
-          <div
-            className="hidden lg:block absolute top-24 left-0 right-0 h-px"
-            style={{
-              background: 'linear-gradient(to right, transparent, var(--border-glow), var(--accent-primary), var(--border-glow), transparent)',
-            }}
-          />
+          {/* Desktop Connector Line */}
+          <div className="hidden lg:block absolute top-1/2 left-8 right-8 h-0.5 bg-gradient-to-r from-cyan-500 via-indigo-500 to-emerald-500 opacity-20 -translate-y-12" />
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
-            {steps.map((step, i) => (
-              <motion.div
-                key={step.number}
-                className="relative text-center group"
-                initial={{ opacity: 0, y: 40 }}
-                animate={isInView ? { opacity: 1, y: 0 } : {}}
-                transition={{ duration: 0.6, delay: i * 0.2 }}
-              >
-                {/* Step Number Circle */}
-                <div className="relative mx-auto mb-6">
-                  <div
-                    className="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center relative z-10 group-hover:scale-110 transition-transform duration-300"
-                    style={{
-                      background: 'var(--accent-gradient)',
-                      boxShadow: '0 8px 25px var(--glow-primary)',
-                    }}
-                  >
-                    <step.icon size={26} className="text-white" />
-                  </div>
-                  {/* Glow ring */}
-                  <div
-                    className="absolute inset-0 w-16 h-16 mx-auto rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-                    style={{
-                      background: 'var(--accent-gradient)',
-                      filter: 'blur(20px)',
-                    }}
-                  />
-                </div>
-
-                {/* Step Number */}
-                <div
-                  className="text-xs font-bold uppercase tracking-widest mb-2"
-                  style={{ color: 'var(--accent-primary)' }}
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {steps.map((item, i) => {
+              const Icon = item.icon
+              return (
+                <motion.div
+                  key={item.step}
+                  initial={{ opacity: 0, y: 25 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ delay: i * 0.1, duration: 0.5 }}
+                  className="glass-card p-6 rounded-2xl border border-theme flex flex-col justify-between group hover:border-cyan-400/40 relative z-10"
                 >
-                  Step {step.number}
-                </div>
+                  <div>
+                    {/* Top Row: Step Number & Icon */}
+                    <div className="flex items-center justify-between mb-6">
+                      <span className="font-mono text-2xl font-extrabold text-theme-tertiary group-hover:text-cyan-400 transition-colors">
+                        {item.step}
+                      </span>
+                      <div
+                        className="w-12 h-12 rounded-xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110"
+                        style={{
+                          background: `radial-gradient(circle, ${item.color}30 0%, ${item.color}10 100%)`,
+                          border: `1px solid ${item.color}40`,
+                          color: item.color,
+                        }}
+                      >
+                        <Icon size={22} />
+                      </div>
+                    </div>
 
-                <h3 className="font-outfit text-lg font-semibold text-theme-primary mb-2">
-                  {step.title}
-                </h3>
-                <p className="text-sm text-theme-secondary leading-relaxed">
-                  {step.description}
-                </p>
-              </motion.div>
-            ))}
+                    <h3 className="font-outfit text-lg font-bold text-theme-primary mb-2.5">
+                      {item.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-theme-secondary leading-relaxed">
+                      {item.description}
+                    </p>
+                  </div>
+
+                  <div className="mt-6 pt-4 border-t border-theme flex items-center gap-1 text-[11px] font-mono text-cyan-400 font-semibold opacity-0 group-hover:opacity-100 transition-opacity">
+                    <span>Phase {item.step} Configured</span>
+                    <ArrowRight size={12} />
+                  </div>
+                </motion.div>
+              )
+            })}
           </div>
         </div>
       </div>

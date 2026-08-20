@@ -96,6 +96,7 @@ app.get('/api/health', (req, res) => {
 })
 
 import cmsRoutes from './routes/cms.js'
+import publicMetricsRoutes from './routes/publicMetrics.js'
 
 // Routes
 app.use('/api', authRoutes)
@@ -104,6 +105,7 @@ app.use('/api/payment', paymentRoutes)
 app.use('/api/admin', authenticateToken, adminRoutes)
 app.use('/api', newsletterRoutes)
 app.use('/api/cms', cmsRoutes)
+app.use('/api', publicMetricsRoutes)
 app.use(portalApp)
 
 // Error handler
