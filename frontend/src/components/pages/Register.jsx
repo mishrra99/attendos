@@ -58,7 +58,7 @@ export default function Register() {
         initial={{ opacity: 0, scale: 0.96, y: 15 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.4 }}
-        className="glass-card p-8 sm:p-10 w-full max-w-2xl relative overflow-hidden bg-slate-950/85 border border-white/10 shadow-2xl"
+        className="liquid-glass-card p-8 sm:p-10 w-full max-w-2xl relative overflow-hidden shadow-2xl"
       >
         <div className="relative z-10">
           <div className="text-center mb-8">
@@ -94,7 +94,7 @@ export default function Register() {
                       type="text" 
                       required 
                       placeholder="e.g. Acme Tech Solutions"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/5 border border-theme focus:ring-2 focus:ring-cyan-400 outline-none transition-all text-xs font-medium text-theme-primary"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 outline-none transition-all text-xs font-medium text-theme-primary placeholder:text-theme-muted"
                       value={formData.name} 
                       onChange={e => setFormData({...formData, name: e.target.value})}
                     />
@@ -111,7 +111,7 @@ export default function Register() {
                       type="email" 
                       required 
                       placeholder="admin@company.com"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/5 border border-theme focus:ring-2 focus:ring-cyan-400 outline-none transition-all text-xs font-medium text-theme-primary"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 outline-none transition-all text-xs font-medium text-theme-primary placeholder:text-theme-muted"
                       value={formData.email} 
                       onChange={e => setFormData({...formData, email: e.target.value})}
                     />
@@ -128,7 +128,7 @@ export default function Register() {
                       type={showPassword ? "text" : "password"} 
                       required 
                       placeholder="••••••••"
-                      className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-white/5 border border-theme focus:ring-2 focus:ring-cyan-400 outline-none transition-all text-xs font-medium text-theme-primary"
+                      className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 outline-none transition-all text-xs font-medium text-theme-primary placeholder:text-theme-muted"
                       value={formData.password} 
                       onChange={e => setFormData({...formData, password: e.target.value})}
                     />
@@ -164,8 +164,8 @@ export default function Register() {
 
             {/* Architecture Highlights Side */}
             <div className="md:col-span-5 space-y-3.5 border-t md:border-t-0 md:border-l border-theme pt-4 md:pt-0 md:pl-6">
-              <div className="glass-card p-3.5 rounded-xl border border-white/5 bg-white/5">
-                <div className="flex items-center gap-2 text-cyan-400 text-xs font-bold mb-1">
+              <div className="liquid-glass-card p-3.5 rounded-xl border border-theme">
+                <div className="flex items-center gap-2 text-indigo-600 dark:text-cyan-400 text-xs font-bold mb-1">
                   <Zap size={14} />
                   <span>7-Day Free Trial</span>
                 </div>
@@ -174,8 +174,8 @@ export default function Register() {
                 </p>
               </div>
 
-              <div className="glass-card p-3.5 rounded-xl border border-white/5 bg-white/5">
-                <div className="flex items-center gap-2 text-indigo-400 text-xs font-bold mb-1">
+              <div className="liquid-glass-card p-3.5 rounded-xl border border-theme">
+                <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 text-xs font-bold mb-1">
                   <ShieldCheck size={14} />
                   <span>Zero Hardware Needed</span>
                 </div>
@@ -184,8 +184,8 @@ export default function Register() {
                 </p>
               </div>
 
-              <div className="glass-card p-3.5 rounded-xl border border-white/5 bg-white/5">
-                <div className="flex items-center gap-2 text-emerald-400 text-xs font-bold mb-1">
+              <div className="liquid-glass-card p-3.5 rounded-xl border border-theme">
+                <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 text-xs font-bold mb-1">
                   <Sparkles size={14} />
                   <span>Automated Shift Crons</span>
                 </div>
@@ -198,7 +198,7 @@ export default function Register() {
 
           <p className="mt-8 text-center text-xs text-theme-secondary">
             Already have a workspace?{' '}
-            <Link to="/login" className="text-cyan-400 hover:text-cyan-300 font-bold transition-colors">
+            <Link to="/login" className="text-indigo-600 dark:text-cyan-400 font-bold hover:underline transition-colors">
               Sign in to your account
             </Link>
           </p>

@@ -8,7 +8,7 @@ export default function Logo({ className = '', iconOnly = false, size = 'normal'
     <div className={`flex items-center gap-3 select-none ${className}`}>
       {/* High-Tech Biometric Hexagon Logo Mark */}
       <div className={`relative flex items-center justify-center ${iconSize} rounded-xl bg-gradient-to-br from-indigo-600 via-purple-600 to-pink-500 p-0.5 shadow-lg shadow-indigo-500/30 group-hover:shadow-indigo-500/50 transition-all duration-300`}>
-        <div className="w-full h-full bg-slate-950/90 rounded-[10px] flex items-center justify-center relative overflow-hidden backdrop-blur-md">
+        <div className="w-full h-full bg-white/95 dark:bg-slate-950/90 rounded-[10px] flex items-center justify-center relative overflow-hidden backdrop-blur-md">
           {/* Subtle glowing background pulse */}
           <div className="absolute inset-0 bg-gradient-to-tr from-indigo-500/20 via-purple-500/20 to-pink-500/20 animate-pulse" />
 

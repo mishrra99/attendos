@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Search, 
   User, 
+  Users,
   Trash2, 
   Eye, 
   EyeOff, 
@@ -14,10 +15,14 @@ import {
   Zap,
   ShieldCheck,
   Building,
-  Key
+  Key,
+  Unlock,
+  AlertCircle,
+  Loader2
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import authStorage from '../../utils/authStorage';
+import LiquidGlassPillSwitcher from '../ui/LiquidGlassPillSwitcher';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -179,28 +184,25 @@ export default function AdminUsers() {
           </p>
         </div>
         
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
-          <select
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            className="px-3.5 py-2 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-cyan-400 text-xs font-semibold text-theme-primary"
-          >
-            <option value="all">All Tiers & Statuses</option>
-            <option value="active">Active Paid</option>
-            <option value="trial">Active Free Trial</option>
-            <option value="expired">Expired</option>
-            <option value="cancelled">Cancelled</option>
-            <option value="free_trial">Free Trial Tier</option>
-            <option value="starter">Starter Tier</option>
-            <option value="pro">Pro Tier</option>
-            <option value="enterprise">Enterprise Tier</option>
-          </select>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto">
+          <LiquidGlassPillSwitcher
+            items={[
+              { id: 'all', label: 'All Users' },
+              { id: 'active', label: 'Active Paid' },
+              { id: 'trial', label: 'Free Trial' },
+              { id: 'expired', label: 'Expired' },
+            ]}
+            activeId={['all', 'active', 'trial', 'expired'].includes(filter) ? filter : 'all'}
+            onChange={(val) => setFilter(val)}
+            size="sm"
+            id="admin-users-filter-switcher"
+          />
           <div className="relative flex-1 sm:flex-initial">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-theme-tertiary" size={15} />
             <input 
               type="text"
               placeholder="Search by name or email..."
-              className="w-full pl-10 pr-4 py-2 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-cyan-400 text-xs text-theme-primary sm:min-w-[240px]"
+              className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 text-xs text-theme-primary placeholder:text-theme-muted sm:min-w-[220px]"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -209,10 +211,10 @@ export default function AdminUsers() {
       </div>
 
       {/* Users Table Card */}
-      <div className="glass-card overflow-x-auto">
+      <div className="liquid-glass-card overflow-x-auto">
         <table className="w-full text-left">
           <thead>
-            <tr className="border-b border-theme bg-white/5">
+            <tr className="border-b border-theme bg-slate-100/60 dark:bg-white/5">
               <th className="px-5 py-3 text-[10px] font-mono font-bold text-theme-tertiary uppercase tracking-widest">Organization / User</th>
               <th className="px-5 py-3 text-[10px] font-mono font-bold text-theme-tertiary uppercase tracking-widest">Plan & Status</th>
               <th className="px-5 py-3 text-[10px] font-mono font-bold text-theme-tertiary uppercase tracking-widest">Provisioned On</th>
@@ -221,10 +223,10 @@ export default function AdminUsers() {
           </thead>
           <tbody className="divide-y divide-white/5 text-xs">
             {filteredUsers.map((user) => (
-              <tr key={user.id} className="hover:bg-white/5 transition-colors group">
+              <tr key={user.id} className="hover:bg-slate-100/70 dark:hover:bg-white/5 transition-colors group">
                 <td className="px-5 py-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400 font-bold flex-shrink-0">
+                    <div className="w-9 h-9 rounded-xl bg-indigo-600/10 dark:bg-cyan-500/15 border border-indigo-600/25 dark:border-cyan-500/30 flex items-center justify-center text-indigo-600 dark:text-cyan-400 font-bold flex-shrink-0">
                       {(user.name?.charAt(0) || user.email?.charAt(0) || 'U').toUpperCase()}
                     </div>
                     <div className="overflow-hidden">
@@ -238,10 +240,10 @@ export default function AdminUsers() {
                     <span className="font-bold text-theme-primary font-outfit">{user.Subscription?.planName || 'No Plan'}</span>
                     <div className="flex items-center gap-2">
                       <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full uppercase ${
-                        user.Subscription?.status === 'active' ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' :
-                        user.Subscription?.status === 'trial' ? 'bg-cyan-500/15 text-cyan-400 border border-cyan-500/30' :
-                        user.Subscription?.status === 'expired' ? 'bg-red-500/15 text-red-400 border border-red-500/30' :
-                        'bg-slate-500/15 text-slate-400 border border-slate-500/30'
+                        user.Subscription?.status === 'active' ? 'bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 border border-emerald-500/30' :
+                        user.Subscription?.status === 'trial' ? 'bg-indigo-600/10 dark:bg-cyan-500/15 text-indigo-600 dark:text-cyan-400 border border-indigo-600/25 dark:border-cyan-500/30' :
+                        user.Subscription?.status === 'expired' ? 'bg-red-500/15 text-red-500 dark:text-red-400 border border-red-500/30' :
+                        'bg-slate-500/15 text-slate-500 dark:text-slate-400 border border-slate-500/30'
                       }`}>
                         {user.Subscription?.status || 'none'}
                       </span>
@@ -260,34 +262,34 @@ export default function AdminUsers() {
                       onClick={() => {
                         setRenewModalUser(user);
                         setSelectedPlanType(user.Subscription?.planType || 'free_trial');
-                        setSelectedBillingCycle(user.Subscription?.billingCycle || 'monthly');
+                        setSelectedBillingCycle(user.Subscription?.billingCycle === 'yearly' ? 'yearly' : 'monthly');
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 border border-cyan-500/30 transition-all text-[10px] font-mono font-bold uppercase tracking-wider"
-                      title="Select Plan & Assign"
+                      className="px-2.5 py-1 rounded-lg border border-indigo-600/30 dark:border-cyan-500/30 bg-indigo-600/10 dark:bg-cyan-500/10 text-indigo-600 dark:text-cyan-300 text-xs font-semibold hover:opacity-80 transition-colors"
                     >
-                      {user.Subscription?.id ? 'Renew Plan' : 'Assign Plan'}
+                      Assign Plan
                     </button>
-                    {user.Subscription?.id && (
+                    {user.Subscription?.status === 'active' && (
                       <button
                         onClick={() => handleSubscriptionAction(user, user.Subscription.id, 'cancel')}
-                        className="px-2 py-1 rounded-lg bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border border-amber-500/20 transition-all text-[10px] font-mono font-bold uppercase tracking-wider"
+                        className="p-1 rounded-lg text-amber-400 hover:bg-amber-500/10 transition-colors"
+                        title="Cancel Subscription"
                       >
-                        Cancel
+                        <AlertCircle size={15} />
                       </button>
                     )}
-                    <button 
-                      onClick={() => handleViewPassword(user.id)}
-                      className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-theme-secondary hover:text-cyan-400 transition-all"
-                      title="Reveal Provisioned Password (Biometric Hardware Check)"
+                    <button
+                      onClick={() => handleUnlockPassword(user.id)}
+                      className="p-1 rounded-lg text-theme-tertiary hover:text-cyan-400 transition-colors"
+                      title="Decrypt Credential"
                     >
-                      {unlockedPasswords[user.id] ? <EyeOff size={14} /> : <Eye size={14} />}
+                      <Unlock size={15} />
                     </button>
-                    <button 
-                      onClick={() => handleDeleteUser(user.id)}
-                      className="p-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-all"
-                      title="Delete User"
+                    <button
+                      onClick={() => handleDeleteUser(user.id, user.name)}
+                      className="p-1 rounded-lg text-theme-tertiary hover:text-red-400 transition-colors"
+                      title="Purge User"
                     >
-                      <Trash2 size={14} />
+                      <Trash2 size={15} />
                     </button>
                   </div>
                 </td>
@@ -296,9 +298,16 @@ export default function AdminUsers() {
           </tbody>
         </table>
         
+        {filteredUsers.length === 0 && !loading && (
+          <div className="text-center py-12 text-theme-tertiary">
+            <Users size={32} className="mx-auto mb-2 opacity-50" />
+            <p className="font-mono text-xs uppercase tracking-widest">No matching user records found</p>
+          </div>
+        )}
+
         {loading && (
-          <div className="p-12 text-center text-theme-tertiary">
-            <div className="w-8 h-8 border-2 border-cyan-400 border-t-transparent rounded-full mx-auto animate-spin" />
+          <div className="text-center py-12 text-theme-tertiary">
+            <Loader2 className="animate-spin mx-auto text-cyan-400" size={24} />
             <p className="mt-3 font-mono text-xs uppercase tracking-widest">Querying Directory...</p>
           </div>
         )}
@@ -310,7 +319,7 @@ export default function AdminUsers() {
           initial={{ opacity: 0, scale: 0.95 }} 
           animate={{ opacity: 1, scale: 1 }}
           key={`detail-${uid}`}
-          className="glass-card p-4 sm:p-5 border-cyan-500/30 bg-cyan-500/5 shadow-xl flex items-center justify-between"
+          className="liquid-glass-card p-4 sm:p-5 border-cyan-500/30 shadow-xl flex items-center justify-between"
         >
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center">
@@ -320,7 +329,7 @@ export default function AdminUsers() {
               <h4 className="font-bold text-theme-primary text-xs uppercase tracking-tight">
                 Decrypted Password for {users.find(u => u.id === uid)?.email}
               </h4>
-              <p className="text-lg font-mono text-cyan-300 select-all font-bold mt-0.5">{unlockedPasswords[uid]}</p>
+              <p className="text-lg font-mono text-indigo-600 dark:text-cyan-300 select-all font-bold mt-0.5">{unlockedPasswords[uid]}</p>
             </div>
           </div>
           <button 
@@ -342,14 +351,14 @@ export default function AdminUsers() {
           <motion.div 
             initial={{ opacity: 0, scale: 0.95, y: 15 }} 
             animate={{ opacity: 1, scale: 1, y: 0 }} 
-            className="glass-card max-w-md w-full p-6 relative border-cyan-500/30 shadow-2xl"
+            className="liquid-glass-card max-w-md w-full p-6 relative border-cyan-500/30 shadow-2xl"
           >
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-extrabold text-theme-primary font-outfit">Assign / Renew Plan</h3>
               <button onClick={() => setRenewModalUser(null)} className="text-theme-tertiary hover:text-theme-primary"><X size={18} /></button>
             </div>
             <p className="text-xs text-theme-secondary mb-5">
-              Select tier and billing cycle for <strong className="text-cyan-400">{renewModalUser.email}</strong>.
+              Select tier and billing cycle for <strong className="text-indigo-600 dark:text-cyan-400">{renewModalUser.email}</strong>.
             </p>
 
             <div className="space-y-4 mb-6">
@@ -368,8 +377,8 @@ export default function AdminUsers() {
                       onClick={() => setSelectedPlanType(plan.id)}
                       className={`p-2.5 rounded-xl border text-left transition-all ${
                         selectedPlanType === plan.id
-                          ? 'border-cyan-400 bg-cyan-500/15 text-cyan-300 font-bold'
-                          : 'border-theme bg-white/5 text-theme-secondary hover:bg-white/10'
+                          ? 'border-indigo-600 dark:border-cyan-400 bg-indigo-600/10 dark:bg-cyan-500/15 text-indigo-600 dark:text-cyan-300 font-bold'
+                          : 'border-theme bg-slate-100/80 dark:bg-white/5 text-theme-secondary hover:bg-theme-secondary/20'
                       }`}
                     >
                       <div className="text-xs font-semibold">{plan.label}</div>
@@ -389,8 +398,8 @@ export default function AdminUsers() {
                       onClick={() => setSelectedBillingCycle(cycle)}
                       className={`flex-1 py-2 rounded-xl border text-center text-xs font-bold capitalize transition-all ${
                         selectedBillingCycle === cycle
-                          ? 'border-cyan-400 bg-cyan-500/15 text-cyan-300'
-                          : 'border-theme bg-white/5 text-theme-secondary'
+                          ? 'border-indigo-600 dark:border-cyan-400 bg-indigo-600/10 dark:bg-cyan-500/15 text-indigo-600 dark:text-cyan-300'
+                          : 'border-theme bg-slate-100/80 dark:bg-white/5 text-theme-secondary'
                       }`}
                     >
                       {cycle}

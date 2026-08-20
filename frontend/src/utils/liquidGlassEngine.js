@@ -2,28 +2,28 @@
 // Direct Implementation from CodePen Reference: https://codepen.io/Sis-the-builder/pen/GgjppJe
 
 export const DEFAULT_CONFIG = {
-  glassThickness: 80,
-  bezelWidth: 40,
+  glassThickness: 60,
+  bezelWidth: 35,
   ior: 1.4,
   scaleRatio: 1.0,
-  blur: 1,
-  specularOpacity: 0.6,
+  blur: 0,
+  specularOpacity: 0.45,
   specularSat: 0,
   tintColor: '255,255,255',
   tintOpacity: 0,
   innerShadow: 'rgba(255,255,255,0)',
   innerShadowBlur: 0,
   innerShadowSpread: 0,
-  balancedSpecular: false,
+  balancedSpecular: true,
 }
 
 export const DEFAULT_SWITCHER_CONFIG = {
-  glassThickness: 30,
-  bezelWidth: 40,
+  glassThickness: 25,
+  bezelWidth: 28,
   ior: 1.4,
-  scaleRatio: 1.0,
+  scaleRatio: 0.85,
   blur: 0,
-  specularOpacity: 0.5,
+  specularOpacity: 0.4,
   specularSat: 0,
   tintColor: '255,255,255',
   tintOpacity: 0,
@@ -189,7 +189,10 @@ export function buildSvgGlassFilter(id, w, h, radius, cfg = {}) {
     primitiveUnits: 'userSpaceOnUse',
     'color-interpolation-filters': 'sRGB',
   })
-  const blur = svgEl('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: c.blur, result: 'blurred' })
+  
+  // Clean optical clarity: zero blur keeps background icons perfectly sharp
+  const blurVal = c.blur || 0
+  const blur = svgEl('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: String(blurVal), result: 'blurred' })
   const dispImg = svgEl('feImage', { href: dispUrl, x: 0, y: 0, width: w, height: h, result: 'disp_map' })
   const dispMap = svgEl('feDisplacementMap', {
     in: 'blurred',

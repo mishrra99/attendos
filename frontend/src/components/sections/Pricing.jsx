@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { motion, useInView } from 'framer-motion'
 import { Check, Crown, Sparkles, Zap, ArrowRight, Lock, ShieldCheck } from 'lucide-react'
 import authStorage from '../../utils/authStorage'
+import LiquidGlassPillSwitcher from '../ui/LiquidGlassPillSwitcher'
 
 // ── Canonical plan definitions (matching backend PLAN_PRICING map) ───────────
 const plans = [
@@ -170,27 +171,18 @@ export default function Pricing({ onSelectPlan }) {
             Start with our 7-day free trial or choose a plan tailored to your workforce size. All prices in Indian Rupees (₹).
           </p>
 
-          {/* Billing Switcher Pill */}
-          <div className="inline-flex items-center gap-2 p-1.5 rounded-2xl glass border border-theme shadow-inner">
-            <button
-              onClick={() => setIsYearly(false)}
-              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all duration-300 ${
-                !isYearly ? 'bg-indigo-600 text-white shadow-md' : 'text-theme-secondary hover:text-theme-primary'
-              }`}
-            >
-              Monthly Billing
-            </button>
-            <button
-              onClick={() => setIsYearly(true)}
-              className={`px-5 py-2 rounded-xl text-xs font-bold transition-all duration-300 flex items-center gap-2 ${
-                isYearly ? 'bg-indigo-600 text-white shadow-md' : 'text-theme-secondary hover:text-theme-primary'
-              }`}
-            >
-              <span>Annual Billing</span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-cyan-400 text-slate-950">
-                Save 20%+
-              </span>
-            </button>
+          {/* Liquid Glass Billing Switcher Pill */}
+          <div className="flex justify-center mb-2">
+            <LiquidGlassPillSwitcher
+              items={[
+                { id: 'monthly', label: 'Monthly Billing' },
+                { id: 'yearly', label: 'Annual Billing', badge: 'Save 20%+' },
+              ]}
+              activeId={isYearly ? 'yearly' : 'monthly'}
+              onChange={(val) => setIsYearly(val === 'yearly')}
+              size="md"
+              id="pricing-billing-toggle"
+            />
           </div>
         </div>
 

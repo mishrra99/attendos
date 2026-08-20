@@ -5,6 +5,7 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Area, AreaChart
 } from "recharts";
 import FaceScannerModal from "../ui/FaceScannerModal";
+import LiquidGlassNav from "../ui/LiquidGlassNav";
 const API = "/api";
 const apiCall = async (endpoint, method = "GET", body = null, token = null) => {
   const headers = { "Content-Type": "application/json" };
@@ -18,7 +19,13 @@ const apiCall = async (endpoint, method = "GET", body = null, token = null) => {
   let data;
   try { data = await res.json(); }
   catch { throw { status: res.status, message: `Server error (${res.status})`, data: {} }; }
-  if (!res.ok) throw { status: res.status, message: data.msg || `Error ${res.status}`, data };
+  if (!res.ok) {
+    if (res.status === 401 && endpoint !== "/auth/login" && endpoint !== "/auth/login-admin") {
+      localStorage.removeItem("ams_token");
+      localStorage.removeItem("ams_user");
+    }
+    throw { status: res.status, message: data.msg || `Error ${res.status}`, data };
+  }
   return data;
 };
 
@@ -148,10 +155,10 @@ const CSS = (dk) => `
 :root {
   --bg:     ${dk ? "#070913" : "#f8fafc"};
   --bg2:    ${dk ? "#0d101f" : "#f1f5f9"};
-  --card:   ${dk ? "rgba(20,24,42,0.85)" : "#ffffff"};
-  --card2:  ${dk ? "rgba(26,30,52,0.9)" : "#f8fafc"};
-  --bdr:    ${dk ? "rgba(255,255,255,0.08)" : "rgba(226,232,240,0.9)"};
-  --bdr2:   ${dk ? "rgba(255,255,255,0.14)" : "rgba(203,213,225,0.9)"};
+  --card:   ${dk ? "rgba(15,20,35,0.78)" : "rgba(255,255,255,0.85)"};
+  --card2:  ${dk ? "rgba(22,28,50,0.65)" : "rgba(248,250,252,0.8)"};
+  --bdr:    ${dk ? "rgba(255,255,255,0.08)" : "rgba(226,232,240,0.85)"};
+  --bdr2:   ${dk ? "rgba(255,255,255,0.15)" : "rgba(203,213,225,0.85)"};
   --txt:    ${dk ? "#f1f5f9" : "#0f172a"};
   --txt2:   ${dk ? "#94a3b8" : "#475569"};
   --txt3:   ${dk ? "#64748b" : "#64748b"};
@@ -168,8 +175,8 @@ const CSS = (dk) => `
   --re:     ${dk ? "#ff6b6b" : "#dc2626"};
   --red:    rgba(255,107,107,0.12);
   --reb:    rgba(255,107,107,0.25);
-  --sh:     ${dk ? "0 8px 32px rgba(0,0,0,0.45)" : "0 4px 20px rgba(148,163,184,0.12)"};
-  --sh2:    ${dk ? "0 16px 48px rgba(0,0,0,0.55)" : "0 8px 32px rgba(148,163,184,0.18)"};
+  --sh:     ${dk ? "0 8px 32px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08)" : "0 8px 32px rgba(91,94,244,0.06), inset 0 1px 0 rgba(255,255,255,0.9)"};
+  --sh2:    ${dk ? "0 16px 48px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.12)" : "0 16px 48px rgba(91,94,244,0.12), inset 0 1px 0 rgba(255,255,255,0.95)"};
   --r: 20px; --rs: 14px; --rx: 8px;
 }
 * { box-sizing: border-box; }
@@ -190,8 +197,8 @@ html { scroll-behavior:smooth; height:100%; }
 /* ── TOPBAR ── */
 .topbar {
   position:fixed; top:0; left:0; right:0; z-index:200; height:62px;
-  background:${dk ? "rgba(28,32,48,0.9)" : "rgba(255,251,236,0.92)"};
-  backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
+  background:${dk ? "rgba(10,15,30,0.88)" : "rgba(255,255,255,0.92)"};
+  backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);
   border-bottom:1px solid var(--bdr);
   display:flex; align-items:center; justify-content:space-between; padding:0 24px;
   box-shadow:var(--sh);
@@ -213,7 +220,7 @@ html { scroll-behavior:smooth; height:100%; }
 
 /* ── DROP MENU ── */
 .drop-wrap { position:relative; }
-.drop-panel { position:absolute; top:calc(100% + 10px); right:0; width:220px; background:var(--card); border:1px solid var(--bdr2); border-radius:18px; box-shadow:var(--sh2); overflow:hidden; z-index:300; animation:fadeUp .2s cubic-bezier(.34,1.56,.64,1); }
+.drop-panel { position:absolute; top:calc(100% + 10px); right:0; width:220px; background:var(--card); backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px); border:1px solid var(--bdr2); border-radius:18px; box-shadow:var(--sh2); overflow:hidden; z-index:300; animation:fadeUp .2s cubic-bezier(.34,1.56,.64,1); }
 .drop-item { display:flex; align-items:center; gap:10px; padding:12px 16px; font-size:13px; font-weight:700; color:var(--txt2); cursor:pointer; transition:all .15s; }
 .drop-item:hover { background:var(--card2); color:var(--txt); padding-left:20px; }
 .drop-item.red:hover { background:var(--red); color:var(--re); padding-left:20px; }
@@ -235,7 +242,8 @@ html { scroll-behavior:smooth; height:100%; }
   left:0;
   width:210px;
   height:calc(100vh - 62px);
-  background:${dk ? "rgba(22,25,40,0.95)" : "var(--card)"};
+  background:${dk ? "rgba(10,15,30,0.88)" : "rgba(255,255,255,0.92)"};
+  backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);
   border-right:1px solid var(--bdr);
   display:flex; flex-direction:column; padding:12px 10px;
   z-index:100;
@@ -2834,259 +2842,71 @@ function SidebarQuote() {
 // ─── BOTTOM NAV ───────────────────────────────────────────────────────────────
 function BNav({ active, setActive, role, pendingLeaves, seenLeaves }) {
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
-  const empTabs = [{ k: "dashboard", i: "home", l: "Home" }, { k: "attendance", i: "clock", l: "Attend" }, { k: "leave", i: "doc", l: "Leave" }, { k: "history", i: "hist", l: "History" }, { k: "about", i: "info", l: "About" }];
-  const adminTabs = [{ k: "admin-dashboard", i: "home", l: "Home" }, { k: "admin-employees", i: "users", l: "Staff" }, { k: "admin-allemployees", i: "users", l: "All Emp" }, { k: "admin-attendance", i: "clock", l: "Records" }, { k: "admin-leaves", i: "doc", l: "Leaves" }];
-  const tabs = role === "admin" ? adminTabs : empTabs;
-  const activeIdx = tabs.findIndex(t => t.k === active);
-  const navRef = useRef();
-  const [pillLeft, setPillLeft] = useState(null);
-  const [pillWidth, setPillWidth] = useState(62);
-  const [dragging, setDragging] = useState(false);
-  const [liveIdx, setLiveIdx] = useState(activeIdx);
-  const [touchX, setTouchX] = useState(null); // live finger X for lens
-  const btnRefs = useRef([]);
+
   useEffect(() => {
     const handler = () => setIsMobile(window.innerWidth <= 768);
     window.addEventListener("resize", handler);
     return () => window.removeEventListener("resize", handler);
   }, []);
 
-  const snapTo = (idx) => {
-    const btn = btnRefs.current[idx];
-    if (!btn) return;
-    const center = btn.offsetLeft + btn.offsetWidth / 2;
-    setPillLeft(center);
-    setPillWidth(62);
-  };
+  const empTabs = [
+    { id: "dashboard", label: "Home", icon: <Ic n="home" s={20} /> },
+    { id: "attendance", label: "Attend", icon: <Ic n="clock" s={20} /> },
+    { id: "leave", label: "Leave", icon: <Ic n="doc" s={20} /> },
+    { id: "history", label: "History", icon: <Ic n="hist" s={20} /> },
+    { id: "about", label: "About", icon: <Ic n="info" s={20} /> }
+  ];
 
-  useEffect(() => {
-    setLiveIdx(activeIdx);
-    const t = setTimeout(() => snapTo(activeIdx), 60);
-    return () => clearTimeout(t);
-  }, [activeIdx]);
-
-  useEffect(() => {
-    const onResize = () => snapTo(liveIdx);
-    window.addEventListener("resize", onResize);
-    if (window.visualViewport) window.visualViewport.addEventListener("resize", onResize);
-    return () => {
-      window.removeEventListener("resize", onResize);
-      if (window.visualViewport) window.visualViewport.removeEventListener("resize", onResize);
-    };
-  }, [liveIdx]);
-
-  const getIdxFromX = (clientX) => {
-    const nav = navRef.current;
-    if (!nav) return 0;
-    const nb = nav.getBoundingClientRect();
-    const x = clientX - nb.left;
-    const w = nb.width / tabs.length;
-    return Math.max(0, Math.min(tabs.length - 1, Math.floor(x / w)));
-  };
-
-  // Distance from finger to tab center (for lens magnification)
-  const getDistFromFinger = (idx) => {
-    if (touchX === null || !navRef.current) return 999;
-    const nav = navRef.current;
-    const nb = nav.getBoundingClientRect();
-    const btn = btnRefs.current[idx];
-    if (!btn) return 999;
-    const btnCenter = nb.left + btn.offsetLeft + btn.offsetWidth / 2;
-    return Math.abs(touchX - btnCenter);
-  };
-
-  // Lens scale: closest = 1.7x, drops off with distance
-  const getLensScale = (idx) => {
-    if (!dragging || touchX === null) return 1;
-    const dist = getDistFromFinger(idx);
-    const maxDist = 90;
-    if (dist > maxDist) return 1;
-    const t = 1 - dist / maxDist;
-    return 1 + t * 0.45; // max 1.45x
-  };
-
-  // Lens vertical lift: closest tab rises up
-  const getLensLift = (idx) => {
-    if (!dragging || touchX === null) return 0;
-    const dist = getDistFromFinger(idx);
-    const maxDist = 90;
-    if (dist > maxDist) return 0;
-    const t = 1 - dist / maxDist;
-    return t * 4; // max 4px lift
-  };
-
-  const onTouchStart = (e) => {
-    setDragging(true);
-    setTouchX(e.touches[0].clientX);
-  };
-
-  const onTouchMove = (e) => {
-    if (!dragging) return;
-    e.preventDefault();
-    const clientX = e.touches[0].clientX;
-    setTouchX(clientX);
-
-    // Move pill live with finger
-    const nav = navRef.current;
-    if (nav) {
-      const nb = nav.getBoundingClientRect();
-      const relX = Math.max(0, Math.min(nb.width, clientX - nb.left));
-      setPillLeft(relX);
-      setPillWidth(72); // slightly wider when dragging
+  const adminTabs = [
+    { id: "admin-dashboard", label: "Home", icon: <Ic n="home" s={20} /> },
+    { id: "admin-employees", label: "Staff", icon: <Ic n="users" s={20} /> },
+    { id: "admin-allemployees", label: "All Emp", icon: <Ic n="users" s={20} /> },
+    { id: "admin-attendance", label: "Records", icon: <Ic n="clock" s={20} /> },
+    {
+      id: "admin-leaves",
+      label: "Leaves",
+      icon: (
+        <div style={{ position: "relative" }}>
+          <Ic n="doc" s={20} />
+          {pendingLeaves > 0 && (
+            seenLeaves
+              ? <span style={{ position: "absolute", top: -2, right: -2, width: 7, height: 7, borderRadius: "50%", background: "var(--re)", border: "1px solid var(--card)" }} />
+              : <span style={{ position: "absolute", top: -5, right: -7, minWidth: 16, height: 16, borderRadius: 99, background: "var(--re)", color: "#fff", fontSize: 9, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 3px", border: "2px solid var(--card)" }}>{pendingLeaves}</span>
+          )}
+        </div>
+      )
     }
+  ];
 
-    const idx = getIdxFromX(clientX);
-    if (idx !== liveIdx) setLiveIdx(idx);
-  };
-
-  const onTouchEnd = (e) => {
-    setDragging(false);
-    setTouchX(null);
-    const idx = getIdxFromX(e.changedTouches[0].clientX);
-    setLiveIdx(idx);
-    snapTo(idx);
-    setActive(tabs[idx].k);
-  };
-
-  const pillX = pillLeft !== null ? pillLeft - pillWidth / 2 : 0;
+  const tabs = role === "admin" ? adminTabs : empTabs;
 
   if (!isMobile) return null;
 
   return (
-    <nav
-      ref={navRef}
-      onTouchStart={onTouchStart}
-      onTouchMove={onTouchMove}
-      onTouchEnd={onTouchEnd}
-      style={{
-        position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 200,
-        height: 70,
-        transform: "translateZ(0)",
-        WebkitTransform: "translateZ(0)",
-        display: "flex", alignItems: "center", justifyContent: "center",
-        padding: "0 12px",
-        paddingBottom: "env(safe-area-inset-bottom)",
-        background: "var(--card)",
-        backdropFilter: "blur(32px)",
-        WebkitBackdropFilter: "blur(32px)",
-        borderTop: "1px solid var(--bdr)",
-        boxShadow: "0 -2px 20px rgba(0,0,0,0.07)",
-        touchAction: "none",
-        overflow: "hidden",
-      }}>
-
-      {/* Glass sliding pill */}
-      {pillLeft !== null && (
-        <div style={{
-          position: "absolute",
-          top: "50%",
-          transform: "translateY(-50%)",
-          left: pillX,
-          width: pillWidth,
-          height: dragging ? 58 : 54,
-          borderRadius: 17,
-          background: dragging
-            ? "linear-gradient(145deg,rgba(91,94,244,0.25),rgba(129,140,248,0.15))"
-            : "linear-gradient(145deg,rgba(91,94,244,0.18),rgba(129,140,248,0.1))",
-          backdropFilter: "blur(20px)",
-          WebkitBackdropFilter: "blur(20px)",
-          border: "1px solid rgba(91,94,244,0.3)",
-          boxShadow: dragging
-            ? "0 4px 24px rgba(91,94,244,0.35), inset 0 1px 0 rgba(255,255,255,0.3), inset 0 -1px 0 rgba(91,94,244,0.1)"
-            : "0 2px 16px rgba(91,94,244,0.18), inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(91,94,244,0.08)",
-          transition: dragging
-            ? "width 0.2s ease, height 0.2s ease, box-shadow 0.2s ease"
-            : "left 0.42s cubic-bezier(0.34,1.56,0.64,1), width 0.3s ease, height 0.25s ease",
-          pointerEvents: "none",
-          zIndex: 0,
-          willChange: "left",
-        }} />
-      )}
-
-      {tabs.map((t, idx) => {
-        const isActive = liveIdx === idx;
-        const scale = getLensScale(idx);
-        const lift = getLensLift(idx);
-        const isLensActive = dragging && scale > 1.05;
-
-        return (
-          <button
-            key={t.k}
-            ref={el => btnRefs.current[idx] = el}
-            onClick={() => {
-              setLiveIdx(idx);
-              snapTo(idx);
-              setActive(t.k);
-            }}
-            style={{
-              flex: "0 0 auto",
-              width: "calc(100% / 5)",
-              maxWidth: 110,
-              height: "100%",
-              display: "flex", flexDirection: "column",
-              alignItems: "center", justifyContent: "center",
-              gap: 2,
-              background: "none", border: "none",
-              cursor: "pointer",
-              fontFamily: "'Nunito',sans-serif",
-              position: "relative", zIndex: 1,
-              WebkitTapHighlightColor: "transparent",
-              outline: "none",
-              userSelect: "none",
-              WebkitUserSelect: "none",
-              overflow: "visible",
-              WebkitTouchCallout: "none",
-              touchAction: "manipulation",
-            }}>
-
-            {/* Icon + label wrapper with lens transform */}
-            <div style={{
-              display: "flex", flexDirection: "column",
-              alignItems: "center", justifyContent: "center",
-              gap: 2,
-              transition: dragging ? "transform 0.1s ease" : "transform 0.4s cubic-bezier(0.34,1.56,0.64,1)",
-              willChange: "transform",
-              transform: dragging ? `translateY(-${lift}px) scale(${scale})` : "none",
-            }}>
-              {/* Icon glow behind when lens active */}
-              {isLensActive && (
-                <div style={{
-                  position: "absolute",
-                  width: 44, height: 44,
-                  borderRadius: "50%",
-                  background: "radial-gradient(circle,rgba(91,94,244,0.18) 0%,transparent 70%)",
-                  pointerEvents: "none",
-                  top: "50%", left: "50%",
-                  transform: "translate(-50%,-60%)",
-                }} />
-              )}
-
-              <div style={{ position: "relative" }}>
-                <Ic n={t.i} s={21}
-                  c={isActive ? "var(--ac)" : "var(--txt3)"} />
-                {role === "admin" && t.k === "admin-leaves" && pendingLeaves > 0 && (
-                  seenLeaves
-                    ? <span style={{ position: "absolute", top: -1, right: -1, width: 7, height: 7, borderRadius: "50%", background: "var(--re)", border: "1px solid var(--card)" }} />
-                    : <span style={{ position: "absolute", top: -5, right: -7, minWidth: 16, height: 16, borderRadius: 99, background: "var(--re)", color: "#fff", fontSize: 9, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 3px", border: "2px solid var(--card)" }}>{pendingLeaves}</span>
-                )}
-              </div>
-
-              <span style={{
-                fontSize: 9,
-                fontWeight: 900,
-                letterSpacing: ".05em",
-                textTransform: "uppercase",
-                color: isActive || isLensActive ? "var(--ac)" : "var(--txt3)",
-                opacity: isActive ? 1 : isLensActive ? 0.9 : 0.45,
-                transition: "color 0.25s, opacity 0.25s, font-size 0.15s",
-                lineHeight: 1,
-              }}>{t.l}</span>
-            </div>
-
-          </button>
-        );
-      })}
-    </nav>
+    <div style={{
+      position: "fixed",
+      bottom: "max(12px, env(safe-area-inset-bottom))",
+      left: "50%",
+      transform: "translateX(-50%) translateZ(0)",
+      WebkitTransform: "translateX(-50%) translateZ(0)",
+      width: "calc(100% - 16px)",
+      maxWidth: 440,
+      zIndex: 200,
+      display: "flex",
+      justifyContent: "center",
+      alignItems: "center",
+      pointerEvents: "none",
+    }}>
+      <div style={{ pointerEvents: "auto", width: "100%" }}>
+        <LiquidGlassNav
+          items={tabs}
+          activeId={active}
+          onSelect={(item) => setActive(item.id)}
+          id="portal-mobile-liquid-nav"
+          className="w-full"
+        />
+      </div>
+    </div>
   );
 }
 
@@ -4411,13 +4231,16 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
   const [ld, setLd] = useState(true);
 
   useEffect(() => {
+    if (!token) return;
     Promise.all([
-      apiCall("/attendance", "GET", null, token),
-      apiCall("/auth/employees", "GET", null, token),
-      apiCall("/leave", "GET", null, token)
+      apiCall("/attendance", "GET", null, token).catch(() => []),
+      apiCall("/auth/employees", "GET", null, token).catch(() => []),
+      apiCall("/leave", "GET", null, token).catch(() => [])
     ]).then(([a, e, l]) => {
-      setAtt(a); setEmps(e); setLeaves(l);
-    }).finally(() => setLd(false));
+      setAtt(Array.isArray(a) ? a : []);
+      setEmps(Array.isArray(e) ? e : []);
+      setLeaves(Array.isArray(l) ? l : []);
+    }).catch(() => {}).finally(() => setLd(false));
   }, [token]);
 
   if (ld) return <Ld />;
@@ -5076,7 +4899,16 @@ function AdminEmps({ token, planInfo, highlightEmpId = null }) {
   const [enrollEmpPop, setEnrollEmpPop] = useState(null);
   const [ld, setLd] = useState(true); const [addErr, setAddErr] = useState(""); const [addOk, setAddOk] = useState("");
   const [form, setForm] = useState({ id: "", name: "", phone: "", password: "", department: "Engineering" });
-  useEffect(() => { Promise.all([apiCall("/auth/employees", "GET", null, token), apiCall("/attendance", "GET", null, token)]).then(([e, a]) => { setEmps(e); setAtt(a); }).finally(() => setLd(false)); }, [token]);
+  useEffect(() => { 
+    if (!token) return;
+    Promise.all([
+      apiCall("/auth/employees", "GET", null, token).catch(() => []), 
+      apiCall("/attendance", "GET", null, token).catch(() => [])
+    ]).then(([e, a]) => { 
+      setEmps(Array.isArray(e) ? e : []); 
+      setAtt(Array.isArray(a) ? a : []); 
+    }).catch(() => {}).finally(() => setLd(false)); 
+  }, [token]);
 
   useEffect(() => {
     if (highlightEmpId) setQ(highlightEmpId);
@@ -5380,17 +5212,20 @@ function AdminAtt({ token, initialEmpModal = null, highlightEmpId = null, onClos
   const [delPop, setDelPop] = useState(null);
 
   useEffect(() => {
+    if (!token) return;
     Promise.all([
-      apiCall("/attendance", "GET", null, token),
-      apiCall("/auth/employees", "GET", null, token)
+      apiCall("/attendance", "GET", null, token).catch(() => []),
+      apiCall("/auth/employees", "GET", null, token).catch(() => [])
     ]).then(([a, e]) => {
-      setAtt(a);
-      setEmps(e);
+      const attData = Array.isArray(a) ? a : [];
+      const empData = Array.isArray(e) ? e : [];
+      setAtt(attData);
+      setEmps(empData);
       if (initialEmpModal) {
-        const found = e.find(x => x.id === initialEmpModal.id) || initialEmpModal;
+        const found = empData.find(x => x.id === initialEmpModal.id) || initialEmpModal;
         setEmpModal(found);
       }
-    }).finally(() => setLd(false));
+    }).catch(() => {}).finally(() => setLd(false));
   }, [token]);
 
   useEffect(() => {
@@ -5900,13 +5735,17 @@ function AdminLeaves({ token, onPendingUpdate }) {
   const [view, setView] = useState("list"); // "list" or "calendar"
   const [curDate, setCurDate] = useState(new Date());
   useEffect(() => {
+    if (!token) return;
     Promise.all([
-      apiCall("/leave", "GET", null, token),
-      apiCall("/auth/employees", "GET", null, token)
+      apiCall("/leave", "GET", null, token).catch(() => []),
+      apiCall("/auth/employees", "GET", null, token).catch(() => [])
     ]).then(([l, e]) => {
-      setLeaves(l); setEmps(e);
-      if (onPendingUpdate) onPendingUpdate(l.filter(x => x.status === "Pending").length);
-    }).finally(() => setLd(false));
+      const leavesData = Array.isArray(l) ? l : [];
+      const empsData = Array.isArray(e) ? e : [];
+      setLeaves(leavesData); 
+      setEmps(empsData);
+      if (onPendingUpdate) onPendingUpdate(leavesData.filter(x => x.status === "Pending").length);
+    }).catch(() => {}).finally(() => setLd(false));
   }, [token]);
   const upd = async (id, status) => {
     const u = await apiCall(`/leave/${id}`, "PUT", { status }, token);
@@ -7891,13 +7730,28 @@ function AttendancePortal() {
             <div className="sidebar" style={{
               position: "fixed", top: 66, left: 0, width: 230,
               height: "calc(100vh - 66px)",
-              background: dark ? "rgba(10, 13, 24, 0.95)" : "rgba(255, 255, 255, 0.97)",
+              background: dark ? "rgba(10, 13, 24, 0.88)" : "rgba(255, 255, 255, 0.92)",
               backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
               borderRight: `1px solid ${dark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.08)"}`,
+              boxShadow: dark ? "4px 0 24px rgba(0,0,0,0.35)" : "4px 0 24px rgba(91,94,244,0.05)",
               display: "flex", flexDirection: "column", padding: "14px 10px",
               zIndex: 100, overflowY: "auto", overflowX: "hidden"
             }}>
-              {activeIdx >= 0 && <div className="sb-pill" style={{ top: pillTop }} />}
+              {activeIdx >= 0 && (
+                <div 
+                  className="sb-pill" 
+                  style={{ 
+                    position: "absolute", left: 8, right: 8, height: 42,
+                    top: pillTop, borderRadius: 9999,
+                    background: dark ? "linear-gradient(135deg, rgba(99,102,241,0.28), rgba(0,240,255,0.16))" : "linear-gradient(135deg, rgba(79,70,229,0.15), rgba(99,102,241,0.08))",
+                    backdropFilter: "blur(16px)", WebkitBackdropFilter: "blur(16px)",
+                    border: `1px solid ${dark ? "rgba(0,240,255,0.35)" : "rgba(79,70,229,0.25)"}`,
+                    boxShadow: dark ? "0 4px 18px rgba(99,102,241,0.28), inset 0 1px 0 rgba(255,255,255,0.3)" : "0 4px 16px rgba(79,70,229,0.12), inset 0 1px 0 rgba(255,255,255,0.9)",
+                    transition: "top 0.45s cubic-bezier(0.34, 1.85, 0.64, 1)",
+                    pointerEvents: "none", zIndex: 0
+                  }} 
+                />
+              )}
               {tabs.map(t => (
                 <button
                   key={t.k}
@@ -7907,11 +7761,12 @@ function AttendancePortal() {
                     cursor: t.isLocked ? "not-allowed" : "pointer",
                     opacity: t.isLocked ? 0.65 : 1,
                     display: "flex", alignItems: "center", gap: 10,
-                    padding: "10px 14px", borderRadius: 14,
+                    padding: "10px 14px", borderRadius: 9999,
                     fontSize: 13, fontWeight: 800,
-                    color: pg === t.k ? "var(--ac)" : "var(--txt3)",
+                    color: pg === t.k ? (dark ? "#00f0ff" : "var(--ac)") : "var(--txt3)",
                     border: "none", background: "none",
-                    transition: "all 0.2s ease", width: "100%", textAlign: "left"
+                    transition: "all 0.2s ease", width: "100%", textAlign: "left",
+                    position: "relative", zIndex: 1
                   }}
                   onClick={(e) => {
                     if (t.isLocked) {
@@ -7932,7 +7787,7 @@ function AttendancePortal() {
                 </button>
               ))}
 
-              <button className="sb-tab" onClick={logout} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 14, fontSize: 13, fontWeight: 800, color: "var(--txt3)", border: "none", background: "none", cursor: "pointer", marginTop: 4 }}>
+              <button className="sb-tab" onClick={logout} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 9999, fontSize: 13, fontWeight: 800, color: "var(--txt3)", border: "none", background: "none", cursor: "pointer", marginTop: 4, position: "relative", zIndex: 1 }}>
                 <Ic n="out" s={16} /><span>Sign Out</span>
               </button>
 
@@ -8033,7 +7888,7 @@ function AttendancePortal() {
           );
         })()}
         <div className="centered">{pages[pg] || pages["dashboard"]}</div>
-        <BNav active={pg} setActive={handleSetPg} role={user.role} pendingLeaves={pendingLeaves} seenLeaves={seenLeaves} />
+        <BNav active={pg} setActive={handleSetPg} role={user.role} pendingLeaves={pendingLeaves} seenLeaves={seenLeaves} dark={dark} />
       </div>
     </>
   );

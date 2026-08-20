@@ -94,7 +94,7 @@ export default function Login() {
         initial={{ opacity: 0, scale: 0.96, y: 15 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ duration: 0.4 }}
-        className="glass-card p-8 sm:p-10 w-full max-w-md relative overflow-hidden bg-slate-950/85 border border-white/10 shadow-2xl"
+        className="liquid-glass-card p-8 sm:p-10 w-full max-w-md relative overflow-hidden shadow-2xl"
       >
         <div className="relative z-10">
           <div className="text-center mb-8">
@@ -147,7 +147,7 @@ export default function Login() {
                   type="email" 
                   required 
                   placeholder="name@company.com"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/5 border border-theme focus:ring-2 focus:ring-cyan-400 outline-none transition-all text-xs font-medium text-theme-primary"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 outline-none transition-all text-xs font-medium text-theme-primary placeholder:text-theme-muted"
                   value={formData.email} 
                   onChange={e => setFormData({...formData, email: e.target.value})}
                 />
@@ -164,7 +164,7 @@ export default function Login() {
                   type={showPassword ? "text" : "password"} 
                   required 
                   placeholder="••••••••"
-                  className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-white/5 border border-theme focus:ring-2 focus:ring-cyan-400 outline-none transition-all text-xs font-medium text-theme-primary"
+                  className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 outline-none transition-all text-xs font-medium text-theme-primary placeholder:text-theme-muted"
                   value={formData.password} 
                   onChange={e => setFormData({...formData, password: e.target.value})}
                 />
@@ -178,31 +178,30 @@ export default function Login() {
               </div>
             </div>
 
-            <button 
+            <button
+              type="submit"
               disabled={loading}
-              type="submit" 
-              className="btn-primary w-full py-3 text-xs justify-center shadow-lg shadow-cyan-500/25 mt-2"
+              className="btn-primary w-full py-3 text-xs font-bold shadow-lg shadow-cyan-500/25 flex items-center justify-center gap-2"
             >
               {loading ? (
-                <>
-                  <Loader2 className="animate-spin" size={16} />
-                  <span>Verifying credentials...</span>
-                </>
+                <span>Authenticating...</span>
               ) : (
                 <>
-                  <span>Sign In</span>
-                  <ArrowRight size={14} />
+                  <span>Sign In to Platform</span>
+                  <ArrowRight size={15} />
                 </>
               )}
             </button>
           </form>
 
-          <p className="mt-6 text-center text-xs text-theme-secondary">
-            Don't have an account?{' '}
-            <Link to="/register" className="text-cyan-400 hover:text-cyan-300 font-bold transition-colors">
-              Register your organization
-            </Link>
-          </p>
+          <div className="mt-6 pt-6 border-t border-theme text-center">
+            <p className="text-xs text-theme-secondary">
+              Don't have an organization workspace?{' '}
+              <Link to="/register" className="text-indigo-600 dark:text-cyan-400 font-bold hover:underline transition-colors">
+                Start 7-Day Free Trial
+              </Link>
+            </p>
+          </div>
         </div>
       </motion.div>
 

@@ -178,17 +178,17 @@ export default function FaceScannerModal({
         initial={{ opacity: 0, scale: 0.9, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.9, y: 20 }}
-        className="relative w-full max-w-md p-6 bg-slate-900/95 border border-indigo-500/30 rounded-3xl shadow-2xl overflow-hidden"
+        className="relative w-full max-w-md p-6 liquid-glass-card border border-cyan-500/30 rounded-3xl shadow-2xl overflow-hidden"
       >
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
+            <div className="w-10 h-10 rounded-xl bg-indigo-600/15 dark:bg-cyan-500/20 border border-indigo-600/25 dark:border-cyan-500/40 flex items-center justify-center text-indigo-600 dark:text-cyan-400">
               <Sparkles size={20} />
             </div>
             <div>
-              <h3 className="font-outfit font-bold text-lg text-white">{title}</h3>
-              <p className="text-xs text-slate-400">{subtitle}</p>
+              <h3 className="font-outfit font-bold text-lg text-theme-primary">{title}</h3>
+              <p className="text-xs text-theme-secondary">{subtitle}</p>
             </div>
           </div>
           <button
@@ -196,7 +196,7 @@ export default function FaceScannerModal({
               stopCamera();
               onClose();
             }}
-            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+            className="p-2 rounded-xl text-theme-tertiary hover:text-theme-primary hover:bg-white/10 transition-colors"
           >
             <X size={20} />
           </button>
@@ -221,7 +221,7 @@ export default function FaceScannerModal({
               className={`w-52 h-64 rounded-3xl border-2 transition-all duration-300 relative flex items-center justify-center ${
                 faceDetected
                   ? 'border-emerald-400 shadow-[0_0_30px_rgba(52,211,153,0.4)]'
-                  : 'border-indigo-500/60 shadow-[0_0_30px_rgba(99,102,241,0.2)]'
+                  : 'border-cyan-500/60 shadow-[0_0_30px_rgba(0,240,255,0.2)]'
               }`}
             >
               {/* Corner accents */}
@@ -244,7 +244,7 @@ export default function FaceScannerModal({
           {/* Loading overlay before camera active */}
           {(!modelsLoaded || !cameraActive) && !errorMsg && (
             <div className="absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center gap-3 p-4 text-center">
-              <RefreshCw size={28} className="text-indigo-400 animate-spin" />
+              <RefreshCw size={28} className="text-cyan-400 animate-spin" />
               <p className="text-xs font-semibold text-slate-300">{statusMsg}</p>
             </div>
           )}
@@ -265,16 +265,16 @@ export default function FaceScannerModal({
         </div>
 
         {/* Status Bar */}
-        <div className="flex items-center justify-between px-2 text-xs font-medium text-slate-400 mb-5">
+        <div className="flex items-center justify-between px-2 text-xs font-medium text-theme-secondary mb-5">
           <span className="flex items-center gap-2">
             <span
               className={`w-2 h-2 rounded-full ${
-                faceDetected ? 'bg-emerald-400 animate-ping' : 'bg-indigo-400 animate-pulse'
+                faceDetected ? 'bg-emerald-400 animate-ping' : 'bg-cyan-400 animate-pulse'
               }`}
             />
             {statusMsg}
           </span>
-          <span className="text-[10px] text-slate-500 uppercase tracking-widest font-mono">128-bit Encrypted</span>
+          <span className="text-[10px] text-theme-tertiary uppercase tracking-widest font-mono">128-bit Encrypted</span>
         </div>
 
         {/* Action Buttons */}
@@ -284,7 +284,7 @@ export default function FaceScannerModal({
               stopCamera();
               onClose();
             }}
-            className="flex-1 py-3 px-4 rounded-xl border border-slate-700 hover:bg-slate-800 text-xs font-bold text-slate-300 transition-colors"
+            className="flex-1 py-3 px-4 rounded-xl border border-theme hover:bg-theme-secondary/20 text-xs font-bold text-theme-primary transition-colors"
           >
             Use Password Instead
           </button>

@@ -115,7 +115,7 @@ export default function AdminFinancials() {
           </p>
         </div>
 
-        <div className="glass-card px-5 py-3.5 flex items-center gap-3.5 border-emerald-500/30 bg-emerald-500/5 shadow-lg shadow-emerald-500/10">
+        <div className="liquid-glass-card px-5 py-3.5 flex items-center gap-3.5 border-emerald-500/30 shadow-lg shadow-emerald-500/10">
           <div className="w-10 h-10 rounded-xl bg-emerald-500/20 flex items-center justify-center text-emerald-400 flex-shrink-0">
             <IndianRupee size={20} />
           </div>
@@ -132,25 +132,25 @@ export default function AdminFinancials() {
       {subStats && (
         <motion.div 
           variants={itemVariants}
-          className="glass-card p-5 sm:p-6"
+          className="liquid-glass-card p-5 sm:p-6"
         >
           <div className="flex items-center justify-between mb-4">
             <h4 className="text-xs font-mono font-bold text-theme-tertiary uppercase tracking-widest">
               Active Subscription Lifecycle
             </h4>
-            <span className="text-[10px] font-mono text-cyan-400 font-bold px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/20">
+            <span className="text-[10px] font-mono text-indigo-600 dark:text-cyan-400 font-bold px-2 py-0.5 rounded-full bg-indigo-600/10 dark:bg-cyan-500/10 border border-indigo-600/20 dark:border-cyan-500/20">
               Live Database Feed
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             {[
-              { label: 'Active Paid', value: subStats.active, color: 'text-emerald-400', bg: 'bg-emerald-500/10 border-emerald-500/20' },
-              { label: 'Active Trial', value: subStats.trial, color: 'text-cyan-400', bg: 'bg-cyan-500/10 border-cyan-500/20' },
-              { label: 'Expired', value: subStats.expired, color: 'text-red-400', bg: 'bg-red-500/10 border-red-500/20' },
-              { label: 'Cancelled', value: subStats.cancelled, color: 'text-slate-400', bg: 'bg-slate-500/10 border-slate-500/20' },
-              { label: 'Trials Consumed', value: subStats.trialUsed, color: 'text-amber-400', bg: 'bg-amber-500/10 border-amber-500/20' },
+              { label: 'Active Paid', value: subStats.active, color: 'text-emerald-500 dark:text-emerald-400', bg: 'bg-emerald-500/10 border-emerald-500/20' },
+              { label: 'Active Trial', value: subStats.trial, color: 'text-indigo-600 dark:text-cyan-400', bg: 'bg-indigo-600/10 dark:bg-cyan-500/10 border-indigo-600/20 dark:border-cyan-500/20' },
+              { label: 'Expired', value: subStats.expired, color: 'text-red-500 dark:text-red-400', bg: 'bg-red-500/10 border-red-500/20' },
+              { label: 'Cancelled', value: subStats.cancelled, color: 'text-slate-500 dark:text-slate-400', bg: 'bg-slate-500/10 border-slate-500/20' },
+              { label: 'Trials Consumed', value: subStats.trialUsed, color: 'text-amber-500 dark:text-amber-400', bg: 'bg-amber-500/10 border-amber-500/20' },
             ].map((s, i) => (
-              <div key={i} className={`rounded-xl p-3.5 border ${s.bg} flex flex-col gap-0.5`}>
+              <div key={i} className={`rounded-2xl p-3.5 border ${s.bg} flex flex-col gap-0.5`}>
                 <span className={`text-xl sm:text-2xl font-extrabold font-outfit ${s.color}`}>{s.value ?? 0}</span>
                 <span className="text-[10px] font-mono font-semibold text-theme-secondary uppercase tracking-wider">{s.label}</span>
               </div>
@@ -165,15 +165,15 @@ export default function AdminFinancials() {
         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6"
       >
         {[
-          { icon: <Users size={18} />, label: 'Total Organizations', value: data?.stats?.totalUsers || 0, color: 'text-cyan-400', bg: 'bg-cyan-500/15 border-cyan-500/30' },
-          { icon: <TrendingUp size={18} />, label: 'Active Subscriptions', value: data?.stats?.activeSubs || 0, color: 'text-emerald-400', bg: 'bg-emerald-500/15 border-emerald-500/30' },
-          { icon: <Activity size={18} />, label: 'Platform Status', value: data?.stats?.activeSubs > 0 ? 'Operational' : 'Idle', color: 'text-indigo-400', bg: 'bg-indigo-500/15 border-indigo-500/30' },
-          { icon: <Layers size={18} />, label: 'Avg Subscription Value', value: `₹${(data?.stats?.avgOrder || 0).toLocaleString('en-IN')}`, color: 'text-purple-400', bg: 'bg-purple-500/15 border-purple-500/30' },
+          { icon: <Users size={18} />, label: 'Total Organizations', value: data?.stats?.totalUsers || 0, color: 'text-indigo-600 dark:text-cyan-400', bg: 'bg-indigo-600/10 dark:bg-cyan-500/15 border-indigo-600/25 dark:border-cyan-500/30' },
+          { icon: <TrendingUp size={18} />, label: 'Active Subscriptions', value: data?.stats?.activeSubs || 0, color: 'text-emerald-500 dark:text-emerald-400', bg: 'bg-emerald-500/15 border-emerald-500/30' },
+          { icon: <Activity size={18} />, label: 'Platform Status', value: data?.stats?.activeSubs > 0 ? 'Operational' : 'Idle', color: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-500/15 border-indigo-500/30' },
+          { icon: <Layers size={18} />, label: 'Avg Subscription Value', value: `₹${(data?.stats?.avgOrder || 0).toLocaleString('en-IN')}`, color: 'text-purple-600 dark:text-purple-400', bg: 'bg-purple-500/15 border-purple-500/30' },
         ].map((stat, i) => (
           <motion.div 
             key={i}
             whileHover={{ y: -3, transition: { duration: 0.2 } }}
-            className="glass-card p-5 sm:p-6"
+            className="liquid-glass-card p-5 sm:p-6"
           >
             <div className={`w-9 h-9 rounded-xl ${stat.bg} ${stat.color} flex items-center justify-center mb-3.5 border`}>
               {stat.icon}
@@ -190,7 +190,7 @@ export default function AdminFinancials() {
         className="grid grid-cols-1 lg:grid-cols-3 gap-6"
       >
         {/* Revenue Area Chart */}
-        <div className="lg:col-span-2 glass-card p-6 sm:p-8">
+        <div className="lg:col-span-2 liquid-glass-card p-6 sm:p-8">
           <div className="flex items-center justify-between mb-6">
             <div>
               <h4 className="text-lg font-bold text-theme-primary font-outfit">Revenue Inflow Timeline</h4>
@@ -229,7 +229,7 @@ export default function AdminFinancials() {
         </div>
 
         {/* Plan Breakdown Pie Chart */}
-        <div className="glass-card p-6 sm:p-8 flex flex-col justify-between">
+        <div className="liquid-glass-card p-6 sm:p-8 flex flex-col justify-between">
           <div>
             <h4 className="text-lg font-bold text-theme-primary font-outfit mb-1">Tier Breakdown</h4>
             <p className="text-xs text-theme-secondary mb-4">Subscriber volume partitioned by plan</p>
@@ -281,7 +281,7 @@ export default function AdminFinancials() {
       {/* System Payment History */}
       <motion.div 
         variants={itemVariants}
-        className="glass-card p-6 sm:p-8"
+        className="liquid-glass-card p-6 sm:p-8"
       >
         <div className="flex items-center justify-between mb-6">
           <div>
@@ -297,14 +297,14 @@ export default function AdminFinancials() {
           {transformedChartData.map((item, i) => (
             <div 
               key={i} 
-              className="p-4 rounded-xl border border-theme bg-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-cyan-500/30 transition-all"
+              className="p-4 rounded-xl border border-theme bg-slate-100/80 dark:bg-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-indigo-500/30 dark:hover:border-cyan-500/30 transition-all"
             >
               <div>
-                <span className="text-[10px] font-mono font-bold text-cyan-400 uppercase tracking-widest">{item.name} Settlement Batch</span>
+                <span className="text-[10px] font-mono font-bold text-indigo-600 dark:text-cyan-400 uppercase tracking-widest">{item.name} Settlement Batch</span>
                 <h5 className="text-sm font-bold text-theme-primary mt-0.5">Razorpay Automated Inflow Verified</h5>
               </div>
               <div className="text-left sm:text-right">
-                <div className="text-lg font-bold text-cyan-400 font-mono">₹{item.revenue.toLocaleString('en-IN')}</div>
+                <div className="text-lg font-bold text-indigo-600 dark:text-cyan-400 font-mono">₹{item.revenue.toLocaleString('en-IN')}</div>
                 <div className="text-[10px] text-theme-tertiary font-medium">100% Reconciled</div>
               </div>
             </div>

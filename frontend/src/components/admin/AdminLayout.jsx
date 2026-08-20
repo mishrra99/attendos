@@ -7,20 +7,21 @@ import {
   Settings, 
   LogOut, 
   Home, 
-  ShieldCheck,
-  Menu,
-  X,
-  ChevronRight,
-  FileText,
-  Camera,
-  Sparkles,
-  Zap,
-  Lock
+  ShieldCheck, 
+  Menu, 
+  X, 
+  ChevronRight, 
+  FileText, 
+  Camera, 
+  Sparkles, 
+  Zap, 
+  Lock 
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import FaceScannerModal from '../ui/FaceScannerModal';
 import Logo from '../ui/Logo';
 import authStorage from '../../utils/authStorage';
+import LiquidGlassPillSwitcher from '../ui/LiquidGlassPillSwitcher';
 
 export default function AdminLayout() {
   const navigate = useNavigate();
@@ -155,29 +156,29 @@ export default function AdminLayout() {
       </AnimatePresence>
 
       <div className="flex min-h-[calc(100vh-4rem)]">
-        {/* Sidebar Drawer */}
+        {/* Sidebar Drawer with Liquid Glass Styling - Fixed and Stable */}
         <aside
           className={`
-            fixed lg:sticky top-16 lg:top-18 bottom-0 left-0 z-50 lg:z-30
-            w-72 lg:w-64 bg-slate-950/95 lg:bg-slate-950/80 backdrop-blur-2xl
+            fixed top-16 lg:top-20 bottom-0 left-0 z-40
+            w-72 lg:w-64 bg-white/95 dark:bg-slate-950/85 backdrop-blur-2xl
             border-r border-theme flex flex-col justify-between
             transition-transform duration-300 ease-in-out
-            h-[calc(100vh-4rem)] lg:h-[calc(100vh-4.5rem)]
+            shadow-xl lg:shadow-none
             ${isSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:translate-x-0'}
           `}
         >
-          <div>
+          <div className="overflow-y-auto">
             <div className="p-5 pb-4 flex items-center justify-between border-b border-theme">
               <NavLink to="/" className="flex items-center gap-2.5 group">
                 <Logo size="small" />
-                <span className="text-[10px] font-mono font-bold text-cyan-400 bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                <span className="text-[10px] font-mono font-bold text-indigo-600 dark:text-cyan-400 bg-indigo-600/10 dark:bg-cyan-500/15 border border-indigo-600/20 dark:border-cyan-500/30 px-2 py-0.5 rounded-full uppercase tracking-wider">
                   Command Center
                 </span>
               </NavLink>
 
               <button
                 onClick={() => setIsSidebarOpen(false)}
-                className="lg:hidden p-1.5 rounded-xl text-theme-secondary hover:text-theme-primary hover:bg-white/10 transition-all"
+                className="lg:hidden p-1.5 rounded-xl text-theme-secondary hover:text-theme-primary hover:bg-slate-100 dark:hover:bg-white/10 transition-all"
                 aria-label="Close Sidebar"
               >
                 <X size={18} />
@@ -191,10 +192,10 @@ export default function AdminLayout() {
                   to={item.path}
                   onClick={() => setIsSidebarOpen(false)}
                   className={({ isActive }) => `
-                    flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs transition-all duration-200
+                    flex items-center gap-3 px-4 py-2.5 rounded-full text-xs transition-all duration-200
                     ${isActive 
-                      ? 'bg-cyan-500/15 text-cyan-400 border border-cyan-500/30 shadow-lg shadow-cyan-500/10 font-bold' 
-                      : 'text-theme-secondary hover:bg-white/5 hover:text-theme-primary font-medium'}
+                      ? 'bg-indigo-600/10 dark:bg-cyan-500/15 text-indigo-600 dark:text-cyan-400 border border-indigo-600/25 dark:border-cyan-500/30 shadow-md font-bold backdrop-blur-md' 
+                      : 'text-theme-secondary hover:bg-slate-100 dark:hover:bg-white/5 hover:text-theme-primary font-medium'}
                   `}
                 >
                   {item.icon}
@@ -204,7 +205,7 @@ export default function AdminLayout() {
             </nav>
           </div>
 
-          <div className="p-4 border-t border-theme bg-slate-950/60">
+          <div className="p-4 border-t border-theme bg-transparent">
             <button
               onClick={() => {
                 if (hasFaceId) {
@@ -213,15 +214,15 @@ export default function AdminLayout() {
                   setShowEnrollModal(true);
                 }
               }}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20 border border-cyan-500/25 transition-all font-bold text-xs mb-3"
+              className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-indigo-600/10 dark:bg-cyan-500/10 text-indigo-600 dark:text-cyan-400 hover:opacity-90 border border-indigo-600/20 dark:border-cyan-500/25 transition-all font-bold text-xs mb-3 shadow-sm"
             >
               <Camera size={14} />
               <span>{hasFaceId ? 'Update Admin Face ID' : 'Enroll Face ID 🤖'}</span>
             </button>
 
             {user?.email && (
-              <div className="w-full p-2.5 bg-white/5 rounded-xl mb-3 border border-theme flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-cyan-500/20 text-cyan-400 flex items-center justify-center font-bold text-xs flex-shrink-0">
+              <div className="w-full p-2.5 bg-slate-100/90 dark:bg-white/5 rounded-2xl mb-3 border border-theme flex items-center gap-2.5 shadow-sm">
+                <div className="w-8 h-8 rounded-lg bg-indigo-600/20 dark:bg-cyan-500/20 text-indigo-600 dark:text-cyan-400 flex items-center justify-center font-bold text-xs flex-shrink-0">
                   {(user?.name?.charAt(0) || user?.email?.charAt(0) || 'A').toUpperCase()}
                 </div>
                 <div className="overflow-hidden min-w-0">
@@ -232,7 +233,7 @@ export default function AdminLayout() {
             )}
             <button 
               onClick={handleLogout}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-red-400 hover:bg-red-500/10 transition-all font-bold text-xs"
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-red-500 hover:bg-red-500/10 transition-all font-bold text-xs"
             >
               <LogOut size={14} />
               <span>Sign Out</span>
@@ -241,12 +242,29 @@ export default function AdminLayout() {
         </aside>
 
         {/* Main Content Container */}
-        <main className="flex-1 w-full min-w-0 p-4 sm:p-6 lg:p-8 relative z-10">
+        <main className="flex-1 w-full min-w-0 lg:ml-64 p-4 sm:p-6 lg:p-8 relative z-10">
+          {/* Top Liquid Glass Command Bar on Desktop */}
+          <div className="hidden lg:flex items-center justify-between mb-8 pb-4 border-b border-theme">
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-mono uppercase tracking-widest text-indigo-600 dark:text-cyan-400 font-bold bg-indigo-600/10 dark:bg-cyan-500/10 border border-indigo-600/20 dark:border-cyan-500/20 px-3 py-1 rounded-full">
+                Admin Command Center
+              </span>
+              <span className="text-xs text-theme-secondary font-medium">/ {activeItem.label}</span>
+            </div>
+            <LiquidGlassPillSwitcher
+              items={menuItems.map(m => ({ id: m.path, label: m.label, icon: m.icon }))}
+              activeId={location.pathname}
+              onChange={(path) => navigate(path)}
+              size="sm"
+              id="admin-top-switcher"
+            />
+          </div>
+
           {!hasFaceId && (
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="mb-8 p-5 rounded-2xl bg-gradient-to-r from-slate-900/90 via-indigo-950/80 to-slate-900/90 border border-cyan-500/30 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl"
+              className="mb-8 p-5 rounded-2xl liquid-glass-card border border-cyan-500/30 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl"
             >
               <div className="flex items-center gap-3.5">
                 <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-cyan-500/30 flex-shrink-0">
@@ -282,9 +300,9 @@ export default function AdminLayout() {
 
       {showPassModal && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <div className="glass-card max-w-md w-full p-6 border-cyan-500/30 shadow-2xl">
+          <div className="liquid-glass-card max-w-md w-full p-6 border-cyan-500/30 shadow-2xl">
             <h3 className="text-lg font-bold text-theme-primary mb-1 flex items-center gap-2">
-              <Lock size={18} className="text-cyan-400" />
+              <Lock size={18} className="text-indigo-600 dark:text-cyan-400" />
               <span>Password Verification</span>
             </h3>
             <p className="text-xs text-theme-secondary mb-4">
@@ -293,7 +311,7 @@ export default function AdminLayout() {
             <input
               type="password"
               placeholder="Admin password"
-              className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-cyan-400 text-theme-primary mb-4 text-xs font-medium"
+              className="w-full px-4 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 text-theme-primary mb-4 text-xs font-medium"
               value={passInput}
               onChange={e => setPassInput(e.target.value)}
             />

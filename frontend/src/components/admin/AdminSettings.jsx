@@ -173,9 +173,9 @@ export default function AdminSettings() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Profile Section */}
         <div className="lg:col-span-2 space-y-6">
-          <div className="glass-card p-6 sm:p-8">
+          <div className="liquid-glass-card p-6 sm:p-8">
             <h4 className="text-sm font-bold text-theme-primary font-outfit mb-5 flex items-center gap-2">
-              <User size={16} className="text-cyan-400" />
+              <User size={16} className="text-indigo-600 dark:text-cyan-400" />
               <span>Administrative Identity Credentials</span>
             </h4>
             
@@ -187,7 +187,7 @@ export default function AdminSettings() {
                     <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-theme-tertiary" size={15} />
                     <input 
                       type="text"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-cyan-400 text-xs text-theme-primary"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 text-xs text-theme-primary"
                       value={form.name}
                       onChange={e => setForm({ ...form, name: e.target.value })}
                     />
@@ -199,7 +199,7 @@ export default function AdminSettings() {
                     <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-theme-tertiary" size={15} />
                     <input 
                       type="email"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-cyan-400 text-xs text-theme-primary"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 text-xs text-theme-primary"
                       value={form.email}
                       onChange={e => setForm({ ...form, email: e.target.value })}
                     />
@@ -214,7 +214,7 @@ export default function AdminSettings() {
                   <input 
                     type="password"
                     placeholder="Enter new password to change"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-cyan-400 text-xs text-theme-primary placeholder-white/20"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 text-xs text-theme-primary placeholder:text-theme-muted"
                     value={form.newPassword}
                     onChange={e => setForm({ ...form, newPassword: e.target.value })}
                   />
@@ -237,9 +237,9 @@ export default function AdminSettings() {
 
         {/* Security / Device Section */}
         <div className="space-y-6">
-          <div className="glass-card p-6 sm:p-7 border-cyan-500/20 bg-cyan-500/5">
+          <div className="liquid-glass-card p-6 sm:p-7 border-cyan-500/20">
             <h4 className="text-sm font-bold text-theme-primary font-outfit mb-2 flex items-center gap-2">
-              <ShieldCheck size={16} className="text-cyan-400" />
+              <ShieldCheck size={16} className="text-indigo-600 dark:text-cyan-400" />
               <span>Hardware Terminal Lock</span>
             </h4>
             <p className="text-xs text-theme-secondary mb-4 leading-relaxed">
@@ -247,7 +247,7 @@ export default function AdminSettings() {
             </p>
             <button 
               onClick={registerDevice}
-              className="w-full py-2.5 px-4 rounded-xl border border-cyan-500/30 text-cyan-300 font-bold text-xs hover:bg-cyan-500/10 transition-all flex items-center justify-center gap-2"
+              className="w-full py-2.5 px-4 rounded-xl border border-indigo-600/30 dark:border-cyan-500/30 text-indigo-600 dark:text-cyan-300 font-bold text-xs hover:bg-indigo-600/10 dark:hover:bg-cyan-500/10 transition-all flex items-center justify-center gap-2"
             >
               <Smartphone size={14} />
               <span>Register This Terminal</span>
@@ -260,7 +260,7 @@ export default function AdminSettings() {
               <input 
                 type="password"
                 placeholder="Current admin password"
-                className="w-full px-3.5 py-2 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-cyan-400 text-xs text-theme-primary"
+                className="w-full px-3.5 py-2 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 text-xs text-theme-primary"
                 value={currentAdminPassword}
                 onChange={e => setCurrentAdminPassword(e.target.value)}
               />
@@ -268,11 +268,11 @@ export default function AdminSettings() {
                 <input 
                   type="password"
                   placeholder="New reset key"
-                  className="flex-1 px-3.5 py-2 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-cyan-400 text-xs text-theme-primary"
+                  className="flex-1 px-3.5 py-2 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 text-xs text-theme-primary"
                   value={hardwarePassword}
                   onChange={e => setHardwarePassword(e.target.value)}
                 />
-                <button type="submit" className="px-3.5 py-2 bg-cyan-500 hover:bg-cyan-400 text-slate-950 rounded-xl text-xs font-bold transition-all">
+                <button type="submit" className="px-3.5 py-2 bg-indigo-600 dark:bg-cyan-500 hover:opacity-90 text-white dark:text-slate-950 rounded-xl text-xs font-bold transition-all">
                   Set
                 </button>
               </div>
@@ -284,18 +284,18 @@ export default function AdminSettings() {
                 <input 
                   type="password"
                   placeholder="Enter reset key"
-                  className="flex-1 px-3.5 py-2 rounded-xl bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-red-400 text-xs text-theme-primary"
+                  className="flex-1 px-3.5 py-2 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-red-400 text-xs text-theme-primary"
                   value={resetPassword}
                   onChange={e => setResetPassword(e.target.value)}
                 />
-                <button type="submit" className="px-3.5 py-2 bg-red-500/20 hover:bg-red-500 text-red-400 hover:text-white rounded-xl text-xs font-bold transition-all">
+                <button type="submit" className="px-3.5 py-2 bg-red-500/20 hover:bg-red-500 text-red-500 dark:text-red-400 hover:text-white rounded-xl text-xs font-bold transition-all">
                   Reset
                 </button>
               </div>
             </form>
           </div>
 
-          <div className="glass-card p-6">
+          <div className="liquid-glass-card p-6">
             <h4 className="text-[10px] font-mono font-bold text-theme-tertiary uppercase tracking-widest mb-3.5">Active Security Stack</h4>
             <div className="space-y-2.5 text-xs">
               <div className="flex items-center gap-2.5">

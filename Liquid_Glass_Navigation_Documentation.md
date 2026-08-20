@@ -1,16 +1,16 @@
 # AttendOS — Liquid Glass iOS Navigation Documentation
 
-This document provides a comprehensive technical overview, architecture breakdown, and full source code of the **Liquid Glass iOS Navigation System** implemented in AttendOS, reverse-engineered and built directly from the CodePen reference ([https://codepen.io/Sis-the-builder/pen/GgjppJe](https://codepen.io/Sis-the-builder/pen/GgjppJe)).
+This document provides a comprehensive technical overview, architecture breakdown, physical optical models, and full production source code of the **Liquid Glass iOS Navigation System** implemented in AttendOS, reverse-engineered and built directly from the CodePen reference ([https://codepen.io/Sis-the-builder/pen/GgjppJe](https://codepen.io/Sis-the-builder/pen/GgjppJe)) and refined for authentic Apple iOS Liquid Glass aesthetics.
 
 ---
 
-## 🌟 1. Core Architecture & Features
+## 🌟 1. Core Architecture & Optical Physics
 
-Unlike conventional "glassmorphism" that relies solely on `backdrop-filter: blur()`, this system implements a genuine **Physical Optical Refraction & Caustics Engine** with real-time fluid physics:
+Unlike conventional "glassmorphism" that relies solely on simple CSS `backdrop-filter: blur()`, this system implements a genuine **Physical Optical Refraction & Caustics Engine** with real-time fluid physics:
 
 ### A. Snell's Law Optical Refraction Model
 - Computes ray refraction vectors across the curved glass bezel using **Snell’s Law** ($n_1 \sin\theta_1 = n_2 \sin\theta_2$) with an Index of Refraction (**IOR: 1.40–1.45**).
-- Computes a displacement profile curve ($y = (1 - (1 - x)^4)^{0.25}$) ensuring realistic light bending towards the outer glass perimeter while keeping the center stable and legible.
+- Computes a displacement profile curve ($y = (1 - (1 - x)^4)^{0.25}$) ensuring realistic light bending towards the outer glass perimeter while keeping the center stable, legible, and undistorted.
 
 ### B. Dynamic Canvas Displacement Map Generation
 - An in-memory `<canvas>` generates an RGB displacement texture:
@@ -22,41 +22,42 @@ Unlike conventional "glassmorphism" that relies solely on `backdrop-filter: blur
 - Computes directional light reflections from a 3D light vector angle ($\theta = \pi / 3$).
 - Masks specular reflection onto the glass rim, creating authentic physical caustic highlights and inner bevel illumination.
 
-### D. SVG Filter Pipeline (`feDisplacementMap`)
-An inline SVG `<filter>` orchestrates real-time optical distortion:
-```
-SourceGraphic 
-  ──> feGaussianBlur 
-  ──> feDisplacementMap (displaces pixels using canvas R/G maps) 
-  ──> feColorMatrix (saturation boost) 
-  ──> feComposite & feBlend (specular overlay) 
-  ──> backdropFilter: url(#filter-id)
-```
+### D. Pure Optical Clear Transparency (Zero Blurring on Icons)
+- In `feGaussianBlur`, `blur: 0` ensures the source graphic is not degraded by Gaussian blur.
+- Background colors on the indicator are set to ultra-transparent values (`rgba(255, 255, 255, 0.03)` to `0.18`) with ultra-fine specular rims (`border: 1px solid rgba(255, 255, 255, 0.06)` to `0.65`).
+- Background icons and typography underneath the lens remain **100% crystal clear, pin-sharp, and legible**.
 
-### E. Dual-Layer Glass Overlay Architecture
-Each glass element contains two synchronized hardware-accelerated overlay layers inserted before children:
-1. `.lg-layer (refraction)`: Applies `backdrop-filter: url(#filter-id)`
-2. `.lg-layer (tint)`: Applies tint color, opacity, and inner ambient shadow
-3. Interactive child elements are elevated to `z-index: 1` so typography and icons remain sharp and accessible.
+### E. Concentric Dock Corner Alignment & Stadium Pill Geometry
+- **Outer Dock**: `border-radius: 999px`, `height: 68px`, `padding: 4px 6px`.
+- **Moving Pill**: `border-radius: 999px`, `top: 4px`, `height: calc(100% - 8px)` ($\approx 60\text{px}$).
+- When resting on the first (*Home*) or last (*FAQ*) tab, the pill's outer curved cap curves **concentrically and parallel** with the dock's outer rounded capsule with a uniform 4px inset buffer.
+- The pill maintains a natural **horizontal stadium capsule proportion** ($\text{width} \approx 78\text{px}$, $\text{height} \approx 60\text{px}$, aspect ratio $\approx 1.3:1$), avoiding both square and pure circular distortion.
 
-### F. Zero-Latency Real-Time Drag Engine with Velocity & Gravity Physics
-- **Zero Lag Tracking**: When dragging, CSS transitions are silenced (`transition: none !important`) and pointer movements are updated via `requestAnimationFrame` for 1:1 hardware-accelerated 60Hz/120Hz tracking.
-- **Velocity-Aware Fluid Stretch & Squish**: Real-time velocity tracking dynamically deforms the pill:
-  - **Stretch**: $\text{scaleX}(1.06 + \text{speed} \times 0.14)$
-  - **Squish**: $\text{scaleY}(1.06 - \text{speed} \times 0.10)$
-  - **Fluid Tilt**: Dynamic lean in the direction of drag motion ($\text{skewX}$).
-- **Magnetic Gravity Snapping**: Approaching within 36px of any navigation tab center softly pulls the liquid droplet towards the tab center, giving an authentic magnetic snap feel.
+### F. Minimal Subtle Point Shadows in Dark Mode
+- In Dark Mode, harsh black drop-shadows and bright white ring outlines are eliminated in favor of whisper-soft, point-like ambient shadows:
+  - **Pill**: `box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.12);`
+  - **Dock**: `box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 2px 8px rgba(0, 0, 0, 0.14);`
 
-### G. Boundary Clamping (Zero Overflows)
-- Coordinates are strictly clamped within the inner capsule geometry (`Math.max(4, Math.min(navW - rawWidth - 4, rawLeft))`).
-- The indicator height is constrained to `calc(100% - 10px)` (max-height: 58px, top: 5px) so it never overflows or clips outside the rounded container.
+### G. Real-Time Horizontal Fluid Bouncy Drag Physics
+- **Dynamic Velocity Stretch & Squish**:
+  - $\text{stretchX} = 1.08 + \text{speed} \times 0.20$
+  - $\text{squishY} = 1.08 - \text{speed} \times 0.12$
+  - $\text{skewAngle} = -\text{dir} \times \text{speed} \times 5.2^\circ$
+  - $\text{tiltAngle} = \text{dir} \times \text{speed} \times 3.0^\circ$
+- **High-Elasticity Spring Settling**:
+  - Releasing the pill triggers `cubic-bezier(0.34, 1.85, 0.64, 1)` spring overshoot dynamics so it bounces and settles with natural fluid elasticity.
+- **Magnetic Gravity Well**:
+  - Tabs exert a magnetic gravitational pull ($\Delta x < 40\text{px}$) to softly lock the liquid lens into the nearest tab center.
 
-### H. Desktop Hover Expansion
-- Hovering the mouse over the navbar or active indicator triggers `.tab-indicator.hovered` (`scale(1.08)` with enhanced specular gloss and ambient backlight), mimicking the tap expansion on desktop.
+### H. Zero-Lag 1:1 Pointer Tracking via RAF
+- During drag, CSS transitions are immediately disabled (`transition: none !important`) and coordinates are updated via high-frequency `requestAnimationFrame` render loops without frame drops or latency.
 
-### I. Distance-Scaled Cross-Bar Glide & Scroll-Lock
-- When clicking across distant tabs (e.g. from *Home* to *FAQ*), the duration scales dynamically ($0.48\text{s}$ to $0.75\text{s}$) with `.traveling` liquid stretch.
-- `isProgrammaticScrollRef` locks out intermediate scroll-spy dispatches during smooth page scrolling so the pill glides continuously without jumping.
+### I. Desktop Hover Expansion
+- Hovering the mouse over the navbar triggers `.tab-indicator.hovered` (`scale(1.04)`) with subtle ambient backlight.
+
+### J. Distance-Scaled Cross-Bar Glide & Scroll-Lock
+- Clicking distant tabs scales travel duration proportionally ($0.48\text{s}$ to $0.75\text{s}$) with `.traveling` liquid stretch.
+- `isProgrammaticScrollRef` locks out intermediate scroll-spy dispatches during smooth page navigation.
 
 ---
 
@@ -67,18 +68,18 @@ attendos/
 ├── frontend/
 │   ├── src/
 │   │   ├── utils/
-│   │   │   └── liquidGlassEngine.js        <-- Snell's law, Displacement & Specular Maps, SVG filter builder
+│   │   │   └── liquidGlassEngine.js        <-- Snell's Law, Canvas Displacement & Specular Maps, SVG Filter
 │   │   ├── components/
 │   │   │   ├── ui/
-│   │   │   │   └── LiquidGlassNav.jsx      <-- Reusable Navigation Component with Drag, Bouncy & Glide Engine
+│   │   │   │   └── LiquidGlassNav.jsx      <-- Liquid Navigation Component, Pointer Engine & Fluid Physics
 │   │   │   └── layout/
-│   │   │       └── Navbar.jsx              <-- AttendOS Landing Page Navbar Integration & Scroll-Lock
-│   │   └── index.css                       <-- iOS26 Glass CSS Tokens, Animations, Theme Overrides
+│   │   │       └── Navbar.jsx              <-- Landing Page Navigation Integration & Programmatic Scroll-Lock
+│   │   └── index.css                       <-- iOS26 Glass CSS Tokens, Subtle Shadows, Animations
 ```
 
 ---
 
-## 💻 3. Complete Source Code
+## 💻 3. Complete Production Source Code
 
 ### 📄 File 1: `frontend/src/utils/liquidGlassEngine.js`
 ```javascript
@@ -86,28 +87,28 @@ attendos/
 // Direct Implementation from CodePen Reference: https://codepen.io/Sis-the-builder/pen/GgjppJe
 
 export const DEFAULT_CONFIG = {
-  glassThickness: 80,
-  bezelWidth: 40,
+  glassThickness: 60,
+  bezelWidth: 35,
   ior: 1.4,
   scaleRatio: 1.0,
-  blur: 1,
-  specularOpacity: 0.6,
+  blur: 0,
+  specularOpacity: 0.45,
   specularSat: 0,
   tintColor: '255,255,255',
   tintOpacity: 0,
   innerShadow: 'rgba(255,255,255,0)',
   innerShadowBlur: 0,
   innerShadowSpread: 0,
-  balancedSpecular: false,
+  balancedSpecular: true,
 }
 
 export const DEFAULT_SWITCHER_CONFIG = {
-  glassThickness: 30,
-  bezelWidth: 40,
+  glassThickness: 25,
+  bezelWidth: 28,
   ior: 1.4,
-  scaleRatio: 1.0,
+  scaleRatio: 0.85,
   blur: 0,
-  specularOpacity: 0.5,
+  specularOpacity: 0.4,
   specularSat: 0,
   tintColor: '255,255,255',
   tintOpacity: 0,
@@ -273,7 +274,10 @@ export function buildSvgGlassFilter(id, w, h, radius, cfg = {}) {
     primitiveUnits: 'userSpaceOnUse',
     'color-interpolation-filters': 'sRGB',
   })
-  const blur = svgEl('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: c.blur, result: 'blurred' })
+  
+  // Clean optical clarity: zero blur keeps background icons perfectly sharp
+  const blurVal = c.blur || 0
+  const blur = svgEl('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: String(blurVal), result: 'blurred' })
   const dispImg = svgEl('feImage', { href: dispUrl, x: 0, y: 0, width: w, height: h, result: 'disp_map' })
   const dispMap = svgEl('feDisplacementMap', {
     in: 'blurred',
@@ -401,8 +405,8 @@ export default function LiquidGlassNav({
   const activeIndexRef = useRef(activeIndex)
   activeIndexRef.current = activeIndex
 
-  const DRAG_THRESHOLD = 4
-  const OVERSHOOT = 14
+  const DRAG_THRESHOLD = 3
+  const OVERSHOOT = 16
 
   // Measure element geometry from DOM
   const getNavMetrics = useCallback(() => {
@@ -416,15 +420,19 @@ export default function LiquidGlassNav({
   const getItemMetrics = useCallback((idx) => {
     const { navRect, scale } = getNavMetrics()
     const btn = itemRefs.current[idx]
-    if (!btn) return { left: 4, width: 80, center: 44, top: 0 }
+    if (!btn) return { left: 4, width: 78, center: 43, top: 0 }
     const ir = btn.getBoundingClientRect()
     const rawLeft = (ir.left - navRect.left) * scale
     const rawWidth = ir.width * scale
     
-    // Clamp neatly inside the capsule bounds so it never overflows
+    // Natural stadium capsule proportion matching Image 1 & 2
+    const pillWidth = Math.max(74, rawWidth + 6)
+    const pillLeft = rawLeft - (pillWidth - rawWidth) / 2
+
+    // Concentric nesting: exactly 4px margin from outer dock border
     const navW = navInnerRef.current ? navInnerRef.current.clientWidth : navRect.width
-    const left = Math.max(4, Math.min(navW - rawWidth - 4, rawLeft))
-    const width = Math.min(navW - 8, rawWidth)
+    const left = Math.max(4, Math.min(navW - pillWidth - 4, pillLeft))
+    const width = Math.min(navW - 8, pillWidth)
 
     return { left, width, center: left + width / 2, top: ir.top - navRect.top }
   }, [getNavMetrics])
@@ -454,7 +462,7 @@ export default function LiquidGlassNav({
       return
     }
     if (customDuration) {
-      ind.style.transition = `left ${customDuration}s cubic-bezier(0.22, 1, 0.36, 1), width ${customDuration * 0.85}s cubic-bezier(0.22, 1, 0.36, 1), transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease, box-shadow 0.25s ease`
+      ind.style.transition = `left ${customDuration}s cubic-bezier(0.34, 1.85, 0.64, 1), width ${customDuration * 0.85}s cubic-bezier(0.22, 1, 0.36, 1), transform 0.4s cubic-bezier(0.34, 1.85, 0.64, 1), background-color 0.25s ease, box-shadow 0.25s ease`
     }
     ind.style.left = `${left}px`
     ind.style.width = `${width}px`
@@ -474,14 +482,14 @@ export default function LiquidGlassNav({
 
     if (!nav || !navWrap || !glow || !indicator || !buttons.length) return
 
-    // Apply CodePen Liquid Glass Material to Outer Capsule
+    // Pure Optical Clear Glass: zero blur allows background icons to shine through crystal sharp
     applyGlass(navWrap, () => ({
       ...DEFAULT_CONFIG,
-      glassThickness: 60,
-      bezelWidth: 35,
-      ior: 1.42,
-      blur: 0.8,
-      specularOpacity: 0.6,
+      glassThickness: 50,
+      bezelWidth: 30,
+      ior: 1.40,
+      blur: 0,
+      specularOpacity: 0.45,
       balancedSpecular: true,
     }))
 
@@ -515,7 +523,7 @@ export default function LiquidGlassNav({
       indicator.classList.add('interacting')
       navWrap.classList.add('engaged')
       setGlow(clientX, clientY, 0.24)
-      enableGlass(indicator, () => ({ ...DEFAULT_SWITCHER_CONFIG, balancedSpecular: true }))
+      enableGlass(indicator, () => ({ ...DEFAULT_SWITCHER_CONFIG, blur: 0, specularOpacity: 0.4, balancedSpecular: true }))
     }
 
     function endInteraction() {
@@ -533,15 +541,23 @@ export default function LiquidGlassNav({
 
     function dragMove(clientX) {
       const { navRect, scale } = getNavMetrics()
-      const localX = (clientX - navRect.left) * scale
+      let localX = (clientX - navRect.left) * scale
       
-      // Calculate dynamic velocity & inertia
+      // Calculate dynamic velocity & fluid inertia
       const now = performance.now()
       const dt = Math.max(1, now - lastPointerTime)
       const instantVx = (clientX - lastPointerX) / dt
-      velocityX = velocityX * 0.6 + instantVx * 0.4
+      velocityX = velocityX * 0.52 + instantVx * 0.48
       lastPointerX = clientX
       lastPointerTime = now
+
+      // Magnetic Gravitational Snap Well
+      const rawNearest = nearestIndex(localX)
+      const nearestM = getItemMetrics(rawNearest)
+      const distToCenter = localX - nearestM.center
+      if (Math.abs(distToCenter) < 40) {
+        localX -= distToCenter * 0.32
+      }
 
       const w = pressWidth || getItemMetrics(activeIndexRef.current).width
       let left = localX - w / 2
@@ -553,14 +569,15 @@ export default function LiquidGlassNav({
       indicator.style.left = `${left}px`
       indicator.style.width = `${w}px`
 
-      // Real-time fluid dynamic stretch
-      const speed = Math.min(Math.abs(velocityX) * 2.0, 1.0)
+      // Pure horizontal liquid bouncy elastic stretch & fluid tilt
+      const speed = Math.min(Math.abs(velocityX) * 2.8, 1.6)
       const dir = Math.sign(velocityX) || 0
-      const stretchX = (1.06 + speed * 0.14).toFixed(3)
-      const squishY = (1.06 - speed * 0.10).toFixed(3)
-      const skewAngle = (-dir * speed * 4).toFixed(2)
+      const stretchX = (1.08 + speed * 0.20).toFixed(3)
+      const squishY = (1.08 - speed * 0.12).toFixed(3)
+      const skewAngle = (-dir * speed * 5.2).toFixed(2)
+      const tiltAngle = (dir * speed * 3.0).toFixed(2)
 
-      indicator.style.transform = `scale(${stretchX}, ${squishY}) skewX(${skewAngle}deg)`
+      indicator.style.transform = `scale(${stretchX}, ${squishY}) skewX(${skewAngle}deg) rotate(${tiltAngle}deg)`
 
       targetIndex = nearestIndex(localX)
     }
@@ -806,7 +823,7 @@ export default function LiquidGlassNav({
 
 ---
 
-### 📄 File 3: `frontend/src/index.css` (Liquid Glass Section)
+### 📄 File 3: `frontend/src/index.css` (iOS Navigation Styles)
 ```css
 /* ========================================================
    LIQUID GLASS IOS26 REFRACTION NAVIGATION ENGINE
@@ -824,17 +841,17 @@ export default function LiquidGlassNav({
 .ios26-nav {
   position: relative;
   width: auto;
-  max-width: min(840px, calc(100vw - 32px));
-  height: 72px;
+  max-width: min(860px, calc(100vw - 32px));
+  height: 68px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: transparent;
   overflow: visible;
   z-index: 40;
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ios26-nav.engaged {
-  transform: scale(1.03);
+  transform: scale(1.02);
 }
 
 .ios26-nav-inner {
@@ -844,24 +861,28 @@ export default function LiquidGlassNav({
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 5px 8px;
+  padding: 4px 6px;
   border-radius: 999px;
-  background: var(--panel-soft, rgba(13, 15, 23, 0.75));
+  background: rgba(15, 20, 32, 0.25);
+  backdrop-filter: blur(20px) saturate(1.9);
+  -webkit-backdrop-filter: blur(20px) saturate(1.9);
+  border: 1px solid rgba(255, 255, 255, 0.06);
   box-shadow:
-    14px 14px 36px var(--shadow-dark, rgba(0, 0, 0, 0.45)),
-    -14px -14px 36px var(--shadow-light, rgba(255, 255, 255, 0.04));
-  border: 1px solid var(--line-soft, rgba(255, 255, 255, 0.12));
+    inset 0 1px 0 rgba(255, 255, 255, 0.10),
+    0 2px 8px rgba(0, 0, 0, 0.14);
   --gx: 50%;
   --gy: 50%;
   --ga: 0;
 }
 
 .light .ios26-nav-inner {
-  background: rgba(240, 244, 250, 0.85);
+  background: rgba(255, 255, 255, 0.35);
+  backdrop-filter: blur(20px) saturate(1.8);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  border: 1px solid rgba(255, 255, 255, 0.65);
   box-shadow:
-    12px 12px 30px rgba(148, 160, 181, 0.35),
-    -10px -10px 24px rgba(255, 255, 255, 0.9);
-  border: 1px solid rgba(123, 138, 161, 0.25);
+    inset 0 1px 1px rgba(255, 255, 255, 0.8),
+    0 2px 8px rgba(148, 160, 181, 0.12);
 }
 
 .nav-glow {
@@ -878,43 +899,43 @@ export default function LiquidGlassNav({
 .tab-indicator {
   position: absolute;
   left: 4px;
-  top: 5px;
-  height: calc(100% - 10px);
-  max-height: 58px;
-  width: 90px;
+  top: 4px;
+  height: calc(100% - 8px);
+  max-height: 60px;
+  width: 78px;
   border-radius: 999px;
   z-index: 6;
   pointer-events: none;
   transform-origin: center center;
   will-change: left, width, transform;
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.46),
-    10px 10px 24px rgba(0, 0, 0, 0.45),
-    -8px -8px 20px rgba(255, 255, 255, 0.05);
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 2px 6px rgba(0, 0, 0, 0.12);
   transition:
-    left 0.52s cubic-bezier(0.22, 1, 0.36, 1),
-    width 0.44s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    left 0.52s cubic-bezier(0.34, 1.85, 0.64, 1),
+    width 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.45s cubic-bezier(0.34, 1.85, 0.64, 1),
     background-color 0.25s ease,
     box-shadow 0.25s ease;
 }
 
 .tab-indicator.hovered {
-  transform: scale(1.08);
-  background: rgba(255, 255, 255, 0.28);
+  transform: scale(1.04);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.12);
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.7),
-    12px 12px 28px rgba(0, 0, 0, 0.5),
-    -8px -8px 20px rgba(255, 255, 255, 0.08);
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
 .light .tab-indicator.hovered {
-  background: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.25);
+  border-color: rgba(255, 255, 255, 0.85);
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 1),
-    10px 10px 24px rgba(148, 160, 181, 0.45),
-    -8px -8px 20px rgba(255, 255, 255, 0.95);
+    inset 0 1.5px 2px rgba(255, 255, 255, 1),
+    0 4px 12px rgba(148, 160, 181, 0.2);
 }
 
 .tab-indicator.traveling {
@@ -922,21 +943,29 @@ export default function LiquidGlassNav({
 }
 
 .light .tab-indicator {
-  background: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.65);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    8px 8px 20px rgba(148, 160, 181, 0.35),
-    -6px -6px 16px rgba(255, 255, 255, 0.85);
+    inset 0 1px 1px rgba(255, 255, 255, 0.8),
+    0 2px 8px rgba(148, 160, 181, 0.15);
 }
 
 .tab-indicator.interacting {
   z-index: 999;
-  transform: scale(1.14);
-  background: rgba(255, 255, 255, 0.18);
+  transform: scale(1.07);
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.15);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 2px 8px rgba(0, 0, 0, 0.18);
 }
 
 .light .tab-indicator.interacting {
-  background: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.8);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 1),
+    0 4px 14px rgba(148, 160, 181, 0.2);
 }
 
 .ios26-nav-inner.dragging .tab-indicator {
@@ -950,6 +979,7 @@ export default function LiquidGlassNav({
   outline: none;
   cursor: pointer;
   height: 60px;
+  min-width: 66px;
   padding: 0 14px;
   border-radius: 999px;
   color: var(--text-secondary, #94A3B8);
@@ -1288,3 +1318,475 @@ export default function Navbar() {
   )
 }
 ```
+
+---
+
+### 📄 File 5: `frontend/src/components/ui/LiquidGlassPillSwitcher.jsx`
+```jsx
+import React, { useEffect, useRef, useCallback, useState } from 'react'
+import { applyGlass, enableGlass, removeGlass, DEFAULT_CONFIG, DEFAULT_SWITCHER_CONFIG } from '../../utils/liquidGlassEngine'
+
+export default function LiquidGlassPillSwitcher({
+  items = [],
+  activeId,
+  onChange,
+  size = 'md', // 'sm' | 'md' | 'lg'
+  className = '',
+  id = 'lg-pill-switcher',
+}) {
+  const containerRef = useRef(null)
+  const innerRef = useRef(null)
+  const indicatorRef = useRef(null)
+  const itemRefs = useRef([])
+  const prevActiveIndexRef = useRef(0)
+  const [isHovered, setIsHovered] = useState(false)
+
+  const activeIndex = Math.max(0, items.findIndex(item => item.id === activeId || item.value === activeId))
+  const activeIndexRef = useRef(activeIndex)
+  activeIndexRef.current = activeIndex
+
+  const DRAG_THRESHOLD = 3
+  const OVERSHOOT = 12
+
+  const getMetrics = useCallback(() => {
+    const nav = innerRef.current
+    if (!nav) return { navRect: { left: 0, width: 0, top: 0, height: 0 }, scale: 1 }
+    const nr = nav.getBoundingClientRect()
+    const sx = nr.width > 0 ? nav.clientWidth / nr.width : 1
+    return { navRect: nr, scale: sx }
+  }, [])
+
+  const getItemMetrics = useCallback((idx) => {
+    const { navRect, scale } = getMetrics()
+    const btn = itemRefs.current[idx]
+    if (!btn) return { left: 3, width: 60, center: 33, top: 0 }
+    const ir = btn.getBoundingClientRect()
+    const rawLeft = (ir.left - navRect.left) * scale
+    const rawWidth = ir.width * scale
+
+    const pillWidth = Math.max(rawWidth, 40)
+    const pillLeft = rawLeft
+
+    const navW = innerRef.current ? innerRef.current.clientWidth : navRect.width
+    const left = Math.max(3, Math.min(navW - pillWidth - 3, pillLeft))
+    const width = Math.min(navW - 6, pillWidth)
+
+    return { left, width, center: left + width / 2, top: ir.top - navRect.top }
+  }, [getMetrics])
+
+  const setIndicator = useCallback((left, width, animate = true, customDuration = null) => {
+    const ind = indicatorRef.current
+    if (!ind) return
+    if (!animate) {
+      const old = ind.style.transition
+      ind.style.transition = 'none'
+      ind.style.left = `${left}px`
+      ind.style.width = `${width}px`
+      ind.offsetWidth
+      ind.style.transition = old
+      return
+    }
+    if (customDuration) {
+      ind.style.transition = `left ${customDuration}s cubic-bezier(0.34, 1.85, 0.64, 1), width ${customDuration * 0.85}s cubic-bezier(0.22, 1, 0.36, 1), transform 0.4s cubic-bezier(0.34, 1.85, 0.64, 1), background-color 0.25s ease, box-shadow 0.25s ease`
+    }
+    ind.style.left = `${left}px`
+    ind.style.width = `${width}px`
+  }, [])
+
+  const snapToIndex = useCallback((i, animate = true, customDuration = null) => {
+    const m = getItemMetrics(i)
+    setIndicator(m.left, m.width, animate, customDuration)
+  }, [getItemMetrics, setIndicator])
+
+  useEffect(() => {
+    const container = containerRef.current
+    const nav = innerRef.current
+    const indicator = indicatorRef.current
+    const buttons = itemRefs.current.filter(Boolean)
+
+    if (!container || !nav || !indicator || !buttons.length) return
+
+    applyGlass(container, () => ({
+      ...DEFAULT_CONFIG,
+      glassThickness: 40,
+      bezelWidth: 24,
+      ior: 1.40,
+      blur: 0,
+      specularOpacity: 0.4,
+      balancedSpecular: true,
+    }))
+
+    let pointerId = null
+    let pressX = 0
+    let pressY = 0
+    let lastPointerX = 0
+    let lastPointerTime = 0
+    let velocityX = 0
+    let dragMode = false
+    let pressWidth = 0
+    let finishTimer = null
+    let targetIndex = activeIndexRef.current
+    let rafId = null
+
+    function nearestIndex(localX) {
+      let best = 0
+      let bestD = Infinity
+      for (let i = 0; i < buttons.length; i++) {
+        const d = Math.abs(localX - getItemMetrics(i).center)
+        if (d < bestD) {
+          bestD = d
+          best = i
+        }
+      }
+      return best
+    }
+
+    function beginInteraction() {
+      clearTimeout(finishTimer)
+      indicator.classList.add('interacting')
+      container.classList.add('engaged')
+      enableGlass(indicator, () => ({ ...DEFAULT_SWITCHER_CONFIG, blur: 0, specularOpacity: 0.35, balancedSpecular: true }))
+    }
+
+    function endInteraction() {
+      clearTimeout(finishTimer)
+      finishTimer = setTimeout(() => {
+        indicator.classList.remove('interacting')
+        indicator.style.transform = ''
+        indicator.style.transition = ''
+        nav.classList.remove('dragging')
+        container.classList.remove('engaged')
+        removeGlass(indicator)
+      }, 400)
+    }
+
+    function dragMove(clientX) {
+      const { navRect, scale } = getMetrics()
+      let localX = (clientX - navRect.left) * scale
+      
+      const now = performance.now()
+      const dt = Math.max(1, now - lastPointerTime)
+      const instantVx = (clientX - lastPointerX) / dt
+      velocityX = velocityX * 0.52 + instantVx * 0.48
+      lastPointerX = clientX
+      lastPointerTime = now
+
+      const rawNearest = nearestIndex(localX)
+      const nearestM = getItemMetrics(rawNearest)
+      const distToCenter = localX - nearestM.center
+      if (Math.abs(distToCenter) < 32) {
+        localX -= distToCenter * 0.30
+      }
+
+      const w = pressWidth || getItemMetrics(activeIndexRef.current).width
+      let left = localX - w / 2
+      const maxLeft = nav.clientWidth - w - 3
+      left = Math.min(Math.max(left, 3 - OVERSHOOT), maxLeft + OVERSHOOT)
+      
+      indicator.style.transition = 'none'
+      indicator.style.left = `${left}px`
+      indicator.style.width = `${w}px`
+
+      const speed = Math.min(Math.abs(velocityX) * 2.5, 1.4)
+      const dir = Math.sign(velocityX) || 0
+      const stretchX = (1.06 + speed * 0.16).toFixed(3)
+      const squishY = (1.06 - speed * 0.10).toFixed(3)
+      const skewAngle = (-dir * speed * 4.0).toFixed(2)
+
+      indicator.style.transform = `scale(${stretchX}, ${squishY}) skewX(${skewAngle}deg)`
+
+      targetIndex = nearestIndex(localX)
+    }
+
+    function clearPointerHandlers() {
+      if (rafId) cancelAnimationFrame(rafId)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', onPointerUp)
+      window.removeEventListener('pointercancel', onPointerCancel)
+    }
+
+    function finishSelection() {
+      nav.classList.remove('dragging')
+      indicator.style.transition = ''
+      indicator.style.transform = ''
+      if (onChange && items[targetIndex]) {
+        onChange(items[targetIndex].id || items[targetIndex].value)
+      }
+      snapToIndex(targetIndex, true)
+      endInteraction()
+    }
+
+    function onPointerMove(e) {
+      if (e.pointerId !== pointerId) return
+      const dx = Math.abs(e.clientX - pressX)
+      const dy = Math.abs(e.clientY - pressY)
+      if (!dragMode && (dx > DRAG_THRESHOLD || dy > DRAG_THRESHOLD)) {
+        dragMode = true
+        nav.classList.add('dragging')
+        indicator.style.transition = 'none'
+      }
+
+      if (dragMode) {
+        if (rafId) cancelAnimationFrame(rafId)
+        rafId = requestAnimationFrame(() => dragMove(e.clientX))
+      }
+    }
+
+    function onPointerUp(e) {
+      if (e.pointerId !== pointerId) return
+      clearPointerHandlers()
+      finishSelection()
+      pointerId = null
+      dragMode = false
+    }
+
+    function onPointerCancel(e) {
+      if (e.pointerId !== pointerId) return
+      clearPointerHandlers()
+      nav.classList.remove('dragging')
+      indicator.style.transition = ''
+      indicator.style.transform = ''
+      snapToIndex(activeIndexRef.current, true)
+      endInteraction()
+      pointerId = null
+      dragMode = false
+    }
+
+    function armPointer(idx, e) {
+      if (pointerId !== null) return
+      pointerId = e.pointerId
+      dragMode = false
+      targetIndex = idx
+      pressX = e.clientX
+      pressY = e.clientY
+      lastPointerX = e.clientX
+      lastPointerTime = performance.now()
+      velocityX = 0
+      pressWidth = getItemMetrics(idx).width
+
+      beginInteraction()
+
+      window.addEventListener('pointermove', onPointerMove)
+      window.addEventListener('pointerup', onPointerUp)
+      window.addEventListener('pointercancel', onPointerCancel)
+    }
+
+    const unbindList = buttons.map((btn, idx) => {
+      btn.style.touchAction = 'none'
+      const onDown = (e) => {
+        if (!e.isPrimary || e.button !== 0) return
+        e.preventDefault()
+        armPointer(idx, e)
+      }
+      btn.addEventListener('pointerdown', onDown)
+      return () => btn.removeEventListener('pointerdown', onDown)
+    })
+
+    const initialTimer = setTimeout(() => snapToIndex(activeIndexRef.current, false), 30)
+    const handleResize = () => snapToIndex(activeIndexRef.current, false)
+    window.addEventListener('resize', handleResize)
+
+    return () => {
+      clearTimeout(initialTimer)
+      clearTimeout(finishTimer)
+      clearPointerHandlers()
+      window.removeEventListener('resize', handleResize)
+      unbindList.forEach(u => u())
+      removeGlass(container)
+      removeGlass(indicator)
+    }
+  }, [items, onChange, getItemMetrics, getMetrics, snapToIndex])
+
+  useEffect(() => {
+    const indicator = indicatorRef.current
+    if (!indicator) return
+
+    if (prevActiveIndexRef.current !== activeIndex) {
+      indicator.classList.add('traveling')
+      const distance = Math.abs(activeIndex - prevActiveIndexRef.current)
+      const dynamicDuration = Math.min(0.55, Math.max(0.38, 0.35 + distance * 0.04))
+
+      snapToIndex(activeIndex, true, dynamicDuration)
+
+      const settleTimer = setTimeout(() => {
+        indicator.classList.remove('traveling')
+        indicator.style.transition = ''
+      }, Math.round(dynamicDuration * 1000) + 40)
+
+      prevActiveIndexRef.current = activeIndex
+      return () => clearTimeout(settleTimer)
+    } else {
+      snapToIndex(activeIndex, false)
+    }
+  }, [activeIndex, getItemMetrics, snapToIndex])
+
+  const handleClick = (e, item, idx) => {
+    e.preventDefault()
+    if (onChange) {
+      onChange(item.id || item.value)
+    }
+    const distance = Math.abs(idx - activeIndexRef.current)
+    const dynamicDuration = Math.min(0.55, Math.max(0.38, 0.35 + distance * 0.04))
+    snapToIndex(idx, true, dynamicDuration)
+  }
+
+  const sizeClasses = {
+    sm: 'h-9 text-[11px] p-0.5',
+    md: 'h-11 text-xs p-1',
+    lg: 'h-13 text-sm p-1.5',
+  }
+
+  return (
+    <div 
+      ref={containerRef}
+      className={`lg-switcher-wrap lg-demo-target select-none ${className}`}
+      data-radius="999"
+      id={id}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
+      <div 
+        ref={innerRef}
+        className={`lg-switcher-inner ${sizeClasses[size] || sizeClasses.md} ${isHovered ? 'hover-active' : ''}`}
+      >
+        {/* Moving Liquid Glass Pill Indicator */}
+        <div 
+          ref={indicatorRef} 
+          className={`lg-switcher-pill ${isHovered ? 'hovered' : ''}`} 
+          data-radius="999"
+        />
+
+        {/* Switcher Items */}
+        {items.map((item, idx) => {
+          const isSelected = idx === activeIndex
+          const Icon = item.icon
+
+          return (
+            <button
+              key={item.id || item.value || idx}
+              ref={(el) => (itemRefs.current[idx] = el)}
+              type="button"
+              onClick={(e) => handleClick(e, item, idx)}
+              className={`lg-switcher-item ${isSelected ? 'active' : ''}`}
+              aria-pressed={isSelected}
+            >
+              {React.isValidElement(Icon) ? (
+                Icon
+              ) : Icon ? (
+                <Icon size={size === 'sm' ? 13 : 15} className="opacity-90" />
+              ) : null}
+              <span>{item.label}</span>
+              {item.badge && (
+                <span className="lg-switcher-badge">
+                  {item.badge}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+```
+
+---
+
+### 📄 File 6: `frontend/src/components/ThemeToggle.jsx`
+```jsx
+import { motion } from 'framer-motion'
+import { Sun, Moon } from 'lucide-react'
+import { useTheme } from '../hooks/useTheme'
+
+export default function ThemeToggle() {
+  const { theme, toggleTheme } = useTheme()
+  const isDark = theme === 'dark'
+
+  return (
+    <motion.button
+      onClick={toggleTheme}
+      type="button"
+      className="relative w-15 h-8 rounded-full p-1 transition-all duration-300 select-none flex items-center justify-between cursor-pointer border border-white/10 dark:border-white/10 light:border-slate-300/80 shadow-sm"
+      style={{
+        background: isDark
+          ? 'rgba(15, 20, 32, 0.45)'
+          : 'rgba(240, 245, 255, 0.70)',
+        backdropFilter: 'blur(16px)',
+        WebkitBackdropFilter: 'blur(16px)',
+      }}
+      whileTap={{ scale: 0.94 }}
+      aria-label="Toggle theme"
+      id="theme-toggle"
+    >
+      {/* Background Icons */}
+      <span className="flex items-center justify-center w-6 h-6 text-amber-500/60 transition-opacity">
+        <Sun size={13} />
+      </span>
+      <span className="flex items-center justify-center w-6 h-6 text-cyan-400/60 transition-opacity">
+        <Moon size={13} />
+      </span>
+
+      {/* Floating Liquid Glass Sliding Orb */}
+      <motion.div
+        className="absolute top-1 left-1 w-6 h-6 rounded-full flex items-center justify-center pointer-events-none"
+        style={{
+          background: isDark
+            ? 'rgba(0, 240, 255, 0.15)'
+            : 'rgba(255, 255, 255, 0.95)',
+          border: isDark
+            ? '1px solid rgba(0, 240, 255, 0.35)'
+            : '1px solid rgba(255, 255, 255, 1)',
+          boxShadow: isDark
+            ? 'inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 2px 8px rgba(0, 240, 255, 0.25)'
+            : 'inset 0 1px 1px rgba(255, 255, 255, 1), 0 2px 8px rgba(148, 160, 181, 0.3)',
+        }}
+        animate={{ x: isDark ? 28 : 0 }}
+        transition={{ type: 'spring', stiffness: 420, damping: 26 }}
+      >
+        {isDark ? (
+          <Moon size={13} className="text-cyan-400 drop-shadow-[0_0_6px_rgba(0,240,255,0.6)]" />
+        ) : (
+          <Sun size={13} className="text-amber-500 drop-shadow-[0_0_6px_rgba(245,158,11,0.5)]" />
+        )}
+      </motion.div>
+    </motion.button>
+  )
+}
+```
+
+---
+
+## 🚀 4. Site-Wide Liquid Glass Implementation Map
+
+| Component / Section | File Path | Liquid Glass & Pill Feature |
+| :--- | :--- | :--- |
+| **Main Navigation Dock** | `frontend/src/components/layout/Navbar.jsx` | Full optical liquid glass dock with Snell's law refraction, velocity stretch, magnetic snap, and zero-blur transparency. |
+| **Theme Toggle** | `frontend/src/components/ThemeToggle.jsx` | Mini Liquid Glass capsule with spring-sliding dual-state orb and ambient backlight. |
+| **Billing Cycle Switcher** | `frontend/src/components/sections/Pricing.jsx` | `LiquidGlassPillSwitcher` (Monthly vs Annual with "Save 20%+" badge). |
+| **Interactive Walkthrough** | `frontend/src/components/sections/ProductDemo.jsx` | `LiquidGlassPillSwitcher` for Live Overview, Department Analytics, Shift Roster, and Leave Requests. |
+| **FAQ Category Filter** | `frontend/src/components/sections/FAQ.jsx` | `LiquidGlassPillSwitcher` for All Questions, Biometrics, Security, Pricing, and Workflows filtering. |
+| **Admin User Directory** | `frontend/src/components/admin/AdminUsers.jsx` | `LiquidGlassPillSwitcher` for quick user tier/status filtering (All, Active, Free Trial, Expired). |
+| **Admin CMS Platform** | `frontend/src/components/admin/AdminCMS.jsx` | Dual-level `LiquidGlassPillSwitcher` for CMS modules (Legal, Inquiries, Careers) and document sub-tabs. |
+| **Attendance Portal & Sidebar** | `frontend/src/components/portal/AttendancePortal.jsx` | Full translucent Liquid Glass cards, stat widgets, fixed desktop glass sidebar with vertical spring pill indicator. |
+| **Mobile Bottom Navigation Dock** | `frontend/src/components/portal/AttendancePortal.jsx` | Adaptive responsive Liquid Glass dock with dynamic lens magnification, spring sliding stadium pill, and dual Light/Dark caustics. |
+| **Global Cards & Badges** | `frontend/src/index.css` | `.liquid-glass-dock`, `.liquid-glass-card`, `.liquid-glass-pill-badge` design tokens. |
+
+---
+
+## 📱 5. Mobile Screen Liquid Glass Navigation Architecture
+
+### Key Specifications:
+1. **Responsive Glass Dock Container (`BNav`)**:
+   - `background: dark ? "rgba(10, 13, 24, 0.88)" : "rgba(255, 255, 255, 0.92)"`
+   - `backdrop-filter: blur(24px)` with `-webkit-backdrop-filter: blur(24px)`
+   - Safe-area bottom padding (`env(safe-area-inset-bottom)`)
+   - Specular top rim border (`1px solid ${dark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.06)"}`)
+   - Subtle outer glow shadow (`0 -8px 32px rgba(...)`)
+
+2. **Liquid Glass Active Stadium Pill**:
+   - **Shape**: Full radius stadium capsule (`border-radius: 9999px`)
+   - **Internal Specular Highlight**: `inset 0 1px 0 rgba(255,255,255,0.3)` in dark mode / `inset 0 1px 0 rgba(255,255,255,0.9)` in light mode
+   - **Glow & Shadow**: `0 2px 14px rgba(0,240,255,0.2)` in dark mode / `0 2px 12px rgba(79,70,229,0.12)` in light mode
+   - **Interactive Lens Physics**: Magnifies and vertically lifts active icons on touch-drag with smooth spring physics (`cubic-bezier(0.34, 1.56, 0.64, 1)`).
+
+

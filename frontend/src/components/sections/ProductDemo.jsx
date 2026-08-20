@@ -4,6 +4,7 @@ import {
   BarChart3, Users, Clock, CalendarCheck, ShieldCheck, 
   ArrowUpRight, CheckCircle2, AlertCircle, ChevronRight, Activity 
 } from 'lucide-react'
+import LiquidGlassPillSwitcher from '../ui/LiquidGlassPillSwitcher'
 
 const demoTabs = [
   { id: 'overview', label: 'Live Overview', icon: Activity },
@@ -22,7 +23,7 @@ export default function ProductDemo() {
 
       <div className="container-narrow mx-auto relative z-10">
         {/* Section Header */}
-        <div className="text-center max-w-3xl mx-auto mb-12">
+        <div className="text-center max-w-3xl mx-auto mb-10">
           <span className="inline-block px-4 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider mb-4 glass border border-cyan-500/30 text-cyan-400">
             Interactive Dashboard Walkthrough
           </span>
@@ -35,26 +36,15 @@ export default function ProductDemo() {
           </p>
         </div>
 
-        {/* Tab Navigation Pill Bar */}
-        <div className="flex flex-wrap items-center justify-center gap-2 mb-8">
-          {demoTabs.map((tab) => {
-            const Icon = tab.icon
-            const isActive = activeTab === tab.id
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold transition-all duration-300 ${
-                  isActive
-                    ? 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 shadow-lg shadow-cyan-500/10'
-                    : 'glass border border-theme text-theme-secondary hover:text-theme-primary hover:bg-theme-secondary'
-                }`}
-              >
-                <Icon size={15} />
-                <span>{tab.label}</span>
-              </button>
-            )
-          })}
+        {/* Tab Navigation Liquid Glass Pill Bar */}
+        <div className="flex justify-center mb-8">
+          <LiquidGlassPillSwitcher
+            items={demoTabs}
+            activeId={activeTab}
+            onChange={(val) => setActiveTab(val)}
+            size="md"
+            id="demo-tab-switcher"
+          />
         </div>
 
         {/* Mock Dashboard Window */}

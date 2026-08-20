@@ -401,16 +401,16 @@ export default function Dashboard() {
           initial={{ opacity: 0, y: -15 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5 }}
-          className="mb-8 p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-slate-900/90 via-indigo-950/80 to-slate-900/90 border border-cyan-500/30 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl relative overflow-hidden"
+          className="mb-8 p-5 sm:p-6 rounded-2xl liquid-glass-card border border-indigo-500/20 dark:border-cyan-500/30 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl relative overflow-hidden"
         >
           <div className="flex items-center gap-4 relative z-10">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-cyan-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-cyan-500/30 flex-shrink-0">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20 flex-shrink-0">
               <Camera size={20} />
             </div>
             <div>
               <h4 className="font-outfit font-bold text-base sm:text-lg text-theme-primary flex items-center gap-2">
                 Enable Instant Face ID Sign-In
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase bg-cyan-400/20 text-cyan-300 border border-cyan-400/30">
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase bg-indigo-600/10 dark:bg-cyan-400/20 text-indigo-600 dark:text-cyan-300 border border-indigo-600/20 dark:border-cyan-400/30">
                   Recommended
                 </span>
               </h4>
@@ -437,7 +437,7 @@ export default function Dashboard() {
         className="mb-10 flex flex-col md:flex-row md:items-end justify-between gap-6"
       >
         <div>
-          <div className="flex items-center gap-2 mb-2 text-cyan-400 font-mono tracking-wider uppercase text-xs">
+          <div className="flex items-center gap-2 mb-2 text-indigo-600 dark:text-cyan-400 font-mono tracking-wider uppercase text-xs">
             <ShieldCheck size={16} />
             <span>Organization Workspace</span>
           </div>
@@ -484,7 +484,7 @@ export default function Dashboard() {
         <motion.div 
           variants={itemVariants}
           whileHover={{ y: -4, transition: { duration: 0.2 } }}
-          className="md:col-span-5 glass-card p-6 sm:p-7 relative overflow-hidden"
+          className="md:col-span-5 liquid-glass-card p-6 sm:p-7 relative overflow-hidden"
         >
           <div className="flex items-center justify-between mb-4">
             <div className="w-11 h-11 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
@@ -509,7 +509,7 @@ export default function Dashboard() {
               Billed {stats.subscription.billingCycle}
             </p>
           )}
-          <div className="mt-5 p-3 rounded-xl bg-white/5 border border-theme flex items-center gap-2 text-xs text-theme-secondary">
+          <div className="mt-5 p-3 rounded-xl bg-slate-900/40 border border-theme flex items-center gap-2 text-xs text-theme-secondary">
             <Clock size={15} className="text-cyan-400 flex-shrink-0" />
             <span>
               {stats?.subscription?.status === 'active' || stats?.subscription?.status === 'trial'
@@ -527,7 +527,7 @@ export default function Dashboard() {
         <motion.div 
           variants={itemVariants}
           whileHover={{ y: -4, transition: { duration: 0.2 } }}
-          className="md:col-span-3 glass-card p-6 sm:p-7 flex flex-col justify-between"
+          className="md:col-span-3 liquid-glass-card p-6 sm:p-7 flex flex-col justify-between"
         >
           <div>
             <div className="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 mb-4">
@@ -548,7 +548,7 @@ export default function Dashboard() {
         <motion.div 
           variants={itemVariants}
           whileHover={{ y: -4, transition: { duration: 0.2 } }}
-          className="md:col-span-4 glass-card p-6 sm:p-7 flex flex-col justify-between"
+          className="md:col-span-4 liquid-glass-card p-6 sm:p-7 flex flex-col justify-between"
         >
           <div>
             <div className="w-11 h-11 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-400 mb-4">
@@ -575,7 +575,7 @@ export default function Dashboard() {
           initial={{ opacity: 0, scale: 0.98, y: 15 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ duration: 0.4 }}
-          className="glass-card p-6 sm:p-8 mb-8 border-cyan-500/30 shadow-2xl relative overflow-hidden"
+          className="liquid-glass-card p-6 sm:p-8 mb-8 border-cyan-500/30 shadow-2xl relative overflow-hidden"
         >
           <div className="flex flex-col lg:flex-row gap-6 items-center text-center lg:text-left">
             <div className="flex-1">
@@ -590,7 +590,7 @@ export default function Dashboard() {
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                <div className="bg-white/5 p-3.5 rounded-xl border border-theme flex items-center justify-between">
+                <div className="bg-slate-900/40 p-3.5 rounded-xl border border-theme flex items-center justify-between">
                   <div className="text-left overflow-hidden">
                     <span className="text-[10px] uppercase text-theme-tertiary font-mono font-bold block mb-0.5">Portal Email</span>
                     <span className="text-theme-primary font-mono text-xs block truncate">{stats?.portal?.email || ''}</span>
@@ -603,7 +603,7 @@ export default function Dashboard() {
                   </button>
                 </div>
 
-                <div className="bg-white/5 p-3.5 rounded-xl border border-theme flex items-center justify-between">
+                <div className="bg-slate-900/40 p-3.5 rounded-xl border border-theme flex items-center justify-between">
                   <div className="text-left overflow-hidden">
                     <span className="text-[10px] uppercase text-theme-tertiary font-mono font-bold block mb-0.5">Portal Password</span>
                     <span className="text-theme-primary font-mono text-xs block">
@@ -644,7 +644,7 @@ export default function Dashboard() {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45 }}
-        className="glass-card p-6 sm:p-8 mb-8"
+        className="liquid-glass-card p-6 sm:p-8 mb-8"
       >
         <div className="flex items-center justify-between mb-6">
           <div>
@@ -655,7 +655,7 @@ export default function Dashboard() {
               Verified transaction history over the last 6 months
             </p>
           </div>
-          <span className="text-[10px] font-mono uppercase tracking-wider px-2.5 py-1 rounded-full bg-white/5 border border-theme text-theme-tertiary">
+          <span className="text-[10px] font-mono uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-100/80 dark:bg-white/5 border border-theme text-theme-tertiary">
             Real Billing Records
           </span>
         </div>
@@ -700,7 +700,7 @@ export default function Dashboard() {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="glass-card p-6 sm:p-8"
+          className="liquid-glass-card p-6 sm:p-8"
         >
           <div className="flex items-center justify-between mb-6">
             <h3 className="text-lg sm:text-xl font-extrabold text-theme-primary font-outfit flex items-center gap-2.5">
@@ -712,7 +712,7 @@ export default function Dashboard() {
             {subHistory.length > 3 && (
               <button
                 onClick={() => setShowFullHistory(v => !v)}
-                className="text-xs text-cyan-400 hover:text-cyan-300 font-bold flex items-center gap-1 transition-colors"
+                className="text-xs text-indigo-600 dark:text-cyan-400 hover:opacity-80 font-bold flex items-center gap-1 transition-colors"
               >
                 {showFullHistory ? <><ChevronUp size={14} /> Show Less</> : <><ChevronDown size={14} /> View All ({subHistory.length})</>}
               </button>
@@ -728,18 +728,18 @@ export default function Dashboard() {
               return (
                 <div 
                   key={sub.id || i}
-                  className="p-4 rounded-xl border border-theme bg-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-cyan-500/30 transition-all"
+                  className="p-4 rounded-xl border border-theme bg-slate-100/80 dark:bg-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-cyan-500/30 transition-all"
                 >
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-theme-primary text-sm font-outfit">{sub.planName || 'Plan'}</span>
                       {sub.billingCycle && (
-                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-white/5 border border-theme text-theme-tertiary">
+                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-slate-100/80 dark:bg-white/5 border border-theme text-theme-tertiary">
                           {sub.billingCycle}
                         </span>
                       )}
                       {i === 0 && (
-                        <span className="text-[10px] font-mono uppercase font-bold px-2 py-0.5 rounded-full bg-cyan-400/20 text-cyan-300 border border-cyan-400/30">
+                        <span className="text-[10px] font-mono uppercase font-bold px-2 py-0.5 rounded-full bg-indigo-600/10 dark:bg-cyan-400/20 text-indigo-600 dark:text-cyan-300 border border-indigo-600/25 dark:border-cyan-400/30">
                           Active
                         </span>
                       )}
@@ -754,7 +754,7 @@ export default function Dashboard() {
                     </div>
                   </div>
                   <span className={`text-[10px] font-mono font-bold uppercase tracking-wider px-3 py-1 rounded-full self-start sm:self-center ${
-                    isPlan ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' : 'bg-slate-500/15 text-slate-400 border border-slate-500/30'
+                    isPlan ? 'bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 border border-emerald-500/30' : 'bg-slate-500/15 text-slate-500 dark:text-slate-400 border border-slate-500/30'
                   }`}>
                     {sub.status}
                   </span>
@@ -770,8 +770,8 @@ export default function Dashboard() {
         <AnimatePresence>
           {showProfileModal && (
             <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowProfileModal(false)} className="absolute inset-0 bg-slate-950/70 backdrop-blur-md" />
-              <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="glass-card max-w-md w-full p-6 sm:p-8 relative z-[100000] border-cyan-500/30 shadow-2xl overflow-hidden" >
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowProfileModal(false)} className="absolute inset-0 bg-black/80 backdrop-blur-md" />
+              <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="liquid-glass-card max-w-md w-full p-6 sm:p-8 relative z-[100000] border-cyan-500/30 shadow-2xl overflow-hidden" >
                 <button onClick={() => setShowProfileModal(false)} className="absolute top-5 right-5 text-theme-tertiary hover:text-theme-primary transition-colors z-10" > <X size={18} /> </button>
                 
                 <h3 className="text-xl font-extrabold text-theme-primary font-outfit mb-1">Edit Admin Profile</h3>
@@ -781,21 +781,21 @@ export default function Dashboard() {
                     <label className="text-xs font-semibold text-theme-primary mb-1.5 block">Full Name</label>
                     <div className="relative">
                       <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-theme-tertiary" size={16} />
-                      <input type="text" required className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/5 border border-theme focus:ring-2 focus:ring-cyan-400 outline-none transition-all text-xs text-theme-primary" value={profileForm.name} onChange={e => setProfileForm({...profileForm, name: e.target.value})} />
+                      <input type="text" required className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 outline-none transition-all text-xs text-theme-primary placeholder:text-theme-muted" value={profileForm.name} onChange={e => setProfileForm({...profileForm, name: e.target.value})} />
                     </div>
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-theme-primary mb-1.5 block">Email Address</label>
                     <div className="relative">
                       <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-theme-tertiary" size={16} />
-                      <input type="email" required className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/5 border border-theme focus:ring-2 focus:ring-cyan-400 outline-none transition-all text-xs text-theme-primary" value={profileForm.email} onChange={e => setProfileForm({...profileForm, email: e.target.value})} />
+                      <input type="email" required className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 outline-none transition-all text-xs text-theme-primary placeholder:text-theme-muted" value={profileForm.email} onChange={e => setProfileForm({...profileForm, email: e.target.value})} />
                     </div>
                   </div>
                   <div>
                     <label className="text-xs font-semibold text-theme-primary mb-1.5 block">New Password</label>
                     <div className="relative">
                       <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-theme-tertiary" size={16} />
-                      <input type="password" placeholder="Leave blank to keep unchanged" className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/5 border border-theme focus:ring-2 focus:ring-cyan-400 outline-none transition-all text-xs text-theme-primary" value={profileForm.password} onChange={e => setProfileForm({...profileForm, password: e.target.value})} />
+                      <input type="password" placeholder="Leave blank to keep unchanged" className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 outline-none transition-all text-xs text-theme-primary placeholder:text-theme-muted" value={profileForm.password} onChange={e => setProfileForm({...profileForm, password: e.target.value})} />
                     </div>
                   </div>
                   <div className="pt-2 border-t border-theme">
@@ -806,7 +806,7 @@ export default function Dashboard() {
                         setShowProfileModal(false);
                         setShowEnrollFaceModal(true);
                       }}
-                      className="w-full py-2.5 px-4 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-300 font-bold text-xs flex items-center justify-center gap-2 transition-all"
+                      className="w-full py-2.5 px-4 rounded-xl bg-indigo-600/10 dark:bg-cyan-500/10 hover:opacity-90 border border-indigo-600/25 dark:border-cyan-500/30 text-indigo-600 dark:text-cyan-300 font-bold text-xs flex items-center justify-center gap-2 transition-all"
                     >
                       <Camera size={15} />
                       <span>Re-Enroll Biometric Face ID</span>
@@ -822,8 +822,8 @@ export default function Dashboard() {
 
           {showScheduleModal && (
             <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowScheduleModal(false)} className="absolute inset-0 bg-slate-950/70 backdrop-blur-md" />
-              <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="glass-card max-w-md w-full p-6 sm:p-8 relative z-[100000] border-cyan-500/30" >
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowScheduleModal(false)} className="absolute inset-0 bg-black/80 backdrop-blur-md" />
+              <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="liquid-glass-card max-w-md w-full p-6 sm:p-8 relative z-[100000] border-cyan-500/30" >
                 <button onClick={() => setShowScheduleModal(false)} className="absolute top-5 right-5 text-theme-tertiary hover:text-theme-primary transition-colors z-10" > <X size={18} /> </button>
                 <h3 className="text-xl font-extrabold text-theme-primary font-outfit mb-1">Schedule Automated Reports</h3>
                 <p className="text-theme-secondary text-xs mb-5">Receive PDF attendance and invoice reports directly in your inbox.</p>
@@ -836,7 +836,7 @@ export default function Dashboard() {
                           key={freq} 
                           type="button" 
                           onClick={() => setScheduleForm({...scheduleForm, frequency: freq})} 
-                          className={`py-2.5 rounded-xl border text-xs font-bold capitalize transition-all ${scheduleForm.frequency === freq ? 'border-cyan-400 bg-cyan-500/15 text-cyan-300' : 'border-theme bg-white/5 text-theme-secondary hover:bg-white/10'}`}
+                          className={`py-2.5 rounded-xl border text-xs font-bold capitalize transition-all ${scheduleForm.frequency === freq ? 'border-indigo-600 dark:border-cyan-400 bg-indigo-600/10 dark:bg-cyan-500/15 text-indigo-600 dark:text-cyan-300' : 'border-theme bg-slate-100/80 dark:bg-white/5 text-theme-secondary hover:bg-theme-secondary/20'}`}
                         >
                           {freq}
                         </button>

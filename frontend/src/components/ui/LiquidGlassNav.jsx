@@ -73,7 +73,7 @@ export default function LiquidGlassNav({
       return
     }
     if (customDuration) {
-      ind.style.transition = `left ${customDuration}s cubic-bezier(0.22, 1, 0.36, 1), width ${customDuration * 0.85}s cubic-bezier(0.22, 1, 0.36, 1), transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease, box-shadow 0.25s ease`
+      ind.style.transition = `left ${customDuration}s cubic-bezier(0.34, 1.85, 0.64, 1), width ${customDuration * 0.85}s cubic-bezier(0.22, 1, 0.36, 1), transform 0.4s cubic-bezier(0.34, 1.85, 0.64, 1), background-color 0.25s ease, box-shadow 0.25s ease`
     }
     ind.style.left = `${left}px`
     ind.style.width = `${width}px`
@@ -158,7 +158,7 @@ export default function LiquidGlassNav({
       const now = performance.now()
       const dt = Math.max(1, now - lastPointerTime)
       const instantVx = (clientX - lastPointerX) / dt
-      velocityX = velocityX * 0.6 + instantVx * 0.4
+      velocityX = velocityX * 0.55 + instantVx * 0.45
       lastPointerX = clientX
       lastPointerTime = now
 
@@ -172,14 +172,15 @@ export default function LiquidGlassNav({
       indicator.style.left = `${left}px`
       indicator.style.width = `${w}px`
 
-      // Real-time fluid dynamic stretch
-      const speed = Math.min(Math.abs(velocityX) * 2.0, 1.0)
+      // Amplified bouncy liquid elastic stretch & fluid tilt during left-right drag
+      const speed = Math.min(Math.abs(velocityX) * 2.5, 1.5)
       const dir = Math.sign(velocityX) || 0
-      const stretchX = (1.06 + speed * 0.14).toFixed(3)
-      const squishY = (1.06 - speed * 0.10).toFixed(3)
-      const skewAngle = (-dir * speed * 4).toFixed(2)
+      const stretchX = (1.10 + speed * 0.25).toFixed(3)
+      const squishY = (1.10 - speed * 0.14).toFixed(3)
+      const skewAngle = (-dir * speed * 5.5).toFixed(2)
+      const tiltAngle = (dir * speed * 3.2).toFixed(2)
 
-      indicator.style.transform = `scale(${stretchX}, ${squishY}) skewX(${skewAngle}deg)`
+      indicator.style.transform = `scale(${stretchX}, ${squishY}) skewX(${skewAngle}deg) rotate(${tiltAngle}deg)`
 
       targetIndex = nearestIndex(localX)
     }
@@ -193,8 +194,8 @@ export default function LiquidGlassNav({
 
     function finishSelection() {
       nav.classList.remove('dragging')
-      indicator.style.transition = ''
-      indicator.style.transform = ''
+      indicator.style.transition = 'left 0.48s cubic-bezier(0.34, 1.85, 0.64, 1), width 0.38s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.34, 1.85, 0.64, 1)'
+      indicator.style.transform = 'scale(1)'
       if (onSelect && items[targetIndex]) {
         onSelect(items[targetIndex])
       }
@@ -203,7 +204,7 @@ export default function LiquidGlassNav({
     }
 
     function onPointerMove(e) {
-      if (e.pointerId !== pointerId) return
+      if (pointerId !== null && e.pointerId !== pointerId) return
       const dx = Math.abs(e.clientX - pressX)
       const dy = Math.abs(e.clientY - pressY)
       if (!dragMode && (dx > DRAG_THRESHOLD || dy > DRAG_THRESHOLD)) {
@@ -222,7 +223,7 @@ export default function LiquidGlassNav({
     }
 
     function onPointerUp(e) {
-      if (e.pointerId !== pointerId) return
+      if (pointerId !== null && e.pointerId !== pointerId) return
       clearPointerHandlers()
       finishSelection()
       pointerId = null
@@ -230,11 +231,11 @@ export default function LiquidGlassNav({
     }
 
     function onPointerCancel(e) {
-      if (e.pointerId !== pointerId) return
+      if (pointerId !== null && e.pointerId !== pointerId) return
       clearPointerHandlers()
       nav.classList.remove('dragging')
-      indicator.style.transition = ''
-      indicator.style.transform = ''
+      indicator.style.transition = 'left 0.48s cubic-bezier(0.34, 1.85, 0.64, 1), transform 0.45s cubic-bezier(0.34, 1.85, 0.64, 1)'
+      indicator.style.transform = 'scale(1)'
       snapToIndex(activeIndexRef.current, true)
       endInteraction()
       pointerId = null
@@ -242,7 +243,7 @@ export default function LiquidGlassNav({
     }
 
     function armPointer(idx, e) {
-      if (pointerId !== null) return
+      clearPointerHandlers()
       pointerId = e.pointerId
       dragMode = false
       targetIndex = idx
@@ -255,21 +256,32 @@ export default function LiquidGlassNav({
 
       beginInteraction(e.clientX, e.clientY)
 
-      window.addEventListener('pointermove', onPointerMove)
-      window.addEventListener('pointerup', onPointerUp)
-      window.addEventListener('pointercancel', onPointerCancel)
+      window.addEventListener('pointermove', onPointerMove, { passive: true })
+      window.addEventListener('pointerup', onPointerUp, { passive: true })
+      window.addEventListener('pointercancel', onPointerCancel, { passive: true })
     }
 
     const unbindList = buttons.map((btn, idx) => {
       btn.style.touchAction = 'none'
+      btn.style.userSelect = 'none'
+      btn.style.webkitUserSelect = 'none'
       const onDown = (e) => {
-        if (!e.isPrimary || e.button !== 0) return
-        e.preventDefault()
+        if (e.isPrimary === false) return
         armPointer(idx, e)
       }
       btn.addEventListener('pointerdown', onDown)
       return () => btn.removeEventListener('pointerdown', onDown)
     })
+
+    const onNavDown = (e) => {
+      if (e.isPrimary === false) return
+      if (e.target.closest('.ios-item')) return // button handler will manage it
+      const { navRect, scale } = getNavMetrics()
+      const localX = (e.clientX - navRect.left) * scale
+      const nearest = nearestIndex(localX)
+      armPointer(nearest, e)
+    }
+    nav.addEventListener('pointerdown', onNavDown)
 
     const initialTimer = setTimeout(() => snapToIndex(activeIndexRef.current, false), 40)
     const handleResize = () => snapToIndex(activeIndexRef.current, false)
@@ -280,6 +292,7 @@ export default function LiquidGlassNav({
       clearTimeout(finishTimer)
       clearPointerHandlers()
       window.removeEventListener('resize', handleResize)
+      nav.removeEventListener('pointerdown', onNavDown)
       unbindList.forEach(u => u())
       removeGlass(navWrap)
       removeGlass(indicator)
@@ -378,10 +391,13 @@ export default function LiquidGlassNav({
         if (navInnerRef.current) navInnerRef.current.style.setProperty('--ga', '0')
       }}
       onMouseMove={(e) => setGlow(e.clientX, e.clientY, 0.20)}
+      onDragStart={(e) => e.preventDefault()}
+      style={{ userSelect: 'none', WebkitUserSelect: 'none' }}
     >
       <div 
         ref={navInnerRef}
         className={`ios26-nav-inner ${isHovered ? 'hover-active' : ''}`}
+        style={{ userSelect: 'none', WebkitUserSelect: 'none', touchAction: 'none' }}
       >
         {/* Dynamic Cursor Ambient Glow */}
         <div ref={glowRef} className="nav-glow" id="navGlow" />
@@ -407,6 +423,9 @@ export default function LiquidGlassNav({
               onClick={(e) => handleItemClick(e, item, idx)}
               className={`ios-item ${isSelected ? 'active' : ''}`}
               aria-current={isSelected ? 'page' : undefined}
+              draggable={false}
+              onDragStart={(e) => e.preventDefault()}
+              style={{ userSelect: 'none', WebkitUserSelect: 'none', touchAction: 'none' }}
             >
               {React.isValidElement(Icon) ? (
                 Icon

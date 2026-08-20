@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import authStorage from '../../utils/authStorage';
+import LiquidGlassPillSwitcher from '../ui/LiquidGlassPillSwitcher';
 
 export default function AdminCMS() {
   const [activeTab, setActiveTab] = useState('legal');
@@ -71,17 +72,17 @@ export default function AdminCMS() {
   };
 
   useEffect(() => {
-    if (activeTab === 'legal') fetchLegalDoc(docType);
-    if (activeTab === 'contact') fetchContactInbox();
-    if (activeTab === 'careers') fetchApplications();
-  }, [activeTab, docType]);
+    fetchLegalDoc('privacy');
+    fetchContactInbox();
+    fetchApplications();
+  }, []);
 
   const handleSaveLegal = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
       const token = authStorage.getItem('token');
-      const res = await fetch('/api/cms/admin/legal', {
+      const res = await fetch('/api/cms/legal', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -110,6 +111,12 @@ export default function AdminCMS() {
     }
   };
 
+  const cmsTabs = [
+    { id: 'legal', label: 'Legal & Policy Docs', icon: Shield },
+    { id: 'contact', label: `Inquiries (${contactInbox.length})`, icon: Mail },
+    { id: 'careers', label: `Careers (${applications.length})`, icon: Briefcase },
+  ];
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -128,55 +135,38 @@ export default function AdminCMS() {
         </div>
       </div>
 
-      {/* Tabs */}
-      <div className="flex gap-2 p-1.5 rounded-2xl bg-white/5 border border-theme w-fit">
-        {[
-          { id: 'legal', label: 'Legal & Policy Docs', icon: Shield },
-          { id: 'contact', label: `Inquiries (${contactInbox.length})`, icon: Mail },
-          { id: 'careers', label: `Careers (${applications.length})`, icon: Briefcase },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                activeTab === tab.id
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 shadow-lg shadow-cyan-500/10'
-                  : 'text-theme-secondary hover:text-theme-primary hover:bg-white/5'
-              }`}
-            >
-              <Icon size={14} />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
+      {/* Liquid Glass Tabs */}
+      <div className="flex justify-start">
+        <LiquidGlassPillSwitcher
+          items={cmsTabs}
+          activeId={activeTab}
+          onChange={(val) => setActiveTab(val)}
+          size="md"
+          id="admin-cms-switcher"
+        />
       </div>
 
       {/* Tab: Legal Documents */}
       {activeTab === 'legal' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-8 glass-card p-6 sm:p-8">
+          <div className="lg:col-span-8 liquid-glass-card p-6 sm:p-8">
             <div className="flex items-center justify-between mb-5">
               <div className="flex gap-2">
-                {[
-                  { id: 'privacy', label: 'Privacy Policy' },
-                  { id: 'terms', label: 'Terms of Service' },
-                  { id: 'security', label: 'Security Whitepaper' },
-                  { id: 'compliance', label: 'Compliance SLA' },
-                ].map(d => (
-                  <button
-                    key={d.id}
-                    onClick={() => setDocType(d.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                      docType === d.id
-                        ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
-                        : 'bg-white/5 border border-theme text-theme-secondary hover:bg-white/10'
-                    }`}
-                  >
-                    {d.label}
-                  </button>
-                ))}
+                <LiquidGlassPillSwitcher
+                  items={[
+                    { id: 'privacy', label: 'Privacy Policy' },
+                    { id: 'terms', label: 'Terms of Service' },
+                    { id: 'security', label: 'Security Whitepaper' },
+                    { id: 'compliance', label: 'Compliance SLA' },
+                  ]}
+                  activeId={docType}
+                  onChange={(val) => {
+                    setDocType(val);
+                    fetchLegalDoc(val);
+                  }}
+                  size="sm"
+                  id="admin-cms-doctype-switcher"
+                />
               </div>
             </div>
 
@@ -187,7 +177,7 @@ export default function AdminCMS() {
                   <input
                     type="text"
                     required
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-theme focus:ring-2 focus:ring-cyan-400 outline-none text-xs text-theme-primary"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 outline-none text-xs text-theme-primary"
                     value={legalForm.title}
                     onChange={e => setLegalForm({ ...legalForm, title: e.target.value })}
                   />
@@ -198,7 +188,7 @@ export default function AdminCMS() {
                     type="text"
                     required
                     placeholder="e.g. 2.1.0"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-theme focus:ring-2 focus:ring-cyan-400 outline-none text-xs font-mono text-theme-primary"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 outline-none text-xs font-mono text-theme-primary"
                     value={legalForm.version}
                     onChange={e => setLegalForm({ ...legalForm, version: e.target.value })}
                   />
@@ -210,7 +200,7 @@ export default function AdminCMS() {
                 <textarea
                   rows={14}
                   required
-                  className="w-full p-4 rounded-xl bg-white/5 border border-theme focus:ring-2 focus:ring-cyan-400 outline-none text-xs font-mono text-theme-primary leading-relaxed resize-y"
+                  className="w-full p-4 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 outline-none text-xs font-mono text-theme-primary leading-relaxed resize-y"
                   value={legalForm.content}
                   onChange={e => setLegalForm({ ...legalForm, content: e.target.value })}
                 />
@@ -227,17 +217,17 @@ export default function AdminCMS() {
             </form>
           </div>
 
-          <div className="lg:col-span-4 glass-card p-6">
+          <div className="lg:col-span-4 liquid-glass-card p-6">
             <h4 className="text-sm font-bold text-theme-primary font-outfit mb-4 flex items-center gap-2">
-              <History size={16} className="text-cyan-400" />
+              <History size={16} className="text-indigo-600 dark:text-cyan-400" />
               <span>Version History Log</span>
             </h4>
             <div className="space-y-3">
               {legalHistory.length > 0 ? (
                 legalHistory.map((h, i) => (
-                  <div key={i} className="p-3 rounded-xl border border-theme bg-white/5 text-xs">
+                  <div key={i} className="p-3 rounded-xl border border-theme bg-slate-100/80 dark:bg-white/5 text-xs">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-cyan-400 font-mono">v{h.version}</span>
+                      <span className="font-bold text-indigo-600 dark:text-cyan-400 font-mono">v{h.version}</span>
                       <span className="text-[10px] text-theme-tertiary">
                         {new Date(h.createdAt).toLocaleDateString()}
                       </span>
@@ -256,19 +246,19 @@ export default function AdminCMS() {
 
       {/* Tab: Contact Inquiries */}
       {activeTab === 'contact' && (
-        <div className="glass-card p-6 sm:p-8">
+        <div className="liquid-glass-card p-6 sm:p-8">
           <h4 className="text-lg font-bold text-theme-primary font-outfit mb-4 flex items-center gap-2">
-            <Inbox size={18} className="text-cyan-400" />
+            <Inbox size={18} className="text-indigo-600 dark:text-cyan-400" />
             <span>Contact Form Inquiries</span>
           </h4>
           <div className="space-y-3">
             {contactInbox.length > 0 ? (
               contactInbox.map((msg, i) => (
-                <div key={i} className="p-4 rounded-xl border border-theme bg-white/5 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div key={i} className="p-4 rounded-xl border border-theme bg-slate-100/80 dark:bg-white/5 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-theme-primary text-sm">{msg.name}</span>
-                      <span className="text-xs font-mono text-cyan-400">&lt;{msg.email}&gt;</span>
+                      <span className="text-xs font-mono text-indigo-600 dark:text-cyan-400">&lt;{msg.email}&gt;</span>
                     </div>
                     <p className="text-xs text-theme-secondary mt-1.5 leading-relaxed">{msg.message}</p>
                   </div>
@@ -286,19 +276,19 @@ export default function AdminCMS() {
 
       {/* Tab: Careers */}
       {activeTab === 'careers' && (
-        <div className="glass-card p-6 sm:p-8">
+        <div className="liquid-glass-card p-6 sm:p-8">
           <h4 className="text-lg font-bold text-theme-primary font-outfit mb-4 flex items-center gap-2">
-            <Briefcase size={18} className="text-cyan-400" />
+            <Briefcase size={18} className="text-indigo-600 dark:text-cyan-400" />
             <span>Job Applications</span>
           </h4>
           <div className="space-y-3">
             {applications.length > 0 ? (
               applications.map((app, i) => (
-                <div key={i} className="p-4 rounded-xl border border-theme bg-white/5 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div key={i} className="p-4 rounded-xl border border-theme bg-slate-100/80 dark:bg-white/5 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-theme-primary text-sm">{app.fullName || app.name}</span>
-                      <span className="text-xs font-mono text-cyan-400">{app.role || 'General Application'}</span>
+                      <span className="text-xs font-mono text-indigo-600 dark:text-cyan-400">{app.role || 'General Application'}</span>
                     </div>
                     <p className="text-xs text-theme-secondary mt-1.5 leading-relaxed">{app.coverLetter || app.notes}</p>
                   </div>
