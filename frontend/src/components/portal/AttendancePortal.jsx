@@ -2457,7 +2457,7 @@ function SidebarQuote() {
 }
 
 // ─── BOTTOM NAV ───────────────────────────────────────────────────────────────
-function BNav({ active, setActive, role, pendingLeaves, seenLeaves }) {
+function BNav({ active, setActive, role, pendingLeaves, seenLeaves, dark }) {
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const lastScrollY = useRef(0);
@@ -2535,7 +2535,7 @@ function BNav({ active, setActive, role, pendingLeaves, seenLeaves }) {
 
   return (
     <div 
-      className={`portal-mobile-dock-wrapper ${isCollapsed ? "collapsed" : ""}`}
+      className={`portal-mobile-dock-wrapper ${isCollapsed ? "collapsed" : ""} ${dark ? "portal-mobile-dock-dark" : "portal-mobile-dock-light"}`}
       style={{
         position: "fixed",
         bottom: isCollapsed ? "max(8px, env(safe-area-inset-bottom))" : "max(12px, env(safe-area-inset-bottom))",
@@ -2561,7 +2561,7 @@ function BNav({ active, setActive, role, pendingLeaves, seenLeaves }) {
           activeId={active}
           onSelect={(item) => setActive(item.id)}
           id="portal-mobile-liquid-nav"
-          className="w-full"
+          className={`w-full ${dark ? "dark-dock" : "light-dock"}`}
           collapsed={isCollapsed}
         />
       </div>
@@ -7201,6 +7201,17 @@ function AttendancePortal() {
   const [notifications, setNotifications] = useState([]);
   const [unreadNotifsCount, setUnreadNotifsCount] = useState(0);
   const [notifsSummary, setNotifsSummary] = useState({ total: 0, unread: 0, alerts: 0, leaves: 0, attendance: 0 });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (dark) {
+      root.classList.add("dark");
+      root.classList.remove("light");
+    } else {
+      root.classList.add("light");
+      root.classList.remove("dark");
+    }
+  }, [dark]);
 
   const toggleDark = () => { setDark(!dark); localStorage.setItem("ams_dark", !dark); };
   const login = (u) => {

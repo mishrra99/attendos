@@ -778,28 +778,32 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* Dark Mode Dock Shell — High Contrast Deep Glass */
-#portal-mobile-liquid-nav .ios26-nav-inner {
+#portal-mobile-liquid-nav .ios26-nav-inner,
+.portal-mobile-dock-dark #portal-mobile-liquid-nav .ios26-nav-inner,
+#portal-mobile-liquid-nav.dark-dock .ios26-nav-inner,
+.dark #portal-mobile-liquid-nav .ios26-nav-inner {
   width: 100%;
   justify-content: space-between;
   padding: 4px 6px;
-  background: rgba(12, 15, 29, 0.88);
-  backdrop-filter: blur(28px) saturate(2.1);
-  -webkit-backdrop-filter: blur(28px) saturate(2.1);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  background: rgba(13, 16, 30, 0.92) !important;
+  backdrop-filter: blur(28px) saturate(2.1) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(2.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
   transition: padding 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
               height 0.40s cubic-bezier(0.34, 1.85, 0.64, 1),
               background 0.3s ease,
               border-color 0.3s ease;
 }
 
-/* Light Mode Dock Shell */
-.light #portal-mobile-liquid-nav .ios26-nav-inner {
-  background: rgba(255, 255, 255, 0.90);
-  backdrop-filter: blur(28px) saturate(1.9);
-  -webkit-backdrop-filter: blur(28px) saturate(1.9);
-  border: 1px solid rgba(226, 232, 240, 0.95);
-  box-shadow: 0 12px 36px rgba(91, 94, 244, 0.12), inset 0 1px 0 rgba(255, 255, 255, 1);
+/* Light Mode Dock Shell (Only when explicitly in light mode) */
+.portal-mobile-dock-light #portal-mobile-liquid-nav .ios26-nav-inner,
+#portal-mobile-liquid-nav.light-dock .ios26-nav-inner {
+  background: rgba(255, 255, 255, 0.90) !important;
+  backdrop-filter: blur(28px) saturate(1.9) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(1.9) !important;
+  border: 1px solid rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 12px 36px rgba(91, 94, 244, 0.12), inset 0 1px 0 rgba(255, 255, 255, 1) !important;
 }
 
 #portal-mobile-liquid-nav.collapsed .ios26-nav-inner {
@@ -807,21 +811,28 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* Active Pill Indicator (Dark Mode) */
-#portal-mobile-liquid-nav .tab-indicator {
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.38), rgba(77, 166, 255, 0.24));
-  border: 1px solid rgba(129, 140, 248, 0.5);
-  box-shadow: 0 4px 18px rgba(99, 102, 241, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+#portal-mobile-liquid-nav .tab-indicator,
+.portal-mobile-dock-dark #portal-mobile-liquid-nav .tab-indicator,
+#portal-mobile-liquid-nav.dark-dock .tab-indicator,
+.dark #portal-mobile-liquid-nav .tab-indicator {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.38), rgba(77, 166, 255, 0.24)) !important;
+  border: 1px solid rgba(129, 140, 248, 0.5) !important;
+  box-shadow: 0 4px 18px rgba(99, 102, 241, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
 }
 
 /* Active Pill Indicator (Light Mode) */
-.light #portal-mobile-liquid-nav .tab-indicator {
-  background: linear-gradient(135deg, rgba(79, 70, 229, 0.14), rgba(2, 132, 199, 0.10));
-  border: 1px solid rgba(79, 70, 229, 0.28);
-  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+.portal-mobile-dock-light #portal-mobile-liquid-nav .tab-indicator,
+#portal-mobile-liquid-nav.light-dock .tab-indicator {
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.14), rgba(2, 132, 199, 0.10)) !important;
+  border: 1px solid rgba(79, 70, 229, 0.28) !important;
+  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
 }
 
 /* Items in Dark Mode */
-#portal-mobile-liquid-nav .ios-item {
+#portal-mobile-liquid-nav .ios-item,
+.portal-mobile-dock-dark #portal-mobile-liquid-nav .ios-item,
+#portal-mobile-liquid-nav.dark-dock .ios-item,
+.dark #portal-mobile-liquid-nav .ios-item {
   flex: 1 1 0;
   min-width: 0;
   padding: 0 4px;
@@ -830,61 +841,82 @@ h1, h2, h3, h4, h5, h6 {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #94a3b8;
+  color: #94a3b8 !important;
   text-shadow: none;
   transition: height 0.40s cubic-bezier(0.34, 1.85, 0.64, 1),
               padding 0.3s ease,
               color 0.2s ease;
 }
 
-#portal-mobile-liquid-nav .ios-item svg {
-  stroke: #94a3b8;
+#portal-mobile-liquid-nav .ios-item svg,
+.portal-mobile-dock-dark #portal-mobile-liquid-nav .ios-item svg,
+#portal-mobile-liquid-nav.dark-dock .ios-item svg,
+.dark #portal-mobile-liquid-nav .ios-item svg {
+  stroke: #94a3b8 !important;
   transition: stroke 0.2s ease, transform 0.35s cubic-bezier(0.34, 1.85, 0.64, 1);
 }
 
-#portal-mobile-liquid-nav .ios-item:hover {
-  color: #f1f5f9;
+#portal-mobile-liquid-nav .ios-item:hover,
+.portal-mobile-dock-dark #portal-mobile-liquid-nav .ios-item:hover,
+#portal-mobile-liquid-nav.dark-dock .ios-item:hover,
+.dark #portal-mobile-liquid-nav .ios-item:hover {
+  color: #f1f5f9 !important;
 }
-#portal-mobile-liquid-nav .ios-item:hover svg {
-  stroke: #f1f5f9;
+#portal-mobile-liquid-nav .ios-item:hover svg,
+.portal-mobile-dock-dark #portal-mobile-liquid-nav .ios-item:hover svg,
+#portal-mobile-liquid-nav.dark-dock .ios-item:hover svg,
+.dark #portal-mobile-liquid-nav .ios-item:hover svg {
+  stroke: #f1f5f9 !important;
 }
 
 /* Active Item in Dark Mode */
-#portal-mobile-liquid-nav .ios-item.active {
+#portal-mobile-liquid-nav .ios-item.active,
+.portal-mobile-dock-dark #portal-mobile-liquid-nav .ios-item.active,
+#portal-mobile-liquid-nav.dark-dock .ios-item.active,
+.dark #portal-mobile-liquid-nav .ios-item.active {
   color: #ffffff !important;
-  font-weight: 900;
+  font-weight: 900 !important;
   text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 
-#portal-mobile-liquid-nav .ios-item.active svg {
+#portal-mobile-liquid-nav .ios-item.active svg,
+.portal-mobile-dock-dark #portal-mobile-liquid-nav .ios-item.active svg,
+#portal-mobile-liquid-nav.dark-dock .ios-item.active svg,
+.dark #portal-mobile-liquid-nav .ios-item.active svg {
   stroke: #38bdf8 !important;
-  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.65));
+  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.65)) !important;
 }
 
 /* Items in Light Mode */
-.light #portal-mobile-liquid-nav .ios-item {
-  color: #64748b;
+.portal-mobile-dock-light #portal-mobile-liquid-nav .ios-item,
+#portal-mobile-liquid-nav.light-dock .ios-item {
+  color: #64748b !important;
 }
 
-.light #portal-mobile-liquid-nav .ios-item svg {
-  stroke: #64748b;
+.portal-mobile-dock-light #portal-mobile-liquid-nav .ios-item svg,
+#portal-mobile-liquid-nav.light-dock .ios-item svg {
+  stroke: #64748b !important;
 }
 
-.light #portal-mobile-liquid-nav .ios-item:hover {
-  color: #0f172a;
+.portal-mobile-dock-light #portal-mobile-liquid-nav .ios-item:hover,
+#portal-mobile-liquid-nav.light-dock .ios-item:hover {
+  color: #0f172a !important;
 }
-.light #portal-mobile-liquid-nav .ios-item:hover svg {
-  stroke: #0f172a;
+.portal-mobile-dock-light #portal-mobile-liquid-nav .ios-item:hover svg,
+#portal-mobile-liquid-nav.light-dock .ios-item:hover svg {
+  stroke: #0f172a !important;
 }
 
-.light #portal-mobile-liquid-nav .ios-item.active {
+.portal-mobile-dock-light #portal-mobile-liquid-nav .ios-item.active,
+#portal-mobile-liquid-nav.light-dock .ios-item.active {
   color: #4f46e5 !important;
-  font-weight: 900;
+  font-weight: 900 !important;
 }
 
-.light #portal-mobile-liquid-nav .ios-item.active svg {
+.portal-mobile-dock-light #portal-mobile-liquid-nav .ios-item.active svg,
+#portal-mobile-liquid-nav.light-dock .ios-item.active svg {
   stroke: #4f46e5 !important;
-  filter: drop-shadow(0 0 6px rgba(79, 70, 229, 0.3));
+  filter: drop-shadow(0 0 6px rgba(79, 70, 229, 0.3)) !important;
 }
 
 #portal-mobile-liquid-nav.collapsed .ios-item {
