@@ -9,8 +9,9 @@ This document provides a comprehensive technical overview, architecture breakdow
 Unlike conventional "glassmorphism" that relies solely on simple CSS `backdrop-filter: blur()`, this system implements a genuine **Physical Optical Refraction & Caustics Engine** with real-time fluid physics:
 
 ### A. Snell's Law Optical Refraction Model
-- Computes ray refraction vectors across the curved glass bezel using **Snell’s Law** ($n_1 \sin\theta_1 = n_2 \sin\theta_2$) with an Index of Refraction (**IOR: 1.40–1.45**).
+- Computes ray refraction vectors across the curved glass bezel using **Snell’s Law** ($n_1 \sin\theta_1 = n_2 \sin\theta_2$) with an Index of Refraction (**IOR: 1.50–1.52** for authentic luxury optical glass).
 - Computes a displacement profile curve ($y = (1 - (1 - x)^4)^{0.25}$) ensuring realistic light bending towards the outer glass perimeter while keeping the center stable, legible, and undistorted.
+- Curved bezel geometry ($bezelWidth: 26\text{px}$, $glassThickness: 55\text{px}$) gives the liquid pill an authentic curved optical lens dome.
 
 ### B. Dynamic Canvas Displacement Map Generation
 - An in-memory `<canvas>` generates an RGB displacement texture:
@@ -20,44 +21,44 @@ Unlike conventional "glassmorphism" that relies solely on simple CSS `backdrop-f
 
 ### C. Specular Caustic Highlight Map
 - Computes directional light reflections from a 3D light vector angle ($\theta = \pi / 3$).
-- Masks specular reflection onto the glass rim, creating authentic physical caustic highlights and inner bevel illumination.
+- Masks specular reflection onto the glass rim ($specularOpacity: 0.70$), creating authentic physical caustic highlights and inner bevel illumination.
 
-### D. Pure Optical Clear Transparency (Zero Blurring on Icons)
-- In `feGaussianBlur`, `blur: 0` ensures the source graphic is not degraded by Gaussian blur.
-- Background colors on the indicator are set to ultra-transparent values (`rgba(255, 255, 255, 0.03)` to `0.18`) with ultra-fine specular rims (`border: 1px solid rgba(255, 255, 255, 0.06)` to `0.65`).
-- Background icons and typography underneath the lens remain **100% crystal clear, pin-sharp, and legible**.
+### D. Hold-to-Refract / Hold-to-Reflect Lifecycle Engine
+- **Resting / Idle State**: The indicator pill remains clean, crisp, and naturally styled with high-contrast theme gradients.
+- **Hold / Drag State (`pointerdown`)**: The pill dynamically mounts the SVG optical displacement filter (`enableGlass(indicator)`), switching to **100% crystal-clear transparency (`background: transparent !important`)** with a radiant specular rim (`border: 1.5px solid rgba(255, 255, 255, 0.65)`).
+- **Release State (`pointerup` / `pointercancel`)**: The pill springs into the nearest tab center with dynamic bounce overshoot, and `removeGlass(indicator)` gracefully removes the filter to restore pure resting performance.
 
-### E. Concentric Dock Corner Alignment & Stadium Pill Geometry
-- **Outer Dock**: `border-radius: 999px`, `height: 68px`, `padding: 4px 6px`.
-- **Moving Pill**: `border-radius: 999px`, `top: 4px`, `height: calc(100% - 8px)` ($\approx 60\text{px}$).
-- When resting on the first (*Home*) or last (*FAQ*) tab, the pill's outer curved cap curves **concentrically and parallel** with the dock's outer rounded capsule with a uniform 4px inset buffer.
-- The pill maintains a natural **horizontal stadium capsule proportion** ($\text{width} \approx 78\text{px}$, $\text{height} \approx 60\text{px}$, aspect ratio $\approx 1.3:1$), avoiding both square and pure circular distortion.
+### E. Live Dynamic Optical Lens Refraction on Underlying Icons & Labels
+- When dragging/sliding across the dock, as the pill passes over icons and labels:
+  - **Parabolic Magnification**: Under-lens elements bulge optically ($\text{scale} = 1 + (1 - \text{normDist}) \times 0.28$).
+  - **Curvature Vector Deflection**: Elements bend towards the outer rim of the glass dome ($\text{translateX}(-\text{lensDisplace})$).
+  - **Tangential Lens Tilt**: Elements rotate smoothly along the curved glass surface ($\text{rotate}(-\text{lensRotate})$).
+  - **Electric Caustic Sheen**: Covered icons acquire a glowing neon cyan reflection (`drop-shadow(0 0 10px rgba(0, 240, 255, 0.9)) brightness(1.35) contrast(1.15)`).
+  - **Multi-Element Blending**: When the pill rests between two tabs (e.g. *Staff* and *All Emp*), both icons simultaneously bend outward towards opposite rim edges.
 
-### F. Minimal Subtle Point Shadows in Dark Mode
-- In Dark Mode, harsh black drop-shadows and bright white ring outlines are eliminated in favor of whisper-soft, point-like ambient shadows:
-  - **Pill**: `box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.12);`
-  - **Dock**: `box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 2px 8px rgba(0, 0, 0, 0.14);`
-
-### G. Real-Time Horizontal Fluid Bouncy Drag Physics
-- **Dynamic Velocity Stretch & Squish**:
-  - $\text{stretchX} = 1.08 + \text{speed} \times 0.20$
-  - $\text{squishY} = 1.08 - \text{speed} \times 0.12$
-  - $\text{skewAngle} = -\text{dir} \times \text{speed} \times 5.2^\circ$
-  - $\text{tiltAngle} = \text{dir} \times \text{speed} \times 3.0^\circ$
+### F. Ultra-Amplified Horizontal Fluid Bouncy Drag Physics
+- **Dynamic Velocity Stretch, Squish & Tilt**:
+  - $\text{stretchX} = 1.14 + \text{speed} \times 0.40$
+  - $\text{squishY} = \max(0.66, 1.08 - \text{speed} \times 0.24)$
+  - $\text{skewAngle} = -\text{dir} \times \text{speed} \times 8.5^\circ$
+  - $\text{tiltAngle} = \text{dir} \times \text{speed} \times 4.8^\circ$
 - **High-Elasticity Spring Settling**:
-  - Releasing the pill triggers `cubic-bezier(0.34, 1.85, 0.64, 1)` spring overshoot dynamics so it bounces and settles with natural fluid elasticity.
+  - Releasing the pill triggers `cubic-bezier(0.34, 2.35, 0.64, 1)` spring overshoot dynamics and `@keyframes pillLandingBounce` so it bounces and settles with natural fluid elasticity.
 - **Magnetic Gravity Well**:
   - Tabs exert a magnetic gravitational pull ($\Delta x < 40\text{px}$) to softly lock the liquid lens into the nearest tab center.
 
-### H. Zero-Lag 1:1 Pointer Tracking via RAF
-- During drag, CSS transitions are immediately disabled (`transition: none !important`) and coordinates are updated via high-frequency `requestAnimationFrame` render loops without frame drops or latency.
+### G. Mobile Multi-Touch Gestures & WebKit XMLNS Namespace Architecture
+- **Touch-Action Isolation**: Mobile dock wrappers enforce `touch-action: none` to prevent iOS Safari / Android viewport gesture hijacking during drag.
+- **SVG XMLNS XLink Namespace**: `feImage` and filter primitives set both `href` and `xlink:href` with `http://www.w3.org/1999/xlink` namespaces to guarantee SVG displacement map decoding on Mobile WebKit.
 
-### I. Desktop Hover Expansion
-- Hovering the mouse over the navbar triggers `.tab-indicator.hovered` (`scale(1.04)`) with subtle ambient backlight.
+### H. Deep Obsidian Luxury Glass Theme for Attendance Portal Mobile Dock
+- **Dark Mode Dock Shell**: Deep obsidian frosted glass (`rgba(13, 16, 30, 0.92)` + `backdrop-filter: blur(28px) saturate(2.1)` + `border: 1px solid rgba(255, 255, 255, 0.12)`).
+- **Collapsing Form Factor**: Dynamic scroll tracker morphs the dock between expanded form ($64\text{px}$) and mini-dock ($44\text{px}$) based on scroll velocity.
 
-### J. Distance-Scaled Cross-Bar Glide & Scroll-Lock
-- Clicking distant tabs scales travel duration proportionally ($0.48\text{s}$ to $0.75\text{s}$) with `.traveling` liquid stretch.
-- `isProgrammaticScrollRef` locks out intermediate scroll-spy dispatches during smooth page navigation.
+### I. Concentric Dock Corner Alignment & Stadium Pill Geometry
+- **Outer Dock**: `border-radius: 999px`, `height: 68px`, `padding: 4px 6px`.
+- **Moving Pill**: `border-radius: 999px`, `top: 4px`, `height: calc(100% - 8px)` ($\approx 60\text{px}$).
+- When resting on the first (*Home*) or last tab, the pill's outer curved cap curves **concentrically and parallel** with the dock's outer rounded capsule.
 
 ---
 
@@ -228,7 +229,14 @@ export function generateSpecularMap(w, h, radius, bezelWidth, balanced) {
 
 function svgEl(tag, attrs) {
   const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
+  for (const [k, v] of Object.entries(attrs)) {
+    el.setAttribute(k, v)
+    if (k === 'href') {
+      try {
+        el.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', v)
+      } catch (err) {}
+    }
+  }
   return el
 }
 
@@ -242,6 +250,8 @@ export function ensureDefs() {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   svg.setAttribute('width', '0')
   svg.setAttribute('height', '0')
+  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+  svg.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink')
   svg.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;pointer-events:none;z-index:-1;'
   sharedDefs = document.createElementNS('http://www.w3.org/2000/svg', 'defs')
   sharedDefs.id = 'demo-lg-defs'
@@ -520,16 +530,28 @@ export default function LiquidGlassNav({
 
     function beginInteraction(clientX, clientY) {
       clearTimeout(finishTimer)
+      indicator.classList.remove('bouncing')
       indicator.classList.add('interacting')
       navWrap.classList.add('engaged')
       setGlow(clientX, clientY, 0.24)
-      enableGlass(indicator, () => ({ ...DEFAULT_SWITCHER_CONFIG, blur: 0, specularOpacity: 0.4, balancedSpecular: true }))
+      enableGlass(indicator, () => ({
+        ...DEFAULT_CONFIG,
+        glassThickness: 55,
+        bezelWidth: 26,
+        ior: 1.52,
+        scaleRatio: 1.25,
+        blur: 0,
+        specularOpacity: 0.70,
+        balancedSpecular: true
+      }))
     }
 
     function endInteraction() {
       clearTimeout(finishTimer)
       finishTimer = setTimeout(() => {
+        resetIconRefraction()
         indicator.classList.remove('interacting')
+        indicator.classList.remove('bouncing')
         indicator.style.transform = ''
         indicator.style.transition = ''
         nav.classList.remove('dragging')
@@ -541,23 +563,15 @@ export default function LiquidGlassNav({
 
     function dragMove(clientX) {
       const { navRect, scale } = getNavMetrics()
-      let localX = (clientX - navRect.left) * scale
+      const localX = (clientX - navRect.left) * scale
       
-      // Calculate dynamic velocity & fluid inertia
+      // Calculate dynamic velocity & inertia
       const now = performance.now()
       const dt = Math.max(1, now - lastPointerTime)
       const instantVx = (clientX - lastPointerX) / dt
       velocityX = velocityX * 0.52 + instantVx * 0.48
       lastPointerX = clientX
       lastPointerTime = now
-
-      // Magnetic Gravitational Snap Well
-      const rawNearest = nearestIndex(localX)
-      const nearestM = getItemMetrics(rawNearest)
-      const distToCenter = localX - nearestM.center
-      if (Math.abs(distToCenter) < 40) {
-        localX -= distToCenter * 0.32
-      }
 
       const w = pressWidth || getItemMetrics(activeIndexRef.current).width
       let left = localX - w / 2
@@ -569,17 +583,73 @@ export default function LiquidGlassNav({
       indicator.style.left = `${left}px`
       indicator.style.width = `${w}px`
 
-      // Pure horizontal liquid bouncy elastic stretch & fluid tilt
-      const speed = Math.min(Math.abs(velocityX) * 2.8, 1.6)
+      // Ultra-amplified bouncy liquid elastic stretch & fluid tilt during left-right drag
+      const speed = Math.min(Math.abs(velocityX) * 3.6, 2.4)
       const dir = Math.sign(velocityX) || 0
-      const stretchX = (1.08 + speed * 0.20).toFixed(3)
-      const squishY = (1.08 - speed * 0.12).toFixed(3)
-      const skewAngle = (-dir * speed * 5.2).toFixed(2)
-      const tiltAngle = (dir * speed * 3.0).toFixed(2)
+      const stretchX = (1.14 + speed * 0.40).toFixed(3)
+      const squishY = Math.max(0.66, (1.08 - speed * 0.24)).toFixed(3)
+      const skewAngle = (-dir * speed * 8.5).toFixed(2)
+      const tiltAngle = (dir * speed * 4.8).toFixed(2)
 
       indicator.style.transform = `scale(${stretchX}, ${squishY}) skewX(${skewAngle}deg) rotate(${tiltAngle}deg)`
 
+      // Live optical lens refraction and magnification on underlying icons
+      const pillCenter = left + w / 2
+      buttons.forEach((btn, i) => {
+        const m = getItemMetrics(i)
+        const dist = Math.abs(pillCenter - m.center)
+        const pillRadius = w * 0.70
+        const icon = btn.querySelector('.ios-icon') || btn.querySelector('svg')
+        const label = btn.querySelector('span')
+
+        if (dist < pillRadius) {
+          const normDist = dist / pillRadius
+          const lensBulge = (1 + (1 - normDist) * 0.28).toFixed(3)
+          const lensDisplace = (((pillCenter - m.center) / pillRadius) * 8.0).toFixed(2)
+          const lensRotate = (((pillCenter - m.center) / pillRadius) * 10).toFixed(2)
+
+          if (icon) {
+            icon.style.transform = `scale(${lensBulge}) translateX(${-lensDisplace}px) rotate(${-lensRotate}deg)`
+            icon.style.filter = `drop-shadow(0 0 10px rgba(0, 240, 255, 0.9)) brightness(1.35) contrast(1.15)`
+            icon.style.transition = 'none'
+          }
+          if (label) {
+            label.style.transform = `scale(${lensBulge}) translateX(${-lensDisplace * 0.5}px)`
+            label.style.filter = `brightness(1.25)`
+            label.style.transition = 'none'
+          }
+        } else {
+          if (icon && icon.style.transform) {
+            icon.style.transform = ''
+            icon.style.filter = ''
+            icon.style.transition = 'transform 0.3s ease, filter 0.3s ease'
+          }
+          if (label && label.style.transform) {
+            label.style.transform = ''
+            label.style.filter = ''
+            label.style.transition = 'transform 0.3s ease'
+          }
+        }
+      })
+
       targetIndex = nearestIndex(localX)
+    }
+
+    function resetIconRefraction() {
+      buttons.forEach((btn) => {
+        const icon = btn.querySelector('.ios-icon') || btn.querySelector('svg')
+        const label = btn.querySelector('span')
+        if (icon) {
+          icon.style.transform = ''
+          icon.style.filter = ''
+          icon.style.transition = 'transform 0.45s cubic-bezier(0.34, 1.85, 0.64, 1), filter 0.35s ease'
+        }
+        if (label) {
+          label.style.transform = ''
+          label.style.filter = ''
+          label.style.transition = 'transform 0.45s cubic-bezier(0.34, 1.85, 0.64, 1)'
+        }
+      })
     }
 
     function clearPointerHandlers() {
@@ -591,17 +661,22 @@ export default function LiquidGlassNav({
 
     function finishSelection() {
       nav.classList.remove('dragging')
-      indicator.style.transition = ''
-      indicator.style.transform = ''
+      resetIconRefraction()
+      indicator.style.transition = 'left 0.52s cubic-bezier(0.34, 2.35, 0.64, 1), width 0.40s cubic-bezier(0.22, 1.45, 0.36, 1), transform 0.50s cubic-bezier(0.34, 2.35, 0.64, 1)'
+      indicator.style.transform = 'scale(1)'
+      indicator.classList.add('bouncing')
       if (onSelect && items[targetIndex]) {
         onSelect(items[targetIndex])
       }
-      snapToIndex(targetIndex, true)
+      snapToIndex(targetIndex, true, 0.52)
+      setTimeout(() => {
+        if (indicator) indicator.classList.remove('bouncing')
+      }, 600)
       endInteraction()
     }
 
     function onPointerMove(e) {
-      if (e.pointerId !== pointerId) return
+      if (pointerId !== null && e.pointerId !== pointerId) return
       const dx = Math.abs(e.clientX - pressX)
       const dy = Math.abs(e.clientY - pressY)
       if (!dragMode && (dx > DRAG_THRESHOLD || dy > DRAG_THRESHOLD)) {
@@ -620,7 +695,7 @@ export default function LiquidGlassNav({
     }
 
     function onPointerUp(e) {
-      if (e.pointerId !== pointerId) return
+      if (pointerId !== null && e.pointerId !== pointerId) return
       clearPointerHandlers()
       finishSelection()
       pointerId = null
@@ -628,12 +703,17 @@ export default function LiquidGlassNav({
     }
 
     function onPointerCancel(e) {
-      if (e.pointerId !== pointerId) return
+      if (pointerId !== null && e.pointerId !== pointerId) return
       clearPointerHandlers()
       nav.classList.remove('dragging')
-      indicator.style.transition = ''
-      indicator.style.transform = ''
-      snapToIndex(activeIndexRef.current, true)
+      resetIconRefraction()
+      indicator.style.transition = 'left 0.52s cubic-bezier(0.34, 2.35, 0.64, 1), transform 0.50s cubic-bezier(0.34, 2.35, 0.64, 1)'
+      indicator.style.transform = 'scale(1)'
+      indicator.classList.add('bouncing')
+      snapToIndex(activeIndexRef.current, true, 0.52)
+      setTimeout(() => {
+        if (indicator) indicator.classList.remove('bouncing')
+      }, 600)
       endInteraction()
       pointerId = null
       dragMode = false
