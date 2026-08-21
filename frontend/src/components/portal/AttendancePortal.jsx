@@ -2555,7 +2555,7 @@ function BNav({ active, setActive, role, pendingLeaves, seenLeaves, dark }) {
         if (isCollapsed) setIsCollapsed(false);
       }}
     >
-      <div style={{ pointerEvents: "auto", width: "100%" }}>
+      <div style={{ pointerEvents: "auto", width: "100%", touchAction: "none" }}>
         <LiquidGlassNav
           items={tabs}
           activeId={active}

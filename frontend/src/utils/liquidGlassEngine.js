@@ -143,7 +143,14 @@ export function generateSpecularMap(w, h, radius, bezelWidth, balanced) {
 
 function svgEl(tag, attrs) {
   const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
+  for (const [k, v] of Object.entries(attrs)) {
+    el.setAttribute(k, v)
+    if (k === 'href') {
+      try {
+        el.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', v)
+      } catch (err) {}
+    }
+  }
   return el
 }
 
@@ -157,6 +164,8 @@ export function ensureDefs() {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   svg.setAttribute('width', '0')
   svg.setAttribute('height', '0')
+  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+  svg.setAttribute('xmlns:xlink', 'http://www.w3.org/1999/xlink')
   svg.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;pointer-events:none;z-index:-1;'
   sharedDefs = document.createElementNS('http://www.w3.org/2000/svg', 'defs')
   sharedDefs.id = 'demo-lg-defs'
