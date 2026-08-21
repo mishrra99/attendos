@@ -136,7 +136,7 @@ export default function AdminCMS() {
       </div>
 
       {/* Liquid Glass Tabs */}
-      <div className="flex justify-start">
+      <div className="w-full max-w-full overflow-x-auto pb-1" style={{ scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch' }}>
         <LiquidGlassPillSwitcher
           items={cmsTabs}
           activeId={activeTab}
@@ -149,9 +149,9 @@ export default function AdminCMS() {
       {/* Tab: Legal Documents */}
       {activeTab === 'legal' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-8 liquid-glass-card p-6 sm:p-8">
-            <div className="flex items-center justify-between mb-5">
-              <div className="flex gap-2">
+          <div className="lg:col-span-8 liquid-glass-card p-4 sm:p-8">
+            <div className="flex items-center justify-between mb-5 w-full">
+              <div className="w-full max-w-full overflow-x-auto pb-1" style={{ scrollbarWidth: 'none', WebkitOverflowScrolling: 'touch' }}>
                 <LiquidGlassPillSwitcher
                   items={[
                     { id: 'privacy', label: 'Privacy Policy' },
