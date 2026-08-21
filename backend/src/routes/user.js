@@ -15,48 +15,6 @@ router.get('/stats', authMiddleware, async (req, res) => {
   const userEmail = req.user?.email
 
   try {
-    // 0. Auto-heal any misaligned portal credentials on subscription
-    try {
-      if (userId) await healSubscriptionCredentials(userId)
-    } catch (e) {
-      console.warn('⚠️ Heal credentials skipped:', e.message)
-    }
-
-
-    // 1. Get current subscription — query by UUID id only (never by email as uuid)
-    let subscription = null
-    try {
-      if (userId) {
-        subscription = await Subscription.findOne({
-          where: { userId: userId },
-          order: [['updatedAt', 'DESC'], ['createdAt', 'DESC']]
-        })
-      }
-      // Fallback: search by userEmail text column if no result found by uuid
-      if (!subscription && userEmail) {
-        subscription = await Subscription.findOne({
-          where: { userEmail: userEmail },
-          order: [['updatedAt', 'DESC'], ['createdAt', 'DESC']]
-        })
-      }
-    } catch (e) {
-      console.warn('⚠️ Subscription fetch warning:', e.message)
-    }
-
-    // 2. Get total spent (Sum of payments)
-    let totalSpent = 0
-    try {
-      if (userId) {
-        const totalSpentPaise = await Payment.sum('amount', {
-          where: { userId: userId }
-        }) || 0
-        totalSpent = Math.round(totalSpentPaise / 100)
-      }
-    } catch (e) {
-      console.warn('⚠️ Payment sum warning:', e.message)
-    }
-
-    // 3. Get monthly payments for chart (last 6 months)
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
     const groupedData = {}
     for (let i = 0; i < 6; i++) {
@@ -64,28 +22,57 @@ router.get('/stats', authMiddleware, async (req, res) => {
       d.setMonth(d.getMonth() - i)
       groupedData[months[d.getMonth()]] = 0
     }
+    const sixMonthsAgo = new Date()
+    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
 
-    try {
-      if (userId) {
-        const sixMonthsAgo = new Date()
-        sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
-        const payments = await Payment.findAll({
-          where: { 
-            userId: userId,
+    // Parallelize all 3 independent database queries
+    const [subResult, totalSpentPaise, payments] = await Promise.all([
+      (async () => {
+        if (!userId) return null;
+        let sub = await Subscription.findOne({
+          where: { userId },
+          order: [['updatedAt', 'DESC'], ['createdAt', 'DESC']]
+        });
+        if (!sub && userEmail) {
+          sub = await Subscription.findOne({
+            where: { userEmail },
+            order: [['updatedAt', 'DESC'], ['createdAt', 'DESC']]
+          });
+        }
+        // Background heal only if credentials are missing
+        if (sub && (!sub.portalPassword || !sub.portalEmail)) {
+          healSubscriptionCredentials(userId).catch(() => {});
+        }
+        return sub;
+      })().catch(e => { console.warn('⚠️ Sub fetch:', e.message); return null; }),
+
+      (async () => {
+        if (!userId) return 0;
+        return (await Payment.sum('amount', { where: { userId } })) || 0;
+      })().catch(e => { console.warn('⚠️ Spent sum:', e.message); return 0; }),
+
+      (async () => {
+        if (!userId) return [];
+        return await Payment.findAll({
+          where: {
+            userId,
             createdAt: { [Op.gte]: sixMonthsAgo }
           },
+          attributes: ['amount', 'createdAt'],
           order: [['createdAt', 'ASC']]
-        })
-        payments.forEach(p => {
-          const monthName = months[new Date(p.createdAt).getMonth()]
-          if (groupedData[monthName] !== undefined) {
-            groupedData[monthName] += Math.round((p.amount || 0) / 100)
-          }
-        })
+        });
+      })().catch(e => { console.warn('⚠️ Payments chart:', e.message); return []; })
+    ]);
+
+    const subscription = subResult;
+    const totalSpent = Math.round(totalSpentPaise / 100);
+
+    payments.forEach(p => {
+      const monthName = months[new Date(p.createdAt).getMonth()]
+      if (groupedData[monthName] !== undefined) {
+        groupedData[monthName] += Math.round((p.amount || 0) / 100)
       }
-    } catch (e) {
-      console.warn('⚠️ Payment chart warning:', e.message)
-    }
+    });
 
     const chartData = Object.entries(groupedData)
       .map(([name, amount]) => ({ name, amount }))

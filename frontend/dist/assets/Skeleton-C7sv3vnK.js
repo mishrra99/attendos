@@ -1,0 +1,1 @@
+import{a9 as s}from"./vendor-libs-CPkRKzqp.js";function d({className:r="",variant:e="rectangular"}){const a="animate-pulse bg-indigo-500/15 border border-indigo-500/20 backdrop-blur-md shadow-inner",n={rectangular:"rounded-xl",circular:"rounded-full",text:"rounded-md h-4 w-3/4"};return s.jsx("div",{className:`${a} ${n[e]} ${r}`})}export{d as S};

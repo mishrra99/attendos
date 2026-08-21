@@ -52,7 +52,10 @@ app.use('/api', wifiGuard);
 // ─── POSTGRESQL CONNECTION ────────────────────────────────────────────────────
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false }
+  ssl: { rejectUnauthorized: false },
+  max: 25,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 5000
 });
 
 const query = (text, params) => pool.query(text, params);
@@ -181,6 +184,12 @@ await query(`ALTER TABLE attendance ADD CONSTRAINT attendance_tenant_unique UNIQ
   await query(`CREATE INDEX IF NOT EXISTS idx_portal_users_tenant_role ON portal_users ("tenantId", role)`);
   await query(`CREATE INDEX IF NOT EXISTS idx_users_tenant_role ON users ("tenantId", role)`);
   await query(`CREATE INDEX IF NOT EXISTS idx_leaves_tenant_emp ON leaves ("tenantId", "employeeId")`);
+  await query(`CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email))`);
+  await query(`CREATE INDEX IF NOT EXISTS idx_portal_users_email_lower ON portal_users (LOWER(email))`);
+  await query(`CREATE INDEX IF NOT EXISTS idx_users_id_lower ON users (LOWER(id))`);
+  await query(`CREATE INDEX IF NOT EXISTS idx_portal_users_id_lower ON portal_users (LOWER(id))`);
+  await query(`CREATE INDEX IF NOT EXISTS idx_users_tenantId ON users ("tenantId")`);
+  await query(`CREATE INDEX IF NOT EXISTS idx_portal_users_tenantId ON portal_users ("tenantId")`);
 
   await query(`
     CREATE TABLE IF NOT EXISTS portal_notifications_status (
@@ -661,50 +670,61 @@ app.put('/api/auth/change-photo', auth, async (req, res) => {
     } catch (e) { res.status(500).json({ msg: e.message }); }
   });
   
-  // Lookup company branding
+  const brandingCache = new Map();
+
+  // Lookup company branding with <1ms in-memory cache
   app.post('/api/auth/company/branding-lookup', async (req, res) => {
-      try {
-        const { id } = req.body;
-        if (!id) return res.status(400).json({ msg: 'ID required' });
-        
-        let tid = null;
-        
-        // Universal Case-Insensitive Search
-        let uRes = id.includes('@') 
-          ? await query('SELECT "tenantId" FROM users WHERE email ILIKE $1', [id])
-          : await query('SELECT "tenantId" FROM users WHERE id ILIKE $1', [id]);
-        
-        if (uRes.rows.length > 0) {
-          tid = uRes.rows[0].tenantId;
-        } else {
-          let puRes = id.includes('@')
-            ? await query('SELECT "tenantId" FROM portal_users WHERE email ILIKE $1', [id])
-            : await query('SELECT "tenantId" FROM portal_users WHERE id ILIKE $1', [id]);
-          if (puRes.rows.length > 0) tid = puRes.rows[0].tenantId;
-        }
-        
-        if (!tid) return res.status(404).json({ msg: 'Company not found' });
-        
-        // Fetch branding from either table
-        let brandRes = await query(
-          'SELECT "companyName", "companyLogo" FROM users WHERE "tenantId"=$1 AND "companyName" IS NOT NULL LIMIT 1',
+    try {
+      const { id } = req.body;
+      if (!id || typeof id !== 'string') return res.status(400).json({ msg: 'ID required' });
+
+      const cacheKey = id.trim().toLowerCase();
+      const cached = brandingCache.get(cacheKey);
+      if (cached && Date.now() - cached.time < 300000) {
+        return res.json(cached.data);
+      }
+
+      let tid = null;
+
+      // Universal Case-Insensitive Search
+      let uRes = id.includes('@') 
+        ? await query('SELECT "tenantId" FROM users WHERE email ILIKE $1', [id])
+        : await query('SELECT "tenantId" FROM users WHERE id ILIKE $1', [id]);
+
+      if (uRes.rows.length > 0) {
+        tid = uRes.rows[0].tenantId;
+      } else {
+        let puRes = id.includes('@')
+          ? await query('SELECT "tenantId" FROM portal_users WHERE email ILIKE $1', [id])
+          : await query('SELECT "tenantId" FROM portal_users WHERE id ILIKE $1', [id]);
+        if (puRes.rows.length > 0) tid = puRes.rows[0].tenantId;
+      }
+
+      if (!tid) return res.status(404).json({ msg: 'Company not found' });
+
+      // Fetch branding from either table
+      let brandRes = await query(
+        'SELECT "companyName", "companyLogo" FROM users WHERE "tenantId"=$1 AND "companyName" IS NOT NULL LIMIT 1',
+        [tid]
+      );
+
+      if (brandRes.rows.length === 0) {
+        brandRes = await query(
+          'SELECT "companyName", "companyLogo" FROM portal_users WHERE "tenantId"=$1 AND "companyName" IS NOT NULL LIMIT 1',
           [tid]
         );
-        
-        if (brandRes.rows.length === 0) {
-          brandRes = await query(
-            'SELECT "companyName", "companyLogo" FROM portal_users WHERE "tenantId"=$1 AND "companyName" IS NOT NULL LIMIT 1',
-            [tid]
-          );
-        }
-        
-        res.json({ 
-          tenantId: tid,
-          companyName: brandRes.rows[0]?.companyName || null, 
-          companyLogo: brandRes.rows[0]?.companyLogo || null 
-        });
-      } catch (e) { res.status(500).json({ msg: e.message }); }
-    });
+      }
+
+      const result = { 
+        tenantId: tid,
+        companyName: brandRes.rows[0]?.companyName || null, 
+        companyLogo: brandRes.rows[0]?.companyLogo || null 
+      };
+
+      brandingCache.set(cacheKey, { data: result, time: Date.now() });
+      res.json(result);
+    } catch (e) { res.status(500).json({ msg: e.message }); }
+  });
     
     app.delete('/api/auth/company', auth, adminOnly, async (req, res) => {
     try {

@@ -32,9 +32,10 @@ export default function Login() {
         toast.success(data.message || 'Face matched! Welcome back.', { id: toastId })
         authStorage.setItem('token', data.data.token)
         authStorage.setItem('user', JSON.stringify(data.data.user))
+        window.dispatchEvent(new Event('user-updated'))
 
-        // Redirect based on role
-        window.location.href = data.data.user.role === 'admin' ? '/admin/overview' : '/dashboard'
+        // Instant SPA transition based on role
+        navigate(data.data.user.role === 'admin' ? '/admin/overview' : '/dashboard')
       } else {
         toast.error(data.message || 'Face recognition failed.', { id: toastId })
         setError(data.message || 'Face recognition failed. Please use email and password.')
@@ -70,9 +71,10 @@ export default function Login() {
         toast.success('Welcome back!')
         authStorage.setItem('token', data.data.token)
         authStorage.setItem('user', JSON.stringify(data.data.user))
+        window.dispatchEvent(new Event('user-updated'))
         
-        // Redirect based on role
-        window.location.href = data.data.user.role === 'admin' ? '/admin/overview' : '/dashboard'
+        // Instant SPA transition based on role
+        navigate(data.data.user.role === 'admin' ? '/admin/overview' : '/dashboard')
       } else {
         setError(data.message || 'Login failed. Please check your credentials.')
       }

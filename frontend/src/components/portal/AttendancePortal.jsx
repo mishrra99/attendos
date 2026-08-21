@@ -6,27 +6,41 @@ import {
 } from "recharts";
 import FaceScannerModal from "../ui/FaceScannerModal";
 import LiquidGlassNav from "../ui/LiquidGlassNav";
+import { deduplicatedFetch, invalidateApiCache } from "../../utils/apiCache";
 const API = "/api";
+
 const apiCall = async (endpoint, method = "GET", body = null, token = null) => {
-  const headers = { "Content-Type": "application/json" };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  let res;
-  try {
-    res = await fetch(`${API}${endpoint}`, { method, headers, body: body ? JSON.stringify(body) : null });
-  } catch (netErr) {
-    throw { status: 0, message: "Cannot connect to server. Make sure the backend is running on port 5001.", data: {} };
-  }
-  let data;
-  try { data = await res.json(); }
-  catch { throw { status: res.status, message: `Server error (${res.status})`, data: {} }; }
-  if (!res.ok) {
-    if (res.status === 401 && endpoint !== "/auth/login" && endpoint !== "/auth/login-admin") {
-      localStorage.removeItem("ams_token");
-      localStorage.removeItem("ams_user");
+  const isGet = method === "GET" && !body;
+
+  const executeFetch = async () => {
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+    let res;
+    try {
+      res = await fetch(`${API}${endpoint}`, { method, headers, body: body ? JSON.stringify(body) : null });
+    } catch (netErr) {
+      throw { status: 0, message: "Cannot connect to server. Make sure the backend is running on port 5001.", data: {} };
     }
-    throw { status: res.status, message: data.msg || `Error ${res.status}`, data };
+    let data;
+    try { data = await res.json(); }
+    catch { throw { status: res.status, message: `Server error (${res.status})`, data: {} }; }
+    if (!res.ok) {
+      if (res.status === 401 && endpoint !== "/auth/login" && endpoint !== "/auth/login-admin") {
+        localStorage.removeItem("ams_token");
+        localStorage.removeItem("ams_user");
+      }
+      throw { status: res.status, message: data.msg || `Error ${res.status}`, data };
+    }
+    return data;
+  };
+
+  if (!isGet) {
+    invalidateApiCache();
+    return executeFetch();
   }
-  return data;
+
+  const cacheKey = `${endpoint}_${token || ""}`;
+  return deduplicatedFetch(cacheKey, executeFetch, 2500);
 };
 
 // ─── RIPPLE EFFECT ────────────────────────────────────────────────────────────

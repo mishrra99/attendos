@@ -1,7 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, lazy, Suspense } from 'react'
 import { Toaster } from 'react-hot-toast'
 import { motion, AnimatePresence } from 'framer-motion'
-import CommandPalette from './components/ui/CommandPalette'
 import PageTransition from './components/layout/PageTransition'
 import HolographicHUD from './components/ui/HolographicHUD'
 import { BrowserRouter, Routes, Route, useLocation, Outlet, Navigate } from 'react-router-dom'
@@ -17,19 +16,30 @@ import SecurityReliability from './components/sections/SecurityReliability'
 import Pricing from './components/sections/Pricing'
 import ContactSection from './components/sections/ContactSection'
 import FAQ from './components/sections/FAQ'
-import PaymentModal from './components/PaymentModal'
-import StaticPage from './components/pages/StaticPage'
-import DynamicFooterPage from './components/pages/DynamicFooterPage'
-import Login from './components/pages/Login'
-import Register from './components/pages/Register'
-import Dashboard from './components/pages/Dashboard'
-import AdminLayout from './components/admin/AdminLayout'
-import AdminUsers from './components/admin/AdminUsers'
-import AdminFinancials from './components/admin/AdminFinancials'
-import AdminSettings from './components/admin/AdminSettings'
-import AdminCMS from './components/admin/AdminCMS'
-import AttendancePortal from './components/portal/AttendancePortal'
 import { useSoundEffect } from './hooks/useSoundEffect'
+
+// Lazy-loaded heavy route chunks for instant initial paint
+const AttendancePortal = lazy(() => import('./components/portal/AttendancePortal'))
+const Dashboard = lazy(() => import('./components/pages/Dashboard'))
+const Login = lazy(() => import('./components/pages/Login'))
+const Register = lazy(() => import('./components/pages/Register'))
+const DynamicFooterPage = lazy(() => import('./components/pages/DynamicFooterPage'))
+const AdminLayout = lazy(() => import('./components/admin/AdminLayout'))
+const AdminUsers = lazy(() => import('./components/admin/AdminUsers'))
+const AdminFinancials = lazy(() => import('./components/admin/AdminFinancials'))
+const AdminSettings = lazy(() => import('./components/admin/AdminSettings'))
+const AdminCMS = lazy(() => import('./components/admin/AdminCMS'))
+const PaymentModal = lazy(() => import('./components/PaymentModal'))
+const CommandPalette = lazy(() => import('./components/ui/CommandPalette'))
+
+function RouteFallback() {
+  return (
+    <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 14 }}>
+      <div style={{ width: 34, height: 34, borderRadius: '50%', border: '3px solid rgba(99, 102, 241, 0.2)', borderTopColor: '#6366f1', animation: 'spin 0.7s linear infinite' }} />
+      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary, #94a3b8)', letterSpacing: '0.04em' }}>Loading...</span>
+    </div>
+  )
+}
 
 // Scroll to top on route change
 function ScrollToTop() {
@@ -131,7 +141,11 @@ function AppContent() {
   return (
     <>
       <ScrollToTop />
-      {!isPortal && <CommandPalette />}
+      {!isPortal && (
+        <Suspense fallback={null}>
+          <CommandPalette />
+        </Suspense>
+      )}
       <Toaster 
         position="bottom-right"
         toastOptions={{
@@ -143,62 +157,68 @@ function AppContent() {
           },
         }}
       />
-      <Routes>
-          <Route path="/portal/*" element={<AttendancePortal />} />
-          <Route element={
-            <Layout handleSelectPlan={handleSelectPlan}>
-              <Outlet />
-              <PaymentModal
-                isOpen={paymentModal.isOpen}
-                onClose={handleClosePayment}
-                planName={paymentModal.planName}
-                price={paymentModal.price}
-                billing={paymentModal.billing}
-                isTrial={paymentModal.isTrial}
-              />
-            </Layout>
-          }>
-            <Route path="/" element={<HomePage handleSelectPlan={handleSelectPlan} />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
-            <Route path="/dashboard" element={<Dashboard />} />
-            
-            {/* Footer Pages */}
-            <Route path="/features" element={<DynamicFooterPage title="Features" />} />
-            <Route path="/pricing" element={<DynamicFooterPage title="Pricing" />} />
-            <Route path="/integrations" element={<DynamicFooterPage title="Integrations" />} />
-            <Route path="/changelog" element={<DynamicFooterPage title="Changelog" />} />
-            <Route path="/docs" element={<DynamicFooterPage title="Documentation" />} />
-            <Route path="/documentation" element={<DynamicFooterPage title="Documentation" />} />
-            
-            <Route path="/about" element={<DynamicFooterPage title="About Us" />} />
-            <Route path="/careers" element={<DynamicFooterPage title="Careers" />} />
-            <Route path="/blog" element={<DynamicFooterPage title="Blog" />} />
-            <Route path="/press" element={<DynamicFooterPage title="Press Kit" />} />
-            <Route path="/contact" element={<DynamicFooterPage title="Contact Us" />} />
-            
-            <Route path="/help" element={<DynamicFooterPage title="Help Center" />} />
-            <Route path="/community" element={<DynamicFooterPage title="Community" />} />
-            <Route path="/api-reference" element={<DynamicFooterPage title="API Reference" />} />
-            <Route path="/status" element={<DynamicFooterPage title="Status Page" />} />
-            <Route path="/partners" element={<DynamicFooterPage title="Partners" />} />
-            
-            <Route path="/privacy" element={<DynamicFooterPage title="Privacy Policy" />} />
-            <Route path="/terms" element={<DynamicFooterPage title="Terms of Service" />} />
-            <Route path="/cookies" element={<DynamicFooterPage title="Cookie Policy" />} />
-            <Route path="/gdpr" element={<DynamicFooterPage title="GDPR Compliance" />} />
-            <Route path="/security" element={<DynamicFooterPage title="Security" />} />
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
+            <Route path="/portal/*" element={<AttendancePortal />} />
+            <Route element={
+              <Layout handleSelectPlan={handleSelectPlan}>
+                <Outlet />
+                {paymentModal.isOpen && (
+                  <Suspense fallback={null}>
+                    <PaymentModal
+                      isOpen={paymentModal.isOpen}
+                      onClose={handleClosePayment}
+                      planName={paymentModal.planName}
+                      price={paymentModal.price}
+                      billing={paymentModal.billing}
+                      isTrial={paymentModal.isTrial}
+                    />
+                  </Suspense>
+                )}
+              </Layout>
+            }>
+              <Route path="/" element={<HomePage handleSelectPlan={handleSelectPlan} />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
+              <Route path="/dashboard" element={<Dashboard />} />
+              
+              {/* Footer Pages */}
+              <Route path="/features" element={<DynamicFooterPage title="Features" />} />
+              <Route path="/pricing" element={<DynamicFooterPage title="Pricing" />} />
+              <Route path="/integrations" element={<DynamicFooterPage title="Integrations" />} />
+              <Route path="/changelog" element={<DynamicFooterPage title="Changelog" />} />
+              <Route path="/docs" element={<DynamicFooterPage title="Documentation" />} />
+              <Route path="/documentation" element={<DynamicFooterPage title="Documentation" />} />
+              
+              <Route path="/about" element={<DynamicFooterPage title="About Us" />} />
+              <Route path="/careers" element={<DynamicFooterPage title="Careers" />} />
+              <Route path="/blog" element={<DynamicFooterPage title="Blog" />} />
+              <Route path="/press" element={<DynamicFooterPage title="Press Kit" />} />
+              <Route path="/contact" element={<DynamicFooterPage title="Contact Us" />} />
+              
+              <Route path="/help" element={<DynamicFooterPage title="Help Center" />} />
+              <Route path="/community" element={<DynamicFooterPage title="Community" />} />
+              <Route path="/api-reference" element={<DynamicFooterPage title="API Reference" />} />
+              <Route path="/status" element={<DynamicFooterPage title="Status Page" />} />
+              <Route path="/partners" element={<DynamicFooterPage title="Partners" />} />
+              
+              <Route path="/privacy" element={<DynamicFooterPage title="Privacy Policy" />} />
+              <Route path="/terms" element={<DynamicFooterPage title="Terms of Service" />} />
+              <Route path="/cookies" element={<DynamicFooterPage title="Cookie Policy" />} />
+              <Route path="/gdpr" element={<DynamicFooterPage title="GDPR Compliance" />} />
+              <Route path="/security" element={<DynamicFooterPage title="Security" />} />
 
-            <Route path="/admin" element={<AdminLayout />}>
-              <Route index element={<AdminFinancials />} />
-              <Route path="overview" element={<AdminFinancials />} />
-              <Route path="users" element={<AdminUsers />} />
-              <Route path="cms" element={<AdminCMS />} />
-              <Route path="settings" element={<AdminSettings />} />
+              <Route path="/admin" element={<AdminLayout />}>
+                <Route index element={<AdminFinancials />} />
+                <Route path="overview" element={<AdminFinancials />} />
+                <Route path="users" element={<AdminUsers />} />
+                <Route path="cms" element={<AdminCMS />} />
+                <Route path="settings" element={<AdminSettings />} />
+              </Route>
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
-        </Routes>
+          </Routes>
+      </Suspense>
     </>
   )
 }

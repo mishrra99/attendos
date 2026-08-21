@@ -11,8 +11,6 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import Skeleton from '../ui/Skeleton';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { useSoundEffect } from '../../hooks/useSoundEffect';
 import FaceScannerModal from '../ui/FaceScannerModal';
 import authStorage from '../../utils/authStorage';
@@ -318,9 +316,15 @@ export default function Dashboard() {
     }
   };
 
-  const downloadReport = () => {
+  const downloadReport = async () => {
     const reportToast = toast.loading('Generating invoice receipt...');
     try {
+      const [{ jsPDF }, autoTableModule] = await Promise.all([
+        import('jspdf'),
+        import('jspdf-autotable')
+      ]);
+      const autoTable = autoTableModule.default || autoTableModule;
+
       const doc = new jsPDF();
       doc.setFontSize(22);
       doc.setTextColor(0, 240, 255); 

@@ -1,10 +1,9 @@
-// AttendOS Production Server — Updated 2026-07-29
-
 import dotenv from 'dotenv';
 
 dotenv.config();
 import express from 'express'
 import cors from 'cors'
+import compression from 'compression'
 import authRoutes, { authenticateToken } from './routes/auth.js'
 import paymentRoutes from './routes/payment.js'
 import newsletterRoutes from './routes/newsletter.js'
@@ -83,6 +82,7 @@ app.use(cors({
   },
   credentials: true,
 }))
+app.use(compression());
 app.use(express.json({ limit: '10mb' }))
 
 // Health check
@@ -131,14 +131,20 @@ function startSubscriptionCron() {
   console.log('⏰ Subscription expiry cron started (runs every 60 minutes).');
 }
 
-// ── GLOBAL AUTO-HEAL: Sync all existing user portal credentials ──────────────
+// ── GLOBAL AUTO-HEAL: Sync missing user portal credentials in background ─────
 async function healAllSubscriptions() {
   try {
-    const subs = await Subscription.findAll();
+    const subs = await Subscription.findAll({
+      where: {
+        portalPassword: null
+      }
+    });
     for (const sub of subs) {
       await healSubscriptionCredentials(sub.userId);
     }
-    console.log('🔧 All user subscription portal credentials healed & synced.');
+    if (subs.length > 0) {
+      console.log(`🔧 ${subs.length} missing user subscription portal credentials synced.`);
+    }
   } catch (e) {
     console.warn('⚠️ Subscription heal warning:', e.message);
   }
@@ -147,13 +153,13 @@ async function healAllSubscriptions() {
 import { startReportCron } from './utils/reportCron.js'
 
 // Initialize Database and Start Intervals
-Promise.all([initDB(), initPortalDB()]).then(async () => {
+Promise.all([initDB(), initPortalDB()]).then(() => {
   console.log('📈 Starting Portal background jobs...');
   setInterval(checkAndMarkAbsent, 5 * 60 * 1000);
   setInterval(checkAndMarkHalfDay, 5 * 60 * 1000);
   startSubscriptionCron();
   startReportCron();
-  await healAllSubscriptions();
+  setTimeout(healAllSubscriptions, 5000);
 });
 
 app.listen(PORT, '0.0.0.0', () => {
