@@ -104,18 +104,6 @@ export default function LiquidGlassNav({
       balancedSpecular: true,
     }))
 
-    // Apply CodePen Optical Refraction Lens to Moving Pill Indicator
-    applyGlass(indicator, () => ({
-      ...DEFAULT_CONFIG,
-      glassThickness: 55,
-      bezelWidth: 26,
-      ior: 1.52,
-      scaleRatio: 1.25,
-      blur: 0,
-      specularOpacity: 0.70,
-      balancedSpecular: true,
-    }))
-
     let pointerId = null
     let pressX = 0
     let pressY = 0
@@ -169,7 +157,8 @@ export default function LiquidGlassNav({
         nav.classList.remove('dragging')
         navWrap.classList.remove('engaged')
         nav.style.setProperty('--ga', '0')
-      }, 550)
+        removeGlass(indicator)
+      }, 450)
     }
 
     function dragMove(clientX) {

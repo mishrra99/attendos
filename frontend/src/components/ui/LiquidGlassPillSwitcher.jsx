@@ -90,18 +90,6 @@ export default function LiquidGlassPillSwitcher({
       balancedSpecular: true,
     }))
 
-    // Permanently apply CodePen Optical Refraction Lens to Switcher Pill
-    applyGlass(indicator, () => ({
-      ...DEFAULT_SWITCHER_CONFIG,
-      glassThickness: 45,
-      bezelWidth: 20,
-      ior: 1.50,
-      scaleRatio: 1.20,
-      blur: 0,
-      specularOpacity: 0.65,
-      balancedSpecular: true,
-    }))
-
     let pointerId = null
     let pressX = 0
     let pressY = 0
@@ -153,7 +141,8 @@ export default function LiquidGlassPillSwitcher({
         indicator.style.transition = ''
         nav.classList.remove('dragging')
         container.classList.remove('engaged')
-      }, 500)
+        removeGlass(indicator)
+      }, 450)
     }
 
     function dragMove(clientX) {
