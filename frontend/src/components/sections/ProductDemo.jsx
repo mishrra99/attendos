@@ -56,17 +56,17 @@ export default function ProductDemo() {
               <div className="w-3 h-3 rounded-full bg-yellow-500/80" />
               <div className="w-3 h-3 rounded-full bg-green-500/80" />
             </div>
-            <div className="px-4 py-1 rounded-md bg-theme-primary border border-theme text-xs font-mono text-theme-tertiary">
+            <div className="hidden sm:block px-4 py-1 rounded-md bg-theme-primary border border-theme text-xs font-mono text-theme-tertiary">
               dashboard.attendos.io/admin/overview
             </div>
-            <div className="text-[11px] font-mono text-emerald-400 flex items-center gap-1">
+            <div className="text-[11px] font-mono text-emerald-400 flex items-center gap-1 flex-shrink-0">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               <span>Live Synced</span>
             </div>
           </div>
 
           {/* Dashboard Dynamic Content */}
-          <div className="p-6">
+          <div className="p-3.5 sm:p-6">
             <AnimatePresence mode="wait">
               {activeTab === 'overview' && (
                 <motion.div

@@ -628,15 +628,15 @@ h1, h2, h3, h4, h5, h6 {
     inset 0 1px 0 rgba(255, 255, 255, 0.12),
     0 2px 6px rgba(0, 0, 0, 0.12);
   transition:
-    left 0.52s cubic-bezier(0.34, 1.85, 0.64, 1),
-    width 0.42s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.45s cubic-bezier(0.34, 1.85, 0.64, 1),
+    left 0.55s cubic-bezier(0.34, 2.35, 0.64, 1),
+    width 0.44s cubic-bezier(0.22, 1.45, 0.36, 1),
+    transform 0.48s cubic-bezier(0.34, 2.35, 0.64, 1),
     background-color 0.25s ease,
     box-shadow 0.25s ease;
 }
 
 .tab-indicator.hovered {
-  transform: scale(1.04);
+  transform: scale(1.06);
   background: rgba(255, 255, 255, 0.05);
   border-color: rgba(255, 255, 255, 0.12);
   box-shadow:
@@ -653,7 +653,33 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .tab-indicator.traveling {
-  transform: scaleY(0.91) scaleX(1.14);
+  transform: scaleY(0.78) scaleX(1.28);
+}
+
+@keyframes pillLandingBounce {
+  0% {
+    transform: scaleX(1.36) scaleY(0.72);
+  }
+  26% {
+    transform: scaleX(0.80) scaleY(1.24) rotate(2deg);
+  }
+  48% {
+    transform: scaleX(1.20) scaleY(0.85) rotate(-1.4deg);
+  }
+  68% {
+    transform: scaleX(0.92) scaleY(1.09) rotate(0.8deg);
+  }
+  85% {
+    transform: scaleX(1.05) scaleY(0.97) rotate(-0.3deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.tab-indicator.bouncing,
+.lg-switcher-pill.bouncing {
+  animation: pillLandingBounce 0.6s cubic-bezier(0.34, 2.35, 0.64, 1) both;
 }
 
 .light .tab-indicator {
@@ -666,7 +692,7 @@ h1, h2, h3, h4, h5, h6 {
 
 .tab-indicator.interacting {
   z-index: 999;
-  transform: scale(1.07);
+  transform: scale(1.09);
   background: rgba(255, 255, 255, 0.04);
   border-color: rgba(255, 255, 255, 0.15);
   box-shadow:
@@ -741,12 +767,28 @@ h1, h2, h3, h4, h5, h6 {
   width: 100%;
   max-width: 440px;
   height: 64px;
+  transition: max-width 0.44s cubic-bezier(0.34, 1.85, 0.64, 1),
+              height 0.40s cubic-bezier(0.34, 1.85, 0.64, 1),
+              transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
+
+#portal-mobile-liquid-nav.collapsed {
+  max-width: 320px;
+  height: 44px;
+}
+
 #portal-mobile-liquid-nav .ios26-nav-inner {
   width: 100%;
   justify-content: space-between;
   padding: 4px 6px;
+  transition: padding 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
+              height 0.40s cubic-bezier(0.34, 1.85, 0.64, 1);
 }
+
+#portal-mobile-liquid-nav.collapsed .ios26-nav-inner {
+  padding: 3px 6px;
+}
+
 #portal-mobile-liquid-nav .ios-item {
   flex: 1 1 0;
   min-width: 0;
@@ -756,6 +798,50 @@ h1, h2, h3, h4, h5, h6 {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  transition: height 0.40s cubic-bezier(0.34, 1.85, 0.64, 1),
+              padding 0.3s ease,
+              color 0.2s ease;
+}
+
+#portal-mobile-liquid-nav.collapsed .ios-item {
+  height: 38px;
+  padding: 0 2px;
+  gap: 0;
+}
+
+#portal-mobile-liquid-nav .ios-item span {
+  max-height: 20px;
+  opacity: 1;
+  transform: translateY(0);
+  transition: max-height 0.30s cubic-bezier(0.34, 1.56, 0.64, 1),
+              opacity 0.22s ease,
+              transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+#portal-mobile-liquid-nav.collapsed .ios-item span {
+  max-height: 0px;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  margin: 0;
+}
+
+#portal-mobile-liquid-nav .ios-item .ios-icon,
+#portal-mobile-liquid-nav .ios-item svg {
+  transition: transform 0.35s cubic-bezier(0.34, 1.85, 0.64, 1);
+}
+
+#portal-mobile-liquid-nav.collapsed .ios-item .ios-icon,
+#portal-mobile-liquid-nav.collapsed .ios-item svg {
+  transform: scale(1.08);
+}
+
+#portal-mobile-liquid-nav.collapsed .tab-indicator {
+  max-height: 38px;
+  top: 3px;
+  height: calc(100% - 6px);
 }
 
 .ios-item.active {
@@ -768,12 +854,20 @@ h1, h2, h3, h4, h5, h6 {
 
 .lg-switcher-wrap {
   display: inline-flex;
+  max-width: 100%;
   position: relative;
   border-radius: 999px;
   background: transparent;
-  overflow: visible;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
   z-index: 20;
   transition: transform 0.2s ease;
+}
+
+.lg-switcher-wrap::-webkit-scrollbar {
+  display: none;
 }
 
 .lg-switcher-wrap.engaged {
@@ -820,9 +914,9 @@ h1, h2, h3, h4, h5, h6 {
     inset 0 1px 0 rgba(255, 255, 255, 0.15),
     0 2px 6px rgba(0, 0, 0, 0.12);
   transition:
-    left 0.44s cubic-bezier(0.34, 1.85, 0.64, 1),
-    width 0.36s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.4s cubic-bezier(0.34, 1.85, 0.64, 1),
+    left 0.48s cubic-bezier(0.34, 2.35, 0.64, 1),
+    width 0.38s cubic-bezier(0.22, 1.45, 0.36, 1),
+    transform 0.44s cubic-bezier(0.34, 2.35, 0.64, 1),
     background-color 0.25s ease,
     box-shadow 0.25s ease;
 }
@@ -836,7 +930,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .lg-switcher-pill.hovered {
-  transform: scale(1.03);
+  transform: scale(1.05);
   background: rgba(255, 255, 255, 0.06);
 }
 
@@ -845,12 +939,12 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .lg-switcher-pill.traveling {
-  transform: scaleY(0.95) scaleX(1.06);
+  transform: scaleY(0.82) scaleX(1.24);
 }
 
 .lg-switcher-pill.interacting {
   z-index: 999;
-  transform: scale(1.06);
+  transform: scale(1.08);
   background: rgba(255, 255, 255, 0.05);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.25),
@@ -987,4 +1081,38 @@ h1, h2, h3, h4, h5, h6 {
   box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.95);
 }
 
+/* ── Global Viewport & Mobile Responsiveness Guards ── */
+html, body, #root {
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+}
 
+.table-responsive-container {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table-responsive-container::-webkit-scrollbar {
+  height: 4px;
+}
+
+.table-responsive-container::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.table-responsive-container::-webkit-scrollbar-thumb {
+  background: var(--border-strong, rgba(255, 255, 255, 0.15));
+  border-radius: 999px;
+}
+
+/* Mobile Touch Tap Highlight Removal */
+* {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* iOS Safe Area Padding Utilities */
+.safe-pb-dock {
+  padding-bottom: max(90px, calc(72px + env(safe-area-inset-bottom)));
+}

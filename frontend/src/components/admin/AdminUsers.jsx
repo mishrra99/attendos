@@ -212,7 +212,7 @@ export default function AdminUsers() {
 
       {/* Users Table Card */}
       <div className="liquid-glass-card overflow-x-auto">
-        <table className="w-full text-left">
+        <table className="w-full min-w-[640px] text-left">
           <thead>
             <tr className="border-b border-theme bg-slate-100/60 dark:bg-white/5">
               <th className="px-5 py-3 text-[10px] font-mono font-bold text-theme-tertiary uppercase tracking-widest">Organization / User</th>

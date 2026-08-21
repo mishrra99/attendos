@@ -21,7 +21,7 @@ export default function LiquidGlassPillSwitcher({
   activeIndexRef.current = activeIndex
 
   const DRAG_THRESHOLD = 3
-  const OVERSHOOT = 12
+  const OVERSHOOT = 24
 
   const getMetrics = useCallback(() => {
     const nav = innerRef.current
@@ -61,9 +61,8 @@ export default function LiquidGlassPillSwitcher({
       ind.style.transition = old
       return
     }
-    if (customDuration) {
-      ind.style.transition = `left ${customDuration}s cubic-bezier(0.34, 1.85, 0.64, 1), width ${customDuration * 0.85}s cubic-bezier(0.22, 1, 0.36, 1), transform 0.4s cubic-bezier(0.34, 1.85, 0.64, 1), background-color 0.25s ease, box-shadow 0.25s ease`
-    }
+    const dur = customDuration || 0.48
+    ind.style.transition = `left ${dur}s cubic-bezier(0.34, 2.35, 0.64, 1), width ${dur * 0.8}s cubic-bezier(0.22, 1.45, 0.36, 1), transform 0.44s cubic-bezier(0.34, 2.35, 0.64, 1), background-color 0.25s ease, box-shadow 0.25s ease`
     ind.style.left = `${left}px`
     ind.style.width = `${width}px`
   }, [])
@@ -118,6 +117,7 @@ export default function LiquidGlassPillSwitcher({
 
     function beginInteraction() {
       clearTimeout(finishTimer)
+      indicator.classList.remove('bouncing')
       indicator.classList.add('interacting')
       container.classList.add('engaged')
       enableGlass(indicator, () => ({ ...DEFAULT_SWITCHER_CONFIG, blur: 0, specularOpacity: 0.35, balancedSpecular: true }))
@@ -127,12 +127,13 @@ export default function LiquidGlassPillSwitcher({
       clearTimeout(finishTimer)
       finishTimer = setTimeout(() => {
         indicator.classList.remove('interacting')
+        indicator.classList.remove('bouncing')
         indicator.style.transform = ''
         indicator.style.transition = ''
         nav.classList.remove('dragging')
         container.classList.remove('engaged')
         removeGlass(indicator)
-      }, 400)
+      }, 500)
     }
 
     function dragMove(clientX) {
@@ -142,7 +143,7 @@ export default function LiquidGlassPillSwitcher({
       const now = performance.now()
       const dt = Math.max(1, now - lastPointerTime)
       const instantVx = (clientX - lastPointerX) / dt
-      velocityX = velocityX * 0.52 + instantVx * 0.48
+      velocityX = velocityX * 0.50 + instantVx * 0.50
       lastPointerX = clientX
       lastPointerTime = now
 
@@ -150,7 +151,7 @@ export default function LiquidGlassPillSwitcher({
       const nearestM = getItemMetrics(rawNearest)
       const distToCenter = localX - nearestM.center
       if (Math.abs(distToCenter) < 32) {
-        localX -= distToCenter * 0.30
+        localX -= distToCenter * 0.25
       }
 
       const w = pressWidth || getItemMetrics(activeIndexRef.current).width
@@ -162,13 +163,14 @@ export default function LiquidGlassPillSwitcher({
       indicator.style.left = `${left}px`
       indicator.style.width = `${w}px`
 
-      const speed = Math.min(Math.abs(velocityX) * 2.5, 1.4)
+      const speed = Math.min(Math.abs(velocityX) * 3.4, 2.2)
       const dir = Math.sign(velocityX) || 0
-      const stretchX = (1.06 + speed * 0.16).toFixed(3)
-      const squishY = (1.06 - speed * 0.10).toFixed(3)
-      const skewAngle = (-dir * speed * 4.0).toFixed(2)
+      const stretchX = (1.12 + speed * 0.36).toFixed(3)
+      const squishY = Math.max(0.68, (1.06 - speed * 0.22)).toFixed(3)
+      const skewAngle = (-dir * speed * 7.5).toFixed(2)
+      const tiltAngle = (dir * speed * 4.0).toFixed(2)
 
-      indicator.style.transform = `scale(${stretchX}, ${squishY}) skewX(${skewAngle}deg)`
+      indicator.style.transform = `scale(${stretchX}, ${squishY}) skewX(${skewAngle}deg) rotate(${tiltAngle}deg)`
 
       targetIndex = nearestIndex(localX)
     }
@@ -182,12 +184,16 @@ export default function LiquidGlassPillSwitcher({
 
     function finishSelection() {
       nav.classList.remove('dragging')
-      indicator.style.transition = ''
-      indicator.style.transform = ''
+      indicator.style.transition = 'left 0.48s cubic-bezier(0.34, 2.35, 0.64, 1), width 0.38s cubic-bezier(0.22, 1.45, 0.36, 1), transform 0.46s cubic-bezier(0.34, 2.35, 0.64, 1)'
+      indicator.style.transform = 'scale(1)'
+      indicator.classList.add('bouncing')
       if (onChange && items[targetIndex]) {
         onChange(items[targetIndex].id || items[targetIndex].value)
       }
-      snapToIndex(targetIndex, true)
+      snapToIndex(targetIndex, true, 0.48)
+      setTimeout(() => {
+        if (indicator) indicator.classList.remove('bouncing')
+      }, 550)
       endInteraction()
     }
 
@@ -219,9 +225,13 @@ export default function LiquidGlassPillSwitcher({
       if (e.pointerId !== pointerId) return
       clearPointerHandlers()
       nav.classList.remove('dragging')
-      indicator.style.transition = ''
-      indicator.style.transform = ''
-      snapToIndex(activeIndexRef.current, true)
+      indicator.style.transition = 'left 0.48s cubic-bezier(0.34, 2.35, 0.64, 1), transform 0.46s cubic-bezier(0.34, 2.35, 0.64, 1)'
+      indicator.style.transform = 'scale(1)'
+      indicator.classList.add('bouncing')
+      snapToIndex(activeIndexRef.current, true, 0.48)
+      setTimeout(() => {
+        if (indicator) indicator.classList.remove('bouncing')
+      }, 550)
       endInteraction()
       pointerId = null
       dragMode = false
@@ -279,14 +289,18 @@ export default function LiquidGlassPillSwitcher({
     if (prevActiveIndexRef.current !== activeIndex) {
       indicator.classList.add('traveling')
       const distance = Math.abs(activeIndex - prevActiveIndexRef.current)
-      const dynamicDuration = Math.min(0.55, Math.max(0.38, 0.35 + distance * 0.04))
+      const dynamicDuration = Math.min(0.58, Math.max(0.42, 0.38 + distance * 0.045))
 
       snapToIndex(activeIndex, true, dynamicDuration)
 
       const settleTimer = setTimeout(() => {
         indicator.classList.remove('traveling')
+        indicator.classList.add('bouncing')
         indicator.style.transition = ''
-      }, Math.round(dynamicDuration * 1000) + 40)
+        setTimeout(() => {
+          if (indicator) indicator.classList.remove('bouncing')
+        }, 550)
+      }, Math.round(dynamicDuration * 1000) - 30)
 
       prevActiveIndexRef.current = activeIndex
       return () => clearTimeout(settleTimer)
@@ -301,7 +315,19 @@ export default function LiquidGlassPillSwitcher({
       onChange(item.id || item.value)
     }
     const distance = Math.abs(idx - activeIndexRef.current)
-    const dynamicDuration = Math.min(0.55, Math.max(0.38, 0.35 + distance * 0.04))
+    const dynamicDuration = Math.min(0.58, Math.max(0.42, 0.38 + distance * 0.045))
+    if (indicatorRef.current) {
+      indicatorRef.current.classList.add('traveling')
+      setTimeout(() => {
+        if (indicatorRef.current) {
+          indicatorRef.current.classList.remove('traveling')
+          indicatorRef.current.classList.add('bouncing')
+          setTimeout(() => {
+            if (indicatorRef.current) indicatorRef.current.classList.remove('bouncing')
+          }, 550)
+        }
+      }, Math.round(dynamicDuration * 1000) - 30)
+    }
     snapToIndex(idx, true, dynamicDuration)
   }
 

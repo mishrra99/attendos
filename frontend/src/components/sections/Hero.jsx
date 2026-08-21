@@ -303,18 +303,18 @@ export default function Hero() {
             </div>
 
             {/* Architecture Highlights */}
-            <div className="mt-10 pt-8 border-t border-theme grid grid-cols-3 gap-4 max-w-lg">
+            <div className="mt-10 pt-8 border-t border-theme grid grid-cols-3 gap-2 sm:gap-4 max-w-lg">
               <div>
-                <div className="text-lg font-bold font-outfit text-theme-primary">AI Vision</div>
-                <div className="text-xs text-theme-tertiary">Sub-second Face Match</div>
+                <div className="text-sm sm:text-lg font-bold font-outfit text-theme-primary">AI Vision</div>
+                <div className="text-[10px] sm:text-xs text-theme-tertiary">Sub-second Match</div>
               </div>
               <div>
-                <div className="text-lg font-bold font-outfit text-theme-primary">Automated</div>
-                <div className="text-xs text-theme-tertiary">Cron Shift Deductions</div>
+                <div className="text-sm sm:text-lg font-bold font-outfit text-theme-primary">Automated</div>
+                <div className="text-[10px] sm:text-xs text-theme-tertiary">Cron Deductions</div>
               </div>
               <div>
-                <div className="text-lg font-bold font-outfit text-theme-primary">Zero Setup</div>
-                <div className="text-xs text-theme-tertiary">Web & Tablet Ready</div>
+                <div className="text-sm sm:text-lg font-bold font-outfit text-theme-primary">Zero Setup</div>
+                <div className="text-[10px] sm:text-xs text-theme-tertiary">Web & Tablet Ready</div>
               </div>
             </div>
           </motion.div>
