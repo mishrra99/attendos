@@ -150,6 +150,7 @@ export default function LiquidGlassNav({
     function endInteraction() {
       clearTimeout(finishTimer)
       finishTimer = setTimeout(() => {
+        resetIconRefraction()
         indicator.classList.remove('interacting')
         indicator.classList.remove('bouncing')
         indicator.style.transform = ''
@@ -193,7 +194,63 @@ export default function LiquidGlassNav({
 
       indicator.style.transform = `scale(${stretchX}, ${squishY}) skewX(${skewAngle}deg) rotate(${tiltAngle}deg)`
 
+      // Live optical lens refraction and magnification on underlying icons
+      const pillCenter = left + w / 2
+      buttons.forEach((btn, i) => {
+        const m = getItemMetrics(i)
+        const dist = Math.abs(pillCenter - m.center)
+        const pillRadius = w * 0.70
+        const icon = btn.querySelector('.ios-icon') || btn.querySelector('svg')
+        const label = btn.querySelector('span')
+
+        if (dist < pillRadius) {
+          const normDist = dist / pillRadius
+          const lensBulge = (1 + (1 - normDist) * 0.28).toFixed(3)
+          const lensDisplace = (((pillCenter - m.center) / pillRadius) * 8.0).toFixed(2)
+          const lensRotate = (((pillCenter - m.center) / pillRadius) * 10).toFixed(2)
+
+          if (icon) {
+            icon.style.transform = `scale(${lensBulge}) translateX(${-lensDisplace}px) rotate(${-lensRotate}deg)`
+            icon.style.filter = `drop-shadow(0 0 10px rgba(0, 240, 255, 0.9)) brightness(1.35) contrast(1.15)`
+            icon.style.transition = 'none'
+          }
+          if (label) {
+            label.style.transform = `scale(${lensBulge}) translateX(${-lensDisplace * 0.5}px)`
+            label.style.filter = `brightness(1.25)`
+            label.style.transition = 'none'
+          }
+        } else {
+          if (icon && icon.style.transform) {
+            icon.style.transform = ''
+            icon.style.filter = ''
+            icon.style.transition = 'transform 0.3s ease, filter 0.3s ease'
+          }
+          if (label && label.style.transform) {
+            label.style.transform = ''
+            label.style.filter = ''
+            label.style.transition = 'transform 0.3s ease'
+          }
+        }
+      })
+
       targetIndex = nearestIndex(localX)
+    }
+
+    function resetIconRefraction() {
+      buttons.forEach((btn) => {
+        const icon = btn.querySelector('.ios-icon') || btn.querySelector('svg')
+        const label = btn.querySelector('span')
+        if (icon) {
+          icon.style.transform = ''
+          icon.style.filter = ''
+          icon.style.transition = 'transform 0.45s cubic-bezier(0.34, 1.85, 0.64, 1), filter 0.35s ease'
+        }
+        if (label) {
+          label.style.transform = ''
+          label.style.filter = ''
+          label.style.transition = 'transform 0.45s cubic-bezier(0.34, 1.85, 0.64, 1)'
+        }
+      })
     }
 
     function clearPointerHandlers() {
@@ -205,6 +262,7 @@ export default function LiquidGlassNav({
 
     function finishSelection() {
       nav.classList.remove('dragging')
+      resetIconRefraction()
       indicator.style.transition = 'left 0.52s cubic-bezier(0.34, 2.35, 0.64, 1), width 0.40s cubic-bezier(0.22, 1.45, 0.36, 1), transform 0.50s cubic-bezier(0.34, 2.35, 0.64, 1)'
       indicator.style.transform = 'scale(1)'
       indicator.classList.add('bouncing')
@@ -249,6 +307,7 @@ export default function LiquidGlassNav({
       if (pointerId !== null && e.pointerId !== pointerId) return
       clearPointerHandlers()
       nav.classList.remove('dragging')
+      resetIconRefraction()
       indicator.style.transition = 'left 0.52s cubic-bezier(0.34, 2.35, 0.64, 1), transform 0.50s cubic-bezier(0.34, 2.35, 0.64, 1)'
       indicator.style.transform = 'scale(1)'
       indicator.classList.add('bouncing')

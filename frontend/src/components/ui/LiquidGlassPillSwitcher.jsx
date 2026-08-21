@@ -137,6 +137,7 @@ export default function LiquidGlassPillSwitcher({
       finishTimer = setTimeout(() => {
         indicator.classList.remove('interacting')
         indicator.classList.remove('bouncing')
+        resetButtonRefraction()
         indicator.style.transform = ''
         indicator.style.transition = ''
         nav.classList.remove('dragging')
@@ -181,7 +182,45 @@ export default function LiquidGlassPillSwitcher({
 
       indicator.style.transform = `scale(${stretchX}, ${squishY}) skewX(${skewAngle}deg) rotate(${tiltAngle}deg)`
 
+      // Live optical lens refraction and magnification on underlying labels
+      const pillCenter = left + w / 2
+      buttons.forEach((btn, i) => {
+        const m = getItemMetrics(i)
+        const dist = Math.abs(pillCenter - m.center)
+        const pillRadius = w * 0.70
+        const content = btn.querySelector('span') || btn
+
+        if (dist < pillRadius) {
+          const normDist = dist / pillRadius
+          const lensBulge = (1 + (1 - normDist) * 0.22).toFixed(3)
+          const lensDisplace = (((pillCenter - m.center) / pillRadius) * 6.0).toFixed(2)
+          
+          if (content && content !== btn) {
+            content.style.transform = `scale(${lensBulge}) translateX(${-lensDisplace}px)`
+            content.style.filter = `drop-shadow(0 0 8px rgba(99, 102, 241, 0.8)) brightness(1.25)`
+            content.style.transition = 'none'
+          }
+        } else {
+          if (content && content !== btn && content.style.transform) {
+            content.style.transform = ''
+            content.style.filter = ''
+            content.style.transition = 'transform 0.3s ease, filter 0.3s ease'
+          }
+        }
+      })
+
       targetIndex = nearestIndex(localX)
+    }
+
+    function resetButtonRefraction() {
+      buttons.forEach((btn) => {
+        const content = btn.querySelector('span')
+        if (content) {
+          content.style.transform = ''
+          content.style.filter = ''
+          content.style.transition = 'transform 0.45s cubic-bezier(0.34, 1.85, 0.64, 1), filter 0.35s ease'
+        }
+      })
     }
 
     function clearPointerHandlers() {
@@ -193,6 +232,7 @@ export default function LiquidGlassPillSwitcher({
 
     function finishSelection() {
       nav.classList.remove('dragging')
+      resetButtonRefraction()
       indicator.style.transition = 'left 0.48s cubic-bezier(0.34, 2.35, 0.64, 1), width 0.38s cubic-bezier(0.22, 1.45, 0.36, 1), transform 0.46s cubic-bezier(0.34, 2.35, 0.64, 1)'
       indicator.style.transform = 'scale(1)'
       indicator.classList.add('bouncing')
@@ -234,6 +274,7 @@ export default function LiquidGlassPillSwitcher({
       if (e.pointerId !== pointerId) return
       clearPointerHandlers()
       nav.classList.remove('dragging')
+      resetButtonRefraction()
       indicator.style.transition = 'left 0.48s cubic-bezier(0.34, 2.35, 0.64, 1), transform 0.46s cubic-bezier(0.34, 2.35, 0.64, 1)'
       indicator.style.transform = 'scale(1)'
       indicator.classList.add('bouncing')
