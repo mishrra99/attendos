@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { 
@@ -70,7 +70,13 @@ export default function Navbar() {
       }
     }
 
+    const handleUserInterrupt = () => {
+      isProgrammaticScrollRef.current = false
+    }
+
     window.addEventListener('scroll', handleScroll, { passive: true })
+    window.addEventListener('wheel', handleUserInterrupt, { passive: true })
+    window.addEventListener('touchmove', handleUserInterrupt, { passive: true })
     loadUser()
 
     window.addEventListener('user-updated', loadUser)
@@ -78,6 +84,8 @@ export default function Navbar() {
     
     return () => {
       window.removeEventListener('scroll', handleScroll)
+      window.removeEventListener('wheel', handleUserInterrupt)
+      window.removeEventListener('touchmove', handleUserInterrupt)
       window.removeEventListener('user-updated', loadUser)
       window.removeEventListener('storage', loadUser)
       clearTimeout(scrollTimeoutRef.current)
@@ -94,14 +102,14 @@ export default function Navbar() {
     }
   }, [location.hash])
 
-  const handleSelectNav = (item) => {
+  const handleSelectNav = useCallback((item) => {
     setActiveId(item.id)
     isProgrammaticScrollRef.current = true
     clearTimeout(scrollTimeoutRef.current)
     scrollTimeoutRef.current = setTimeout(() => {
       isProgrammaticScrollRef.current = false
-    }, 950)
-  }
+    }, 1800)
+  }, [])
 
   const handleLogout = () => {
     authStorage.clear()

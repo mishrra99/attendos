@@ -618,53 +618,56 @@ h1, h2, h3, h4, h5, h6 {
   max-height: 60px;
   width: 78px;
   border-radius: 999px;
-  z-index: 6;
+  z-index: 1;
   pointer-events: none;
   transform-origin: center center;
   will-change: left, width, transform;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%);
+  backdrop-filter: blur(14px) saturate(1.8);
+  -webkit-backdrop-filter: blur(14px) saturate(1.8);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 2px 6px rgba(0, 0, 0, 0.12);
+    inset 0 1px 1px rgba(255, 255, 255, 0.35),
+    0 2px 12px rgba(0, 240, 255, 0.18),
+    0 4px 16px rgba(0, 0, 0, 0.35);
   transition:
-    left 0.48s cubic-bezier(0.34, 1.25, 0.64, 1),
-    width 0.38s cubic-bezier(0.22, 1.15, 0.36, 1),
-    transform 0.40s cubic-bezier(0.34, 1.25, 0.64, 1),
-    background-color 0.25s ease,
+    left 0.52s cubic-bezier(0.25, 1, 0.35, 1),
+    width 0.42s cubic-bezier(0.22, 1.15, 0.36, 1),
+    transform 0.40s cubic-bezier(0.25, 1, 0.35, 1),
+    background 0.25s ease,
+    border-color 0.25s ease,
     box-shadow 0.25s ease;
 }
 
 .tab-indicator.hovered {
-  transform: scale(1.06);
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.12);
+  transform: scale(1.04);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.06) 100%);
+  border-color: rgba(255, 255, 255, 0.25);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.20),
-    0 2px 8px rgba(0, 0, 0, 0.15);
-}
-
-.light .tab-indicator.hovered {
-  background: rgba(255, 255, 255, 0.25);
-  border-color: rgba(255, 255, 255, 0.85);
-  box-shadow:
-    inset 0 1.5px 2px rgba(255, 255, 255, 1),
-    0 4px 12px rgba(148, 160, 181, 0.2);
+    inset 0 1px 1px rgba(255, 255, 255, 0.45),
+    0 4px 16px rgba(0, 240, 255, 0.25),
+    0 4px 16px rgba(0, 0, 0, 0.40);
 }
 
 .tab-indicator.traveling {
-  transform: scaleY(0.92) scaleX(1.08);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.20) 0%, rgba(0, 240, 255, 0.12) 100%);
+  border-color: rgba(0, 240, 255, 0.50);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.70),
+    0 0 24px rgba(0, 240, 255, 0.45),
+    0 4px 16px rgba(0, 0, 0, 0.50);
+  transform: scaleY(0.94) scaleX(1.06);
 }
 
 @keyframes pillLandingBounce {
   0% {
-    transform: scaleX(1.12) scaleY(0.90);
+    transform: scaleX(1.06) scaleY(0.94);
   }
-  30% {
-    transform: scaleX(0.95) scaleY(1.04) rotate(0.8deg);
+  45% {
+    transform: scaleX(0.98) scaleY(1.02);
   }
-  60% {
-    transform: scaleX(1.03) scaleY(0.98) rotate(-0.4deg);
+  75% {
+    transform: scaleX(1.01) scaleY(0.99);
   }
   100% {
     transform: scale(1) rotate(0deg);
@@ -673,15 +676,36 @@ h1, h2, h3, h4, h5, h6 {
 
 .tab-indicator.bouncing,
 .lg-switcher-pill.bouncing {
-  animation: pillLandingBounce 0.42s cubic-bezier(0.34, 1.25, 0.64, 1) both;
+  animation: pillLandingBounce 0.38s cubic-bezier(0.25, 1, 0.35, 1) both;
 }
 
 .light .tab-indicator {
-  background: rgba(255, 255, 255, 0.18);
-  border: 1px solid rgba(255, 255, 255, 0.65);
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.95);
   box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.8),
-    0 2px 8px rgba(148, 160, 181, 0.15);
+    inset 0 1.5px 2px rgba(255, 255, 255, 1),
+    0 4px 14px rgba(79, 70, 229, 0.16),
+    0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.light .tab-indicator.hovered {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: #FFFFFF;
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 1),
+    0 6px 18px rgba(79, 70, 229, 0.22);
+}
+
+.light .tab-indicator.traveling {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(79, 70, 229, 0.40);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 1),
+    0 6px 20px rgba(79, 70, 229, 0.30),
+    0 2px 6px rgba(0, 0, 0, 0.10);
+  transform: scaleY(0.94) scaleX(1.06);
 }
 
 .tab-indicator.interacting,
@@ -723,7 +747,7 @@ h1, h2, h3, h4, h5, h6 {
   font-weight: 600;
   font-size: 11px;
   letter-spacing: 0.01em;
-  transition: color 0.2s ease;
+  transition: color 0.25s ease;
   white-space: nowrap;
 }
 
@@ -743,6 +767,17 @@ h1, h2, h3, h4, h5, h6 {
   color: var(--accent-primary, #00F0FF);
 }
 
+.ios-item.active {
+  color: #FFFFFF;
+  font-weight: 700;
+  text-shadow: 0 0 12px rgba(0, 240, 255, 0.6);
+}
+
+.ios-item.active .ios-icon {
+  color: var(--accent-primary, #00F0FF);
+  filter: drop-shadow(0 0 8px rgba(0, 240, 255, 0.75));
+}
+
 .light .ios-item:hover {
   color: #4F46E5;
 }
@@ -750,6 +785,12 @@ h1, h2, h3, h4, h5, h6 {
 .light .ios-item.active {
   color: var(--accent-indigo, #4F46E5);
   font-weight: 700;
+  text-shadow: none;
+}
+
+.light .ios-item.active .ios-icon {
+  color: var(--accent-indigo, #4F46E5);
+  filter: none;
 }
 
 /* ── Portal Mobile Bottom Liquid Glass Nav ── */

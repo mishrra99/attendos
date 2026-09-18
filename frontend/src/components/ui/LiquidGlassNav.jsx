@@ -15,7 +15,15 @@ export default function LiquidGlassNav({
   const indicatorRef = useRef(null)
   const itemRefs = useRef([])
   const prevActiveIndexRef = useRef(0)
+  const settleTimerRef = useRef(null)
+  const hasMountedRef = useRef(false)
+  const prevCollapsedRef = useRef(collapsed)
   const [isHovered, setIsHovered] = useState(false)
+
+  const onSelectRef = useRef(onSelect)
+  useEffect(() => {
+    onSelectRef.current = onSelect
+  }, [onSelect])
 
   const activeIndex = Math.max(0, items.findIndex(item => item.id === activeId || item.path === activeId))
   const activeIndexRef = useRef(activeIndex)
@@ -34,20 +42,14 @@ export default function LiquidGlassNav({
   }, [])
 
   const getItemMetrics = useCallback((idx) => {
-    const { navRect, scale } = getNavMetrics()
     const btn = itemRefs.current[idx]
-    if (!btn) return { left: 4, width: 80, center: 44, top: 0 }
-    const ir = btn.getBoundingClientRect()
-    const rawLeft = (ir.left - navRect.left) * scale
-    const rawWidth = ir.width * scale
-    
-    // Clamp neatly inside the capsule bounds so it never overflows
-    const navW = navInnerRef.current ? navInnerRef.current.clientWidth : navRect.width
-    const left = Math.max(4, Math.min(navW - rawWidth - 4, rawLeft))
-    const width = Math.min(navW - 8, rawWidth)
-
-    return { left, width, center: left + width / 2, top: ir.top - navRect.top }
-  }, [getNavMetrics])
+    if (!btn || btn.offsetWidth === 0) {
+      return { left: 6, width: 78, center: 45, top: 4 }
+    }
+    const left = btn.offsetLeft
+    const width = btn.offsetWidth
+    return { left, width, center: left + width / 2, top: btn.offsetTop }
+  }, [])
 
   const setGlow = useCallback((clientX, clientY, alpha) => {
     const nav = navInnerRef.current
@@ -65,16 +67,14 @@ export default function LiquidGlassNav({
     const ind = indicatorRef.current
     if (!ind) return
     if (!animate) {
-      const old = ind.style.transition
       ind.style.transition = 'none'
       ind.style.left = `${left}px`
       ind.style.width = `${width}px`
-      ind.offsetWidth // force layout reflow
-      ind.style.transition = old
+      void ind.offsetWidth // force layout reflow
       return
     }
-    const dur = customDuration || 0.48
-    ind.style.transition = `left ${dur}s cubic-bezier(0.34, 1.25, 0.64, 1), width ${dur * 0.8}s cubic-bezier(0.22, 1.15, 0.36, 1), transform 0.40s cubic-bezier(0.34, 1.25, 0.64, 1), background-color 0.25s ease, box-shadow 0.25s ease`
+    const dur = customDuration || 0.55
+    ind.style.transition = `left ${dur}s cubic-bezier(0.25, 1, 0.35, 1), width ${dur * 0.85}s cubic-bezier(0.22, 1.15, 0.36, 1), transform ${Math.min(dur * 0.75, 0.5)}s cubic-bezier(0.25, 1, 0.35, 1), background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease`
     ind.style.left = `${left}px`
     ind.style.width = `${width}px`
   }, [])
@@ -263,16 +263,16 @@ export default function LiquidGlassNav({
     function finishSelection() {
       nav.classList.remove('dragging')
       resetIconRefraction()
-      indicator.style.transition = 'left 0.46s cubic-bezier(0.34, 1.25, 0.64, 1), width 0.38s cubic-bezier(0.22, 1.15, 0.36, 1), transform 0.40s cubic-bezier(0.34, 1.25, 0.64, 1)'
+      indicator.style.transition = 'left 0.46s cubic-bezier(0.25, 1, 0.35, 1), width 0.38s cubic-bezier(0.22, 1.15, 0.36, 1), transform 0.40s cubic-bezier(0.25, 1, 0.35, 1)'
       indicator.style.transform = 'scale(1)'
       indicator.classList.add('bouncing')
-      if (onSelect && items[targetIndex]) {
-        onSelect(items[targetIndex])
+      if (onSelectRef.current && items[targetIndex]) {
+        onSelectRef.current(items[targetIndex])
       }
-      snapToIndex(targetIndex, true, 0.52)
+      snapToIndex(targetIndex, true, 0.46)
       setTimeout(() => {
         if (indicator) indicator.classList.remove('bouncing')
-      }, 600)
+      }, 400)
       endInteraction()
     }
 
@@ -284,6 +284,7 @@ export default function LiquidGlassNav({
         dragMode = true
         nav.classList.add('dragging')
         indicator.style.transition = 'none'
+        beginInteraction(e.clientX, e.clientY)
       }
 
       if (dragMode) {
@@ -298,7 +299,11 @@ export default function LiquidGlassNav({
     function onPointerUp(e) {
       if (pointerId !== null && e.pointerId !== pointerId) return
       clearPointerHandlers()
-      finishSelection()
+      if (dragMode) {
+        finishSelection()
+      } else {
+        endInteraction()
+      }
       pointerId = null
       dragMode = false
     }
@@ -306,16 +311,18 @@ export default function LiquidGlassNav({
     function onPointerCancel(e) {
       if (pointerId !== null && e.pointerId !== pointerId) return
       clearPointerHandlers()
-      nav.classList.remove('dragging')
-      resetIconRefraction()
-      indicator.style.transition = 'left 0.46s cubic-bezier(0.34, 1.25, 0.64, 1), transform 0.40s cubic-bezier(0.34, 1.25, 0.64, 1)'
-      indicator.style.transform = 'scale(1)'
-      indicator.classList.add('bouncing')
-      snapToIndex(activeIndexRef.current, true, 0.52)
-      setTimeout(() => {
-        if (indicator) indicator.classList.remove('bouncing')
-      }, 600)
-      endInteraction()
+      if (dragMode) {
+        nav.classList.remove('dragging')
+        resetIconRefraction()
+        indicator.style.transition = 'left 0.46s cubic-bezier(0.25, 1, 0.35, 1), transform 0.40s cubic-bezier(0.25, 1, 0.35, 1)'
+        indicator.style.transform = 'scale(1)'
+        indicator.classList.add('bouncing')
+        snapToIndex(activeIndexRef.current, true, 0.46)
+        setTimeout(() => {
+          if (indicator) indicator.classList.remove('bouncing')
+        }, 400)
+        endInteraction()
+      }
       pointerId = null
       dragMode = false
     }
@@ -331,8 +338,6 @@ export default function LiquidGlassNav({
       lastPointerTime = performance.now()
       velocityX = 0
       pressWidth = getItemMetrics(idx).width
-
-      beginInteraction(e.clientX, e.clientY)
 
       window.addEventListener('pointermove', onPointerMove, { passive: true })
       window.addEventListener('pointerup', onPointerUp, { passive: true })
@@ -361,13 +366,17 @@ export default function LiquidGlassNav({
     }
     nav.addEventListener('pointerdown', onNavDown)
 
-    const initialTimer = setTimeout(() => snapToIndex(activeIndexRef.current, false), 40)
+    // Initial mount calibration (only once on initial load)
+    const initialTimer = setTimeout(() => {
+      snapToIndex(activeIndexRef.current, false)
+    }, 60)
     const handleResize = () => snapToIndex(activeIndexRef.current, false)
     window.addEventListener('resize', handleResize)
 
     return () => {
       clearTimeout(initialTimer)
       clearTimeout(finishTimer)
+      clearTimeout(settleTimerRef.current)
       clearPointerHandlers()
       window.removeEventListener('resize', handleResize)
       nav.removeEventListener('pointerdown', onNavDown)
@@ -375,49 +384,40 @@ export default function LiquidGlassNav({
       removeGlass(navWrap)
       removeGlass(indicator)
     }
-  }, [items, onSelect, getItemMetrics, getNavMetrics, setGlow, snapToIndex])
+  }, [items.length, getItemMetrics, getNavMetrics, setGlow, snapToIndex])
 
-  // Smooth liquid spring transition on scroll / programmatic activeId changes
+  // Smooth liquid spring transition when activeIndex changes (e.g. via scroll spy)
   useEffect(() => {
     const indicator = indicatorRef.current
-    const nav = navInnerRef.current
-    if (!indicator || !nav) return
+    if (!indicator) return
 
     if (prevActiveIndexRef.current !== activeIndex) {
-      // Trigger liquid traveling deformation & bounce
-      indicator.classList.add('traveling')
-      
-      // Calculate travel distance across tabs
+      // Calculate travel distance across tabs with graceful, visible pacing
       const distance = Math.abs(activeIndex - prevActiveIndexRef.current)
-      const dynamicDuration = Math.min(0.72, Math.max(0.48, 0.44 + distance * 0.045))
+      const dynamicDuration = Math.min(0.78, Math.max(0.48, 0.44 + distance * 0.042))
 
-      // Update ambient cursor glow to target tab center
-      const m = getItemMetrics(activeIndex)
-      const navRect = nav.getBoundingClientRect()
-      const glowX = navRect.left + m.center
-      const glowY = navRect.top + navRect.height / 2
-      setGlow(glowX, glowY, 0.22)
+      // Trigger liquid traveling deformation
+      indicator.classList.remove('bouncing')
+      indicator.classList.add('traveling')
 
       // Smoothly animate indicator position with distance-scaled spring
       snapToIndex(activeIndex, true, dynamicDuration)
 
-      // Settle liquid deformation with bouncy landing after transition completes
-      const settleTimer = setTimeout(() => {
-        indicator.classList.remove('traveling')
-        indicator.classList.add('bouncing')
-        indicator.style.transition = ''
-        setGlow(glowX, glowY, 0)
-        setTimeout(() => {
-          if (indicator) indicator.classList.remove('bouncing')
-        }, 580)
-      }, Math.round(dynamicDuration * 1000) - 30)
+      clearTimeout(settleTimerRef.current)
+      settleTimerRef.current = setTimeout(() => {
+        if (indicator) {
+          indicator.classList.remove('traveling')
+          indicator.classList.add('bouncing')
+          setTimeout(() => {
+            if (indicator) indicator.classList.remove('bouncing')
+          }, 350)
+        }
+      }, Math.round(dynamicDuration * 1000) - 20)
 
       prevActiveIndexRef.current = activeIndex
-      return () => clearTimeout(settleTimer)
-    } else {
-      snapToIndex(activeIndex, false)
+      return () => clearTimeout(settleTimerRef.current)
     }
-  }, [activeIndex, getItemMetrics, setGlow, snapToIndex])
+  }, [activeIndex, snapToIndex])
 
   // Smooth Click Navigation with Animated Scroll & Distance-Scaled Cross-Bar Glide
   const handleItemClick = (e, item, idx) => {
@@ -440,40 +440,51 @@ export default function LiquidGlassNav({
       }
     }
 
-    if (onSelect) {
-      onSelect(item)
-    }
+    // Instantly initiate the smooth cross-bar glide
+    const prevIdx = activeIndexRef.current
+    if (prevIdx !== idx) {
+      const distance = Math.abs(idx - prevIdx)
+      const dynamicDuration = Math.min(0.78, Math.max(0.48, 0.44 + distance * 0.042))
+      const indicator = indicatorRef.current
+      if (indicator) {
+        indicator.classList.remove('bouncing')
+        indicator.classList.add('traveling')
+      }
+      snapToIndex(idx, true, dynamicDuration)
+      prevActiveIndexRef.current = idx
+      activeIndexRef.current = idx
 
-    // Distance-scaled smooth glide duration with bouncy spring
-    const distance = Math.abs(idx - activeIndexRef.current)
-    const dynamicDuration = Math.min(0.75, Math.max(0.48, 0.44 + distance * 0.045))
-
-    if (indicatorRef.current) {
-      indicatorRef.current.classList.add('traveling')
-      setTimeout(() => {
-        if (indicatorRef.current) {
-          indicatorRef.current.classList.remove('traveling')
-          indicatorRef.current.classList.add('bouncing')
-          indicatorRef.current.style.transition = ''
+      clearTimeout(settleTimerRef.current)
+      settleTimerRef.current = setTimeout(() => {
+        if (indicator) {
+          indicator.classList.remove('traveling')
+          indicator.classList.add('bouncing')
           setTimeout(() => {
-            if (indicatorRef.current) indicatorRef.current.classList.remove('bouncing')
-          }, 580)
+            if (indicator) indicator.classList.remove('bouncing')
+          }, 350)
         }
-      }, Math.round(dynamicDuration * 1000) - 30)
+      }, Math.round(dynamicDuration * 1000) - 20)
     }
-    
-    snapToIndex(idx, true, dynamicDuration)
+
+    if (onSelectRef.current) {
+      onSelectRef.current(item)
+    }
   }
 
   // Auto recalibrate indicator pill geometry when collapsed state toggles
   useEffect(() => {
-    const t1 = setTimeout(() => snapToIndex(activeIndexRef.current, true, 0.40), 20)
-    const t2 = setTimeout(() => snapToIndex(activeIndexRef.current, true, 0.35), 180)
-    const t3 = setTimeout(() => snapToIndex(activeIndexRef.current, false), 420)
-    return () => {
-      clearTimeout(t1)
-      clearTimeout(t2)
-      clearTimeout(t3)
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true
+      return
+    }
+    if (prevCollapsedRef.current !== collapsed) {
+      prevCollapsedRef.current = collapsed
+      const t1 = setTimeout(() => snapToIndex(activeIndexRef.current, true, 0.40), 20)
+      const t2 = setTimeout(() => snapToIndex(activeIndexRef.current, false), 420)
+      return () => {
+        clearTimeout(t1)
+        clearTimeout(t2)
+      }
     }
   }, [collapsed, snapToIndex])
 
