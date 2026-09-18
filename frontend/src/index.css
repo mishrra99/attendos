@@ -841,20 +841,17 @@ h1, h2, h3, h4, h5, h6 {
   width: 100%;
   max-width: 440px;
   height: 64px;
-  border-radius: 32px;
   transition: max-width 0.44s cubic-bezier(0.25, 1, 0.35, 1),
               height 0.40s cubic-bezier(0.25, 1, 0.35, 1),
-              border-radius 0.40s cubic-bezier(0.25, 1, 0.35, 1),
               transform 0.35s cubic-bezier(0.25, 1, 0.35, 1);
 }
 
 #portal-mobile-liquid-nav.collapsed {
-  max-width: 290px;
-  height: 48px;
-  border-radius: 24px;
+  max-width: 320px;
+  height: 44px;
 }
 
-/* Expanded State: .regular Liquid Glass (Frosted refraction, deep tint) */
+/* Dark Mode Dock Shell — High Contrast Deep Glass */
 #portal-mobile-liquid-nav .ios26-nav-inner,
 .portal-mobile-dock-dark #portal-mobile-liquid-nav .ios26-nav-inner,
 #portal-mobile-liquid-nav.dark-dock .ios26-nav-inner,
@@ -869,12 +866,11 @@ h1, h2, h3, h4, h5, h6 {
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
   transition: padding 0.35s cubic-bezier(0.25, 1, 0.35, 1),
               height 0.40s cubic-bezier(0.25, 1, 0.35, 1),
-              background 0.35s cubic-bezier(0.25, 1, 0.35, 1),
-              border-color 0.35s cubic-bezier(0.25, 1, 0.35, 1),
-              box-shadow 0.35s cubic-bezier(0.25, 1, 0.35, 1);
+              background 0.3s ease,
+              border-color 0.3s ease;
 }
 
-/* Light Mode Dock Shell (Expanded State) */
+/* Light Mode Dock Shell (Only when explicitly in light mode) */
 .portal-mobile-dock-light #portal-mobile-liquid-nav .ios26-nav-inner,
 #portal-mobile-liquid-nav.light-dock .ios26-nav-inner {
   background: rgba(255, 255, 255, 0.90) !important;
@@ -884,27 +880,8 @@ h1, h2, h3, h4, h5, h6 {
   box-shadow: 0 12px 36px rgba(91, 94, 244, 0.12), inset 0 1px 0 rgba(255, 255, 255, 1) !important;
 }
 
-/* Collapsed State: .clear High-Contrast Glass (Crystal transmission, sharpened specular rim) */
-#portal-mobile-liquid-nav.collapsed .ios26-nav-inner,
-.portal-mobile-dock-dark #portal-mobile-liquid-nav.collapsed .ios26-nav-inner,
-#portal-mobile-liquid-nav.collapsed.dark-dock .ios26-nav-inner,
-.dark #portal-mobile-liquid-nav.collapsed .ios26-nav-inner {
-  background: rgba(10, 14, 26, 0.78) !important;
-  backdrop-filter: blur(32px) saturate(2.2) !important;
-  -webkit-backdrop-filter: blur(32px) saturate(2.2) !important;
-  border: 1.5px solid rgba(255, 255, 255, 0.22) !important;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
-  padding: 2px 6px;
-}
-
-.portal-mobile-dock-light #portal-mobile-liquid-nav.collapsed .ios26-nav-inner,
-#portal-mobile-liquid-nav.collapsed.light-dock .ios26-nav-inner {
-  background: rgba(255, 255, 255, 0.82) !important;
-  backdrop-filter: blur(32px) saturate(2.0) !important;
-  -webkit-backdrop-filter: blur(32px) saturate(2.0) !important;
-  border: 1.5px solid rgba(255, 255, 255, 1) !important;
-  box-shadow: 0 16px 40px rgba(91, 94, 244, 0.18), inset 0 1px 0 rgba(255, 255, 255, 1) !important;
-  padding: 2px 6px;
+#portal-mobile-liquid-nav.collapsed .ios26-nav-inner {
+  padding: 3px 6px;
 }
 
 /* Active Pill Indicator (Dark Mode Resting) */
@@ -960,16 +937,15 @@ h1, h2, h3, h4, h5, h6 {
   box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.85), 0 6px 24px rgba(0, 0, 0, 0.45) !important;
 }
 
-/* Items in Dark Mode - HIG 44x44pt Touch Target Constraint Guaranteed */
+/* Items in Dark Mode */
 #portal-mobile-liquid-nav .ios-item,
 .portal-mobile-dock-dark #portal-mobile-liquid-nav .ios-item,
 #portal-mobile-liquid-nav.dark-dock .ios-item,
 .dark #portal-mobile-liquid-nav .ios-item {
   flex: 1 1 0;
-  min-width: 44px;
-  min-height: 44px;
-  height: 56px;
+  min-width: 0;
   padding: 0 4px;
+  height: 56px;
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
@@ -977,7 +953,6 @@ h1, h2, h3, h4, h5, h6 {
   color: #94a3b8 !important;
   text-shadow: none;
   transition: height 0.40s cubic-bezier(0.25, 1, 0.35, 1),
-              min-width 0.40s cubic-bezier(0.25, 1, 0.35, 1),
               padding 0.3s ease,
               color 0.2s ease;
 }
@@ -1024,8 +999,6 @@ h1, h2, h3, h4, h5, h6 {
 /* Items in Light Mode */
 .portal-mobile-dock-light #portal-mobile-liquid-nav .ios-item,
 #portal-mobile-liquid-nav.light-dock .ios-item {
-  min-width: 44px;
-  min-height: 44px;
   color: #64748b !important;
 }
 
@@ -1055,33 +1028,27 @@ h1, h2, h3, h4, h5, h6 {
   filter: drop-shadow(0 0 6px rgba(79, 70, 229, 0.3)) !important;
 }
 
-/* Collapsed Items: strict 44x44pt touch targets retained */
 #portal-mobile-liquid-nav.collapsed .ios-item {
-  height: 44px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 4px;
+  height: 38px;
+  padding: 0 2px;
   gap: 0;
 }
 
-/* SwiftUI .move(edge: .trailing) Text Label Slide-Fade Transition */
 #portal-mobile-liquid-nav .ios-item span {
-  display: inline-block;
-  max-width: 80px;
+  max-height: 20px;
   opacity: 1;
-  transform: translateX(0);
-  transition: max-width 0.38s cubic-bezier(0.25, 1, 0.35, 1),
-              opacity 0.24s ease,
-              transform 0.32s cubic-bezier(0.25, 1, 0.35, 1),
-              margin 0.30s ease;
+  transform: translateY(0);
+  transition: max-height 0.30s cubic-bezier(0.25, 1, 0.35, 1),
+              opacity 0.22s ease,
+              transform 0.26s cubic-bezier(0.25, 1, 0.35, 1);
   overflow: hidden;
   white-space: nowrap;
 }
 
 #portal-mobile-liquid-nav.collapsed .ios-item span {
-  max-width: 0px;
+  max-height: 0px;
   opacity: 0;
-  transform: translateX(8px);
+  transform: translateY(6px);
   pointer-events: none;
   margin: 0;
 }
@@ -1096,12 +1063,10 @@ h1, h2, h3, h4, h5, h6 {
   transform: scale(1.08);
 }
 
-/* Collapsed Indicator Pill: Conforms to 48pt dock geometry */
 #portal-mobile-liquid-nav.collapsed .tab-indicator {
-  height: 42px;
-  max-height: 42px;
+  max-height: 38px;
   top: 3px;
-  border-radius: 21px;
+  height: calc(100% - 6px);
 }
 
 

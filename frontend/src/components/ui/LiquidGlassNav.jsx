@@ -5,7 +5,6 @@ export default function LiquidGlassNav({
   items = [],
   activeId,
   onSelect,
-  onExpand,
   className = '',
   id = 'liquid-glass-nav',
   collapsed = false,
@@ -509,16 +508,7 @@ export default function LiquidGlassNav({
       className={`ios26-nav lg-demo-target ${collapsed ? 'collapsed' : ''} ${className}`}
       data-radius="999"
       id={id}
-      onMouseEnter={() => {
-        setIsHovered(true)
-        if (collapsed && onExpand) onExpand()
-      }}
-      onTouchStart={() => {
-        if (collapsed && onExpand) onExpand()
-      }}
-      onClick={() => {
-        if (collapsed && onExpand) onExpand()
-      }}
+      onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => {
         setIsHovered(false)
         if (navInnerRef.current) navInnerRef.current.style.setProperty('--ga', '0')
@@ -564,11 +554,8 @@ export default function LiquidGlassNav({
               href={item.href || item.path || '#'}
               onClick={(e) => handleItemClick(e, item, idx)}
               className={`ios-item ${isSelected ? 'active' : ''} ${!labeled ? 'no-label' : ''}`}
-              role="tab"
               aria-current={isSelected ? 'page' : undefined}
-              aria-selected={isSelected}
               aria-label={item.accessibilityLabel || title}
-              title={title}
               draggable={false}
               onDragStart={(e) => e.preventDefault()}
               style={{ userSelect: 'none', WebkitUserSelect: 'none', touchAction: 'none' }}
