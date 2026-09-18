@@ -1889,4 +1889,49 @@ export default function ThemeToggle() {
    - **Silky Vertical Glide**: `transition: top 0.46s cubic-bezier(0.25, 1, 0.35, 1), height 0.38s cubic-bezier(0.25, 1, 0.35, 1), opacity 0.2s ease`
    - **Full Liquid Glass Aesthetics**: Dual frosted caustics with high-contrast borders and specular highlights.
 
+---
+
+## 💎 6. iOS 26 Liquid Glass Floating Navigation Pill — Implementation Specification
+
+### 1. Structural & Layout Dimensions
+* **Expanded State (`#portal-mobile-liquid-nav`)**:
+  - `height: 64px` (`64pt`)
+  - `border-radius: 32px` (`32pt` — true mathematical full round circle cap)
+  - `max-width: 440px`
+  - `width: calc(100% - 32px)` (`16pt` lateral insets)
+  - Bottom clearance: `max(24px, env(safe-area-inset-bottom) + 12px)`
+* **Collapsed State (`#portal-mobile-liquid-nav.collapsed`)**:
+  - `height: 48px` (`48pt`)
+  - `border-radius: 24px` (`24pt` — true mathematical full round circle cap)
+  - `max-width: 290px`
+  - Bottom clearance: `max(16px, env(safe-area-inset-bottom) + 8px)`
+* **Touch Target Constraint (HIG Compliance)**:
+  - All interactive tab items guarantee `min-width: 44px; min-height: 44px;` in both expanded and collapsed modes.
+
+### 2. Dual Material System
+* **`.regular` Liquid Glass (Expanded Mode)**:
+  - Frosted refraction: `backdrop-filter: blur(28px) saturate(2.1)`
+  - Deep tint: `rgba(13, 16, 30, 0.92)` (dark) / `rgba(255, 255, 255, 0.90)` (light)
+  - Specular rim: `1px solid rgba(255, 255, 255, 0.12)` with `inset 0 1px 0 rgba(255, 255, 255, 0.16)`
+  - Ground shadow: `0 16px 40px rgba(0, 0, 0, 0.65)` (dark) / `0 12px 36px rgba(91, 94, 244, 0.12)` (light)
+* **`.clear` High-Contrast Glass (Collapsed Mode)**:
+  - Crystal-clear transmission: `backdrop-filter: blur(32px) saturate(2.2)`
+  - Background: `rgba(10, 14, 26, 0.78)` (dark) / `rgba(255, 255, 255, 0.82)` (light)
+  - Specular rim: `1.5px solid rgba(255, 255, 255, 0.22)` with `inset 0 1px 0 rgba(255, 255, 255, 0.28)`
+  - Elevated ground shadow: `0 20px 50px rgba(0, 0, 0, 0.75)` (dark) / `0 16px 40px rgba(91, 94, 244, 0.18)` (light)
+
+### 3. Scroll Dynamics & Auto-Expansion Engine
+* **Downward Scroll**: Pill smoothly compresses into compact 48pt capsule (`max-width: 290px`) to maximize readable viewport area.
+* **Upward Scroll**: Pill expands back to 64pt standard mode (`max-width: 440px`) revealing labels.
+* **600ms Idle Mid-Scroll Auto-Expansion**: Debounced timer automatically restores full pill expansion when the user pauses scrolling mid-feed, ensuring full touch accessibility.
+* **Hover / Tap Instant Expansion**: Pointer enter or touch start on the dock immediately resets collapsed state.
+
+### 4. SwiftUI-Style `.move(edge: .trailing)` Text Label Motion
+* Horizontal slide-fade transition (`max-width: 80px -> 0px`, `transform: translateX(0) -> translateX(8px)`, `opacity: 1 -> 0`).
+* Eliminates vertical layout popping; smoothly slides labels into icons.
+
+### 5. Accessibility & HIG Compliance
+* Every tab element retains `role="tab"`, `aria-selected`, `aria-current="page"`, `aria-label`, and `title` attributes for full screen reader support.
+
+
 

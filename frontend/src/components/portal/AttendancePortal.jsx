@@ -2475,6 +2475,7 @@ const BNav = React.memo(function BNav({ active, setActive, role, pendingLeaves, 
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const lastScrollY = useRef(0);
+  const idleTimerRef = useRef(null);
 
   useEffect(() => {
     const handler = () => setIsMobile(window.innerWidth <= 768);
@@ -2487,6 +2488,9 @@ const BNav = React.memo(function BNav({ active, setActive, role, pendingLeaves, 
 
     let ticking = false;
     const onScroll = () => {
+      // Clear previous idle timer
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+
       if (!ticking) {
         window.requestAnimationFrame(() => {
           const currentY = window.pageYOffset || document.documentElement.scrollTop || 0;
@@ -2495,10 +2499,10 @@ const BNav = React.memo(function BNav({ active, setActive, role, pendingLeaves, 
           // If near top of page, always expand to full form
           if (currentY <= 30) {
             setIsCollapsed(false);
-          } else if (diff > 10 && currentY > 50) {
+          } else if (diff > 12 && currentY > 50) {
             // Scrolling down -> collapse to mini-dock
             setIsCollapsed(true);
-          } else if (diff < -6) {
+          } else if (diff < -8) {
             // Scrolling up -> expand back to full dock
             setIsCollapsed(false);
           }
@@ -2508,10 +2512,18 @@ const BNav = React.memo(function BNav({ active, setActive, role, pendingLeaves, 
         });
         ticking = true;
       }
+
+      // iOS 26 Fallback Expansion: automatically expands after 600ms idle mid-scroll
+      idleTimerRef.current = setTimeout(() => {
+        setIsCollapsed(false);
+      }, 600);
     };
 
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+    };
   }, [isMobile]);
 
   const empTabs = useMemo(() => [
@@ -2548,18 +2560,24 @@ const BNav = React.memo(function BNav({ active, setActive, role, pendingLeaves, 
       className={`portal-mobile-dock-wrapper ${isCollapsed ? "collapsed" : ""} ${dark ? "portal-mobile-dock-dark" : "portal-mobile-dock-light"}`}
       style={{
         position: "fixed",
-        bottom: isCollapsed ? "max(8px, env(safe-area-inset-bottom))" : "max(12px, env(safe-area-inset-bottom))",
+        bottom: isCollapsed ? "max(16px, env(safe-area-inset-bottom) + 8px)" : "max(24px, env(safe-area-inset-bottom) + 12px)",
         left: "50%",
         transform: "translateX(-50%) translateZ(0)",
         WebkitTransform: "translateX(-50%) translateZ(0)",
-        width: "calc(100% - 16px)",
-        maxWidth: isCollapsed ? 320 : 440,
+        width: "calc(100% - 32px)",
+        maxWidth: isCollapsed ? 290 : 440,
         zIndex: 200,
         display: "flex",
         justifyContent: "center",
         alignItems: "center",
         pointerEvents: "none",
-        transition: "max-width 0.44s cubic-bezier(0.25, 1, 0.35, 1), bottom 0.35s cubic-bezier(0.25, 1, 0.35, 1)",
+        transition: "max-width 0.40s cubic-bezier(0.25, 1, 0.35, 1), bottom 0.35s cubic-bezier(0.25, 1, 0.35, 1)",
+      }}
+      onMouseEnter={() => {
+        if (isCollapsed) setIsCollapsed(false);
+      }}
+      onTouchStart={() => {
+        if (isCollapsed) setIsCollapsed(false);
       }}
       onClick={() => {
         if (isCollapsed) setIsCollapsed(false);
@@ -2570,6 +2588,7 @@ const BNav = React.memo(function BNav({ active, setActive, role, pendingLeaves, 
           items={tabs}
           activeId={active}
           onSelect={handleSelectTab}
+          onExpand={() => setIsCollapsed(false)}
           id="portal-mobile-liquid-nav"
           className={`w-full ${dark ? "dark-dock" : "light-dock"}`}
           collapsed={isCollapsed}
