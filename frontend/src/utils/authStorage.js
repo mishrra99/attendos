@@ -44,6 +44,8 @@ export const authStorage = {
       localStorage.removeItem('user');
       localStorage.removeItem('ams_token');
       localStorage.removeItem('ams_user');
+      sessionStorage.clear();
+      localStorage.clear();
     } catch (e) {}
   }
 };

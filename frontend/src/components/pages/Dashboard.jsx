@@ -56,6 +56,16 @@ export default function Dashboard() {
   
   const navigate = useNavigate();
 
+  const handleSignOut = () => {
+    authStorage.clear();
+    sessionStorage.clear();
+    localStorage.clear();
+    setCurrentUser(null);
+    window.dispatchEvent(new Event('user-updated'));
+    toast.success('Signed out securely');
+    navigate('/login');
+  };
+
   const fetchStats = async () => {
     try {
       const token = authStorage.getItem('token');
@@ -218,7 +228,7 @@ export default function Dashboard() {
               <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />
             </button>
             <button
-              onClick={() => { localStorage.clear(); navigate('/'); window.location.reload(); }}
+              onClick={handleSignOut}
               className="w-full py-3 rounded-xl border border-theme text-theme-secondary hover:text-theme-primary hover:bg-white/5 transition-all text-xs font-semibold"
             >
               Sign Out
@@ -469,7 +479,7 @@ export default function Dashboard() {
             <span>Schedule</span>
           </button>
           <button 
-            onClick={() => { localStorage.clear(); navigate('/'); window.location.reload(); }}
+            onClick={handleSignOut}
             className="py-2.5 px-4 rounded-xl border border-red-500/20 text-red-400 hover:bg-red-500/10 transition-all text-xs font-semibold"
           >
             Sign Out

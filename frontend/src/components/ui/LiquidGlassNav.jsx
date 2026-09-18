@@ -22,7 +22,7 @@ export default function LiquidGlassNav({
   activeIndexRef.current = activeIndex
 
   const DRAG_THRESHOLD = 3
-  const OVERSHOOT = 28
+  const OVERSHOOT = 12
 
   // Measure element geometry from DOM
   const getNavMetrics = useCallback(() => {
@@ -73,8 +73,8 @@ export default function LiquidGlassNav({
       ind.style.transition = old
       return
     }
-    const dur = customDuration || 0.52
-    ind.style.transition = `left ${dur}s cubic-bezier(0.34, 2.35, 0.64, 1), width ${dur * 0.8}s cubic-bezier(0.22, 1.45, 0.36, 1), transform 0.48s cubic-bezier(0.34, 2.35, 0.64, 1), background-color 0.25s ease, box-shadow 0.25s ease`
+    const dur = customDuration || 0.48
+    ind.style.transition = `left ${dur}s cubic-bezier(0.34, 1.25, 0.64, 1), width ${dur * 0.8}s cubic-bezier(0.22, 1.15, 0.36, 1), transform 0.40s cubic-bezier(0.34, 1.25, 0.64, 1), background-color 0.25s ease, box-shadow 0.25s ease`
     ind.style.left = `${left}px`
     ind.style.width = `${width}px`
   }, [])
@@ -184,13 +184,13 @@ export default function LiquidGlassNav({
       indicator.style.left = `${left}px`
       indicator.style.width = `${w}px`
 
-      // Ultra-amplified bouncy liquid elastic stretch & fluid tilt during left-right drag
-      const speed = Math.min(Math.abs(velocityX) * 3.6, 2.4)
+      // Smooth refined liquid elastic stretch & fluid tilt during left-right drag
+      const speed = Math.min(Math.abs(velocityX) * 2.0, 1.5)
       const dir = Math.sign(velocityX) || 0
-      const stretchX = (1.14 + speed * 0.40).toFixed(3)
-      const squishY = Math.max(0.66, (1.08 - speed * 0.24)).toFixed(3)
-      const skewAngle = (-dir * speed * 8.5).toFixed(2)
-      const tiltAngle = (dir * speed * 4.8).toFixed(2)
+      const stretchX = (1.05 + speed * 0.15).toFixed(3)
+      const squishY = Math.max(0.85, (1.02 - speed * 0.10)).toFixed(3)
+      const skewAngle = (-dir * speed * 3.5).toFixed(2)
+      const tiltAngle = (dir * speed * 2.0).toFixed(2)
 
       indicator.style.transform = `scale(${stretchX}, ${squishY}) skewX(${skewAngle}deg) rotate(${tiltAngle}deg)`
 
@@ -263,7 +263,7 @@ export default function LiquidGlassNav({
     function finishSelection() {
       nav.classList.remove('dragging')
       resetIconRefraction()
-      indicator.style.transition = 'left 0.52s cubic-bezier(0.34, 2.35, 0.64, 1), width 0.40s cubic-bezier(0.22, 1.45, 0.36, 1), transform 0.50s cubic-bezier(0.34, 2.35, 0.64, 1)'
+      indicator.style.transition = 'left 0.46s cubic-bezier(0.34, 1.25, 0.64, 1), width 0.38s cubic-bezier(0.22, 1.15, 0.36, 1), transform 0.40s cubic-bezier(0.34, 1.25, 0.64, 1)'
       indicator.style.transform = 'scale(1)'
       indicator.classList.add('bouncing')
       if (onSelect && items[targetIndex]) {
@@ -308,7 +308,7 @@ export default function LiquidGlassNav({
       clearPointerHandlers()
       nav.classList.remove('dragging')
       resetIconRefraction()
-      indicator.style.transition = 'left 0.52s cubic-bezier(0.34, 2.35, 0.64, 1), transform 0.50s cubic-bezier(0.34, 2.35, 0.64, 1)'
+      indicator.style.transition = 'left 0.46s cubic-bezier(0.34, 1.25, 0.64, 1), transform 0.40s cubic-bezier(0.34, 1.25, 0.64, 1)'
       indicator.style.transform = 'scale(1)'
       indicator.classList.add('bouncing')
       snapToIndex(activeIndexRef.current, true, 0.52)
