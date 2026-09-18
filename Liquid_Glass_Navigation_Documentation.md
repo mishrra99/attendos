@@ -1867,16 +1867,26 @@ export default function ThemeToggle() {
 
 ### Key Specifications:
 1. **Responsive Glass Dock Container (`BNav`)**:
-   - `background: dark ? "rgba(10, 13, 24, 0.88)" : "rgba(255, 255, 255, 0.92)"`
-   - `backdrop-filter: blur(24px)` with `-webkit-backdrop-filter: blur(24px)`
+   - `background: dark ? "rgba(13, 16, 30, 0.92)" : "rgba(255, 255, 255, 0.90)"`
+   - `backdrop-filter: blur(28px) saturate(2.1)` with `-webkit-backdrop-filter: blur(28px) saturate(2.1)`
    - Safe-area bottom padding (`env(safe-area-inset-bottom)`)
-   - Specular top rim border (`1px solid ${dark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.06)"}`)
-   - Subtle outer glow shadow (`0 -8px 32px rgba(...)`)
+   - High-contrast specular top rim border (`1px solid ${dark ? "rgba(255, 255, 255, 0.12)" : "rgba(226, 232, 240, 0.95)"}`)
+   - Deep floating shadow: `0 16px 40px rgba(0, 0, 0, 0.65)` (dark) / `0 12px 36px rgba(91, 94, 244, 0.12)` (light)
+   - 100px bottom screen fade gradient (`fadeGradient={true}`): `linear-gradient(to top, rgba(10, 13, 24, 0.95) 0%, rgba(10, 13, 24, 0.55) 45%, rgba(10, 13, 24, 0) 100%)`
 
 2. **Liquid Glass Active Stadium Pill**:
    - **Shape**: Full radius stadium capsule (`border-radius: 9999px`)
-   - **Internal Specular Highlight**: `inset 0 1px 0 rgba(255,255,255,0.3)` in dark mode / `inset 0 1px 0 rgba(255,255,255,0.9)` in light mode
-   - **Glow & Shadow**: `0 2px 14px rgba(0,240,255,0.2)` in dark mode / `0 2px 12px rgba(79,70,229,0.12)` in light mode
-   - **Interactive Lens Physics**: Magnifies and vertically lifts active icons on touch-drag with smooth spring physics (`cubic-bezier(0.34, 1.56, 0.64, 1)`).
+   - **Resting Specular Highlight**: `inset 0 1px 0 rgba(255,255,255,0.3)` in dark mode / `inset 0 1px 0 rgba(255,255,255,0.95)` in light mode
+   - **Resting Glow**: `0 4px 18px rgba(99, 102, 241, 0.35)` in dark mode / `0 4px 14px rgba(79, 70, 229, 0.15)` in light mode
+   - **In-Flight Traveling Glow (`.tab-indicator.traveling`)**: Luminous cyan-indigo stretch gradient with `scaleY(0.94) scaleX(1.08)` and `box-shadow: 0 0 24px rgba(56, 189, 248, 0.55)`
+   - **Pure Crystal Transparent Lens on Drag (`.interacting`)**: 100% transparent glass lens with crisp specular rim border (`1.5px solid rgba(255, 255, 255, 0.65)`)
+   - **Silky Easing**: Refined `cubic-bezier(0.25, 1, 0.35, 1)` replacing all bouncy overshoot curves (`0.34, 1.85` and `0.34, 2.35`)
+   - **Distance-Scaled Duration**: Velocity-aware duration scaling between `0.48s` and `0.78s` ensuring distant tab clicks visibly glide smoothly across the bar without instant jumping
+   - **Native Badge & Haptics**: High-contrast `#FF3B30` red notification capsule and light device vibration (`navigator.vibrate(12)`) on selection
+
+3. **Desktop Sidebar Navigation Pill (`SidebarNav`)**:
+   - **Ref-Based DOM Measurement**: Tab button `offsetTop` and `offsetHeight` are dynamically measured by browser layout engine for 100% pixel-perfect vertical positioning regardless of font scaling, browser zoom, or badge size.
+   - **Silky Vertical Glide**: `transition: top 0.46s cubic-bezier(0.25, 1, 0.35, 1), height 0.38s cubic-bezier(0.25, 1, 0.35, 1), opacity 0.2s ease`
+   - **Full Liquid Glass Aesthetics**: Dual frosted caustics with high-contrast borders and specular highlights.
 
 

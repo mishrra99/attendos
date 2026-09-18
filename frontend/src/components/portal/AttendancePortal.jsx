@@ -234,7 +234,7 @@ html { scroll-behavior:smooth; height:100%; }
 
 /* ── DROP MENU ── */
 .drop-wrap { position:relative; }
-.drop-panel { position:absolute; top:calc(100% + 10px); right:0; width:220px; background:var(--card); backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px); border:1px solid var(--bdr2); border-radius:18px; box-shadow:var(--sh2); overflow:hidden; z-index:300; animation:fadeUp .2s cubic-bezier(.34,1.56,.64,1); }
+.drop-panel { position:absolute; top:calc(100% + 10px); right:0; width:220px; background:var(--card); backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px); border:1px solid var(--bdr2); border-radius:18px; box-shadow:var(--sh2); overflow:hidden; z-index:300; animation:fadeUp .2s cubic-bezier(0.25, 1, 0.35, 1); }
 .drop-item { display:flex; align-items:center; gap:10px; padding:12px 16px; font-size:13px; font-weight:700; color:var(--txt2); cursor:pointer; transition:all .15s; }
 .drop-item:hover { background:var(--card2); color:var(--txt); padding-left:20px; }
 .drop-item.red:hover { background:var(--red); color:var(--re); padding-left:20px; }
@@ -322,22 +322,22 @@ html { scroll-behavior:smooth; height:100%; }
 .sb-tab.on svg { stroke:var(--ac); }
 .sb-pill {
   position:absolute;
-  left:10px;
-  right:10px;
-  border-radius:14px;
+  left:8px;
+  right:8px;
+  border-radius:9999px;
   background:${dk
-    ? "linear-gradient(135deg,rgba(91,94,244,0.28),rgba(129,140,248,0.16))"
-    : "linear-gradient(135deg,rgba(91,94,244,0.14),rgba(129,140,248,0.08))"};
-  backdrop-filter:blur(12px);
-  -webkit-backdrop-filter:blur(12px);
-  border:1px solid ${dk ? "rgba(129,140,248,0.3)" : "rgba(91,94,244,0.22)"};
+    ? "linear-gradient(135deg, rgba(255,255,255,0.14) 0%, rgba(0,240,255,0.10) 100%)"
+    : "linear-gradient(135deg, rgba(79,70,229,0.15), rgba(99,102,241,0.08))"};
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+  border:1px solid ${dk ? "rgba(0,240,255,0.40)" : "rgba(79,70,229,0.25)"};
   box-shadow:${dk
-    ? "0 4px 18px rgba(91,94,244,0.25), inset 0 1px 0 rgba(255,255,255,0.18), inset 0 -1px 0 rgba(91,94,244,0.1)"
-    : "0 4px 18px rgba(91,94,244,0.15), inset 0 1px 0 rgba(255,255,255,0.8), inset 0 -1px 0 rgba(91,94,244,0.08)"};
-  transition:top 0.42s cubic-bezier(0.34,1.56,0.64,1), opacity 0.2s;
+    ? "0 4px 18px rgba(0,240,255,0.25), inset 0 1px 1px rgba(255,255,255,0.35)"
+    : "0 4px 16px rgba(79,70,229,0.12), inset 0 1px 0 rgba(255,255,255,0.9)"};
+  transition:top 0.46s cubic-bezier(0.25, 1, 0.35, 1), height 0.38s cubic-bezier(0.25, 1, 0.35, 1), opacity 0.2s ease;
   pointer-events:none;
   z-index:0;
-  height:40px;
+  height:42px;
 }
 .sb-sep {
   height:1px;
@@ -436,7 +436,7 @@ html { scroll-behavior:smooth; height:100%; }
 .bn-tab:active { transform:scale(0.92); }
 .bn-tab.on { color:var(--ac); }
 .bn-tab.on svg { stroke:var(--ac); }
-.bn-icon { display:flex; align-items:center; justify-content:center; width:40px; height:40px; border-radius:14px; transition:all .3s cubic-bezier(.34,1.56,.64,1); position:relative; }
+.bn-icon { display:flex; align-items:center; justify-content:center; width:40px; height:40px; border-radius:14px; transition:all .3s cubic-bezier(0.25, 1, 0.35, 1); position:relative; }
 .bn-tab.on .bn-icon {
   background:linear-gradient(135deg,rgba(77,166,255,0.22),rgba(167,139,250,0.16));
   box-shadow:0 6px 16px rgba(77,166,255,0.3),inset 0 1px 0 rgba(255,255,255,0.15);
@@ -1449,7 +1449,7 @@ function Topbar({
                     border: `1px solid ${dark ? "rgba(123, 97, 255, 0.3)" : "rgba(226, 232, 240, 0.9)"}`,
                     borderRadius: 18, boxShadow: "0 20px 60px rgba(0,0,0,0.5)",
                     padding: "12px", zIndex: 1000, overflow: "hidden",
-                    animation: "fadeUp 0.2s cubic-bezier(0.34,1.56,0.64,1)"
+                    animation: "fadeUp 0.2s cubic-bezier(0.25, 1, 0.35, 1)"
                   }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8, padding: "0 4px" }}>
                       <span style={{ fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>
@@ -1598,7 +1598,7 @@ function Topbar({
                     borderRadius: isMobile ? 20 : 22,
                     boxShadow: isMobile ? "0 24px 70px rgba(0,0,0,0.75)" : "0 20px 60px rgba(0,0,0,0.55)",
                     overflow: "hidden", zIndex: 99999,
-                    animation: "fadeUp 0.2s cubic-bezier(0.34,1.56,0.64,1)"
+                    animation: "fadeUp 0.2s cubic-bezier(0.25, 1, 0.35, 1)"
                   }}>
                     {/* Header */}
                     <div style={{
@@ -2226,7 +2226,7 @@ function Topbar({
           backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
           zIndex: 99999, overflowY: "auto", padding: "16px 14px 80px",
           display: "flex", flexDirection: "column", gap: 8,
-          animation: "fadeUp 0.2s cubic-bezier(0.34,1.56,0.64,1)"
+          animation: "fadeUp 0.2s cubic-bezier(0.25, 1, 0.35, 1)"
         }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6, padding: "0 4px" }}>
             <span style={{ fontSize: 11, fontWeight: 900, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>
@@ -2471,7 +2471,7 @@ function SidebarQuote() {
 }
 
 // ─── BOTTOM NAV ───────────────────────────────────────────────────────────────
-function BNav({ active, setActive, role, pendingLeaves, seenLeaves, dark }) {
+const BNav = React.memo(function BNav({ active, setActive, role, pendingLeaves, seenLeaves, dark }) {
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const lastScrollY = useRef(0);
@@ -2514,15 +2514,15 @@ function BNav({ active, setActive, role, pendingLeaves, seenLeaves, dark }) {
     return () => window.removeEventListener("scroll", onScroll);
   }, [isMobile]);
 
-  const empTabs = [
+  const empTabs = useMemo(() => [
     { id: "dashboard", label: "Home", icon: <Ic n="home" s={20} /> },
     { id: "attendance", label: "Attend", icon: <Ic n="clock" s={20} /> },
     { id: "leave", label: "Leave", icon: <Ic n="doc" s={20} /> },
     { id: "history", label: "History", icon: <Ic n="hist" s={20} /> },
     { id: "about", label: "About", icon: <Ic n="info" s={20} /> }
-  ];
+  ], []);
 
-  const adminTabs = [
+  const adminTabs = useMemo(() => [
     { id: "admin-dashboard", label: "Home", icon: <Ic n="home" s={20} /> },
     { id: "admin-employees", label: "Staff", icon: <Ic n="users" s={20} /> },
     { id: "admin-allemployees", label: "All Emp", icon: <Ic n="users" s={20} /> },
@@ -2530,20 +2530,16 @@ function BNav({ active, setActive, role, pendingLeaves, seenLeaves, dark }) {
     {
       id: "admin-leaves",
       label: "Leaves",
-      icon: (
-        <div style={{ position: "relative" }}>
-          <Ic n="doc" s={20} />
-          {pendingLeaves > 0 && (
-            seenLeaves
-              ? <span style={{ position: "absolute", top: -2, right: -2, width: 7, height: 7, borderRadius: "50%", background: "var(--re)", border: "1px solid var(--card)" }} />
-              : <span style={{ position: "absolute", top: -5, right: -7, minWidth: 16, height: 16, borderRadius: 99, background: "var(--re)", color: "#fff", fontSize: 9, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 3px", border: "2px solid var(--card)" }}>{pendingLeaves}</span>
-          )}
-        </div>
-      )
+      badge: pendingLeaves > 0 ? pendingLeaves : undefined,
+      icon: <Ic n="doc" s={20} />
     }
-  ];
+  ], [pendingLeaves]);
 
   const tabs = role === "admin" ? adminTabs : empTabs;
+
+  const handleSelectTab = useCallback((item) => {
+    setActive(item.id);
+  }, [setActive]);
 
   if (!isMobile) return null;
 
@@ -2563,7 +2559,7 @@ function BNav({ active, setActive, role, pendingLeaves, seenLeaves, dark }) {
         justifyContent: "center",
         alignItems: "center",
         pointerEvents: "none",
-        transition: "max-width 0.44s cubic-bezier(0.34, 1.85, 0.64, 1), bottom 0.35s cubic-bezier(0.34, 1.56, 0.64, 1)",
+        transition: "max-width 0.44s cubic-bezier(0.25, 1, 0.35, 1), bottom 0.35s cubic-bezier(0.25, 1, 0.35, 1)",
       }}
       onClick={() => {
         if (isCollapsed) setIsCollapsed(false);
@@ -2573,7 +2569,7 @@ function BNav({ active, setActive, role, pendingLeaves, seenLeaves, dark }) {
         <LiquidGlassNav
           items={tabs}
           activeId={active}
-          onSelect={(item) => setActive(item.id)}
+          onSelect={handleSelectTab}
           id="portal-mobile-liquid-nav"
           className={`w-full ${dark ? "dark-dock" : "light-dock"}`}
           collapsed={isCollapsed}
@@ -2583,7 +2579,7 @@ function BNav({ active, setActive, role, pendingLeaves, seenLeaves, dark }) {
       </div>
     </div>
   );
-}
+});
 
 // ─── EMP DASHBOARD ────────────────────────────────────────────────────────────
 function EmpDash({ user, token, setActive, onUserUpdate, planInfo, dk }) {
@@ -7197,6 +7193,205 @@ function AnalyticsPg({ token, dark, planInfo }) {
   );
 }
 
+// ─── SIDEBAR NAV WITH MEASURED SMOOTH GLIDING PILL ─────────────────────────────
+function SidebarNav({ tabs, pg, handleSetPg, logout, dark, user, planInfo, pendingLeaves }) {
+  const [pillPos, setPillPos] = useState({ top: 14, height: 42, opacity: 0 });
+  const tabRefs = useRef({});
+
+  useEffect(() => {
+    const el = tabRefs.current[pg];
+    if (el) {
+      setPillPos({
+        top: el.offsetTop,
+        height: el.offsetHeight,
+        opacity: 1
+      });
+    } else {
+      setPillPos(prev => ({ ...prev, opacity: 0 }));
+    }
+  }, [pg, tabs]);
+
+  useEffect(() => {
+    const handleResize = () => {
+      const el = tabRefs.current[pg];
+      if (el) {
+        setPillPos({
+          top: el.offsetTop,
+          height: el.offsetHeight,
+          opacity: 1
+        });
+      }
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [pg]);
+
+  return (
+    <div className="sidebar" style={{
+      position: "fixed", top: 66, left: 0, width: 230,
+      height: "calc(100vh - 66px)",
+      background: dark ? "rgba(10, 13, 24, 0.88)" : "rgba(255, 255, 255, 0.92)",
+      backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
+      borderRight: `1px solid ${dark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.08)"}`,
+      boxShadow: dark ? "4px 0 24px rgba(0,0,0,0.35)" : "4px 0 24px rgba(91,94,244,0.05)",
+      display: "flex", flexDirection: "column", padding: "14px 10px",
+      zIndex: 100, overflowY: "auto", overflowX: "hidden"
+    }}>
+      {/* Gliding Sidebar Pill Indicator */}
+      <div 
+        className="sb-pill" 
+        style={{ 
+          position: "absolute", left: 8, right: 8,
+          top: pillPos.top,
+          height: pillPos.height || 42,
+          borderRadius: 9999,
+          opacity: pillPos.opacity,
+          background: dark ? "linear-gradient(135deg, rgba(255,255,255,0.14) 0%, rgba(0,240,255,0.10) 100%)" : "linear-gradient(135deg, rgba(79,70,229,0.15), rgba(99,102,241,0.08))",
+          backdropFilter: "blur(16px)", WebkitBackdropFilter: "blur(16px)",
+          border: `1px solid ${dark ? "rgba(0,240,255,0.40)" : "rgba(79,70,229,0.25)"}`,
+          boxShadow: dark ? "0 4px 18px rgba(0,240,255,0.25), inset 0 1px 1px rgba(255,255,255,0.35)" : "0 4px 16px rgba(79,70,229,0.12), inset 0 1px 0 rgba(255,255,255,0.9)",
+          transition: "top 0.46s cubic-bezier(0.25, 1, 0.35, 1), height 0.38s cubic-bezier(0.25, 1, 0.35, 1), opacity 0.2s ease",
+          willChange: "top, height",
+          pointerEvents: "none", zIndex: 0
+        }} 
+      />
+      {tabs.map(t => (
+        <button
+          key={t.k}
+          ref={el => { if (el) tabRefs.current[t.k] = el; }}
+          className={`sb-tab${pg === t.k ? " on" : ""}`}
+          title={t.isLocked ? t.lockMsg : t.l}
+          style={{
+            cursor: t.isLocked ? "not-allowed" : "pointer",
+            opacity: t.isLocked ? 0.65 : 1,
+            display: "flex", alignItems: "center", gap: 10,
+            padding: "10px 14px", borderRadius: 9999,
+            fontSize: 13, fontWeight: 800,
+            color: pg === t.k ? (dark ? "#00f0ff" : "var(--ac)") : "var(--txt3)",
+            border: "none", background: "none",
+            transition: "all 0.2s ease", width: "100%", textAlign: "left",
+            position: "relative", zIndex: 1
+          }}
+          onClick={(e) => {
+            if (t.isLocked) {
+              e.preventDefault();
+              e.stopPropagation();
+              return;
+            }
+            handleSetPg(t.k);
+          }}
+        >
+          <Ic n={t.i} s={16} /><span style={{ flex: 1, color: t.isLocked ? "var(--txt3)" : "inherit" }}>{t.l}</span>
+          {t.isLocked && (
+            <span style={{ fontSize: 10, background: "rgba(248,113,113,0.15)", color: "#f87171", border: "1px solid rgba(248,113,113,0.3)", padding: "1px 5px", borderRadius: 4, fontWeight: 800 }}>Pro</span>
+          )}
+          {user.role === "admin" && t.k === "admin-leaves" && pendingLeaves > 0 && (
+            <span style={{ minWidth: 18, height: 18, borderRadius: 99, background: "linear-gradient(135deg,#f87171,#dc2626)", color: "#fff", fontSize: 9, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 5px", border: "2px solid var(--card)", boxShadow: "0 0 8px rgba(248,113,113,0.5)" }}>{pendingLeaves}</span>
+          )}
+        </button>
+      ))}
+
+      <button className="sb-tab" onClick={logout} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 9999, fontSize: 13, fontWeight: 800, color: "var(--txt3)", border: "none", background: "none", cursor: "pointer", marginTop: 4, position: "relative", zIndex: 1 }}>
+        <Ic n="out" s={16} /><span>Sign Out</span>
+      </button>
+
+      {/* Sidebar Footer Section */}
+      <div style={{ marginTop: "auto", paddingTop: 14 }}>
+        {user.role === "admin" ? (
+          <div style={{
+            background: dark
+              ? "linear-gradient(135deg, rgba(123, 97, 255, 0.2) 0%, rgba(77, 166, 255, 0.12) 100%)"
+              : "linear-gradient(135deg, rgba(91, 94, 244, 0.1) 0%, rgba(129, 140, 248, 0.06) 100%)",
+            border: `1px solid ${dark ? "rgba(123, 97, 255, 0.35)" : "rgba(91, 94, 244, 0.25)"}`,
+            borderRadius: 18, padding: "14px 14px 12px", textAlign: "left", position: "relative", overflow: "hidden",
+            boxShadow: dark ? "0 8px 24px rgba(123, 97, 255, 0.18)" : "0 4px 18px rgba(91, 94, 244, 0.08)", marginBottom: 10,
+            pointerEvents: "none"
+          }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ fontSize: 16 }}>{planInfo?.planType === "enterprise" ? "🏢" : planInfo?.planType === "starter" ? "⚡" : "👑"}</span>
+                <div style={{
+                  fontSize: 12.5, fontWeight: 900,
+                  color: dark ? "#ffffff" : "#1e1b4b"
+                }}>
+                  {planInfo?.planName ? `${planInfo.planName} Plan` : "Pro Plan"}
+                </div>
+              </div>
+              <span style={{
+                fontSize: 9, fontWeight: 800,
+                color: dark ? "#00e5a8" : "#059669",
+                background: dark ? "rgba(0,229,168,0.15)" : "rgba(16,185,129,0.12)",
+                border: `1px solid ${dark ? "rgba(0,229,168,0.3)" : "rgba(16,185,129,0.25)"}`,
+                padding: "2px 7px", borderRadius: 6
+              }}>
+                Active ✓
+              </span>
+            </div>
+
+            <div style={{
+              fontSize: 10.5,
+              color: dark ? "rgba(255,255,255,0.85)" : "#334155",
+              lineHeight: 1.5, marginTop: 4, fontWeight: 600
+            }}>
+              <div>👥 <b style={{ color: dark ? "#ffffff" : "#0f172a", fontWeight: 900 }}>{planInfo?.employeeCount ?? 0}</b> / {planInfo?.employeeLimit === -1 || !planInfo?.employeeLimit ? "Unlimited" : planInfo.employeeLimit} Employees</div>
+              <div style={{
+                marginTop: 3, fontSize: 9.5,
+                color: dark ? "rgba(255,255,255,0.65)" : "#64748b",
+                display: "flex", alignItems: "center", gap: 4, fontWeight: 700
+              }}>
+                🗓️ {planInfo?.expiryDate ? `Expires: ${new Date(planInfo.expiryDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : "Subscription Active"}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div style={{
+            borderRadius: 18, padding: "14px 14px 12px",
+            background: dark ? "linear-gradient(135deg, rgba(20, 24, 42, 0.85), rgba(15, 18, 33, 0.95))" : "#ffffff",
+            backdropFilter: "blur(20px)",
+            border: `1px solid ${dark ? "rgba(123, 97, 255, 0.25)" : "rgba(226,232,240,0.9)"}`,
+            boxShadow: dark ? "0 8px 24px rgba(0,0,0,0.35)" : "0 4px 16px rgba(148,163,184,0.12)",
+            position: "relative", overflow: "hidden", marginBottom: 10
+          }}>
+            <div style={{
+              position: "absolute", inset: 0, opacity: dark ? 0.25 : 0.08,
+              background: "radial-gradient(circle at 80% 20%, #ff9500 0%, #e63946 40%, transparent 80%), linear-gradient(180deg, transparent 40%, #0a0d18 100%)",
+              pointerEvents: "none"
+            }} />
+            <div style={{ position: "relative", zIndex: 2 }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                <span style={{ fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>Daily Quote</span>
+                <span style={{ fontSize: 14, color: "var(--ac)", fontWeight: 900 }}>"</span>
+              </div>
+              <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--txt)", lineHeight: 1.45, fontStyle: "italic", marginBottom: 6 }}>
+                "{DAILY_QUOTES[new Date().getDate() % DAILY_QUOTES.length].text}"
+              </div>
+              <div style={{ fontSize: 10, fontWeight: 800, color: "var(--ac)", textAlign: "right" }}>
+                — {DAILY_QUOTES[new Date().getDate() % DAILY_QUOTES.length].author}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Sidebar User Footer */}
+        <div style={{
+          background: dark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)",
+          border: `1px solid ${dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`,
+          borderRadius: 14, padding: "10px 12px", display: "flex", alignItems: "center", gap: 10
+        }}>
+          {user.photo
+            ? <img src={user.photo} alt="av" style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover" }} />
+            : <div style={{ width: 32, height: 32, borderRadius: "50%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900 }}>{user.avatar}</div>}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 12, fontWeight: 900, color: "var(--txt)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user.name}</div>
+            <div style={{ fontSize: 9, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", marginTop: 1 }}>{user.role === "admin" ? "Super Admin" : user.id}</div>
+          </div>
+          <span style={{ fontSize: 10, color: "var(--txt3)" }}>▾</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function AttendancePortal() {
   const [dark, setDark] = useState(() => { const s = localStorage.getItem("ams_dark"); return s === null ? true : s === "true"; });
   const [user, setUser] = useState(() => JSON.parse(localStorage.getItem("ams_user") || "null"));
@@ -7236,13 +7431,13 @@ function AttendancePortal() {
     setShowWelcome(true);
     setPg(u.role === "admin" ? "admin-dashboard" : "dashboard");
   };
-  const logout = () => {
+  const logout = useCallback(() => {
     setUser(null);
     localStorage.removeItem("ams_token");
     localStorage.removeItem("ams_user");
     setPg("dashboard");
-  };
-  const handleSetPg = (k) => { setPg(k); if (k === "admin-leaves") setSeenLeaves(true); };
+  }, []);
+  const handleSetPg = useCallback((k) => { setPg(k); if (k === "admin-leaves") setSeenLeaves(true); }, []);
 
   const handleSelectEmployee = (emp) => {
     setSelectedEmpModal(emp);
@@ -7367,6 +7562,23 @@ function AttendancePortal() {
     "admin-company": <CompanySettings token={token} user={user} onUpdate={u => { setUser(u); localStorage.setItem("ams_user", JSON.stringify(u)); }} />,
   };
 
+  const isAnalyticsLocked = planInfo && planInfo.features?.analytics === false;
+  const sidebarTabs = useMemo(() => (user?.role === "admin" ? [
+    { k: "admin-dashboard", i: "home", l: "Dashboard" },
+    { k: "admin-employees", i: "users", l: "Staff" },
+    { k: "admin-allemployees", i: "users", l: "All Employees" },
+    { k: "admin-attendance", i: "clock", l: "Attendance" },
+    { k: "admin-analytics", i: "hist", l: isAnalyticsLocked ? "Analytics 🔒" : "Analytics", isLocked: isAnalyticsLocked, lockMsg: "🔒 Analytics Dashboard requires Pro or Enterprise Plan. Upgrade your plan to view real-time analytics." },
+    { k: "admin-leaves", i: "doc", l: "Leaves" },
+    { k: "admin-settings", i: "gear", l: "Settings" },
+  ] : [
+    { k: "dashboard", i: "home", l: "Dashboard" },
+    { k: "attendance", i: "clock", l: "My Attendance" },
+    { k: "leave", i: "doc", l: "Apply Leave" },
+    { k: "history", i: "hist", l: "History" },
+    { k: "about", i: "info", l: "About" },
+  ]), [user?.role, isAnalyticsLocked]);
+
   if (fired) return <><style>{CSS(dark)}</style><Fired onBack={() => setFired(false)} /></>;
   if (!user) return <><style>{CSS(dark)}</style><Login onLogin={login} onFired={() => setFired(true)} dark={dark} toggleDark={toggleDark} /></>;
 
@@ -7393,186 +7605,16 @@ function AttendancePortal() {
           onRefreshNotifications={fetchNotifications}
         />
         <ServerStatus />
-        {(() => {
-          const isAnalyticsLocked = planInfo && planInfo.features?.analytics === false;
-          const tabs = user.role === "admin" ? [
-            { k: "admin-dashboard", i: "home", l: "Dashboard" },
-            { k: "admin-employees", i: "users", l: "Staff" },
-            { k: "admin-allemployees", i: "users", l: "All Employees" },
-            { k: "admin-attendance", i: "clock", l: "Attendance" },
-            { k: "admin-analytics", i: "hist", l: isAnalyticsLocked ? "Analytics 🔒" : "Analytics", isLocked: isAnalyticsLocked, lockMsg: "🔒 Analytics Dashboard requires Pro or Enterprise Plan. Upgrade your plan to view real-time analytics." },
-            { k: "admin-leaves", i: "doc", l: "Leaves" },
-            { k: "admin-settings", i: "gear", l: "Settings" },
-          ] : [
-            { k: "dashboard", i: "home", l: "Dashboard" },
-            { k: "attendance", i: "clock", l: "My Attendance" },
-            { k: "leave", i: "doc", l: "Apply Leave" },
-            { k: "history", i: "hist", l: "History" },
-            { k: "about", i: "info", l: "About" },
-          ];
-          const activeIdx = tabs.findIndex(t => t.k === pg);
-          const pillTop = 12 + (activeIdx >= 0 ? activeIdx * 44 : 0);
-          return (
-            <div className="sidebar" style={{
-              position: "fixed", top: 66, left: 0, width: 230,
-              height: "calc(100vh - 66px)",
-              background: dark ? "rgba(10, 13, 24, 0.88)" : "rgba(255, 255, 255, 0.92)",
-              backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
-              borderRight: `1px solid ${dark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.08)"}`,
-              boxShadow: dark ? "4px 0 24px rgba(0,0,0,0.35)" : "4px 0 24px rgba(91,94,244,0.05)",
-              display: "flex", flexDirection: "column", padding: "14px 10px",
-              zIndex: 100, overflowY: "auto", overflowX: "hidden"
-            }}>
-              {activeIdx >= 0 && (
-                <div 
-                  className="sb-pill" 
-                  style={{ 
-                    position: "absolute", left: 8, right: 8, height: 42,
-                    top: pillTop, borderRadius: 9999,
-                    background: dark ? "linear-gradient(135deg, rgba(99,102,241,0.28), rgba(0,240,255,0.16))" : "linear-gradient(135deg, rgba(79,70,229,0.15), rgba(99,102,241,0.08))",
-                    backdropFilter: "blur(16px)", WebkitBackdropFilter: "blur(16px)",
-                    border: `1px solid ${dark ? "rgba(0,240,255,0.35)" : "rgba(79,70,229,0.25)"}`,
-                    boxShadow: dark ? "0 4px 18px rgba(99,102,241,0.28), inset 0 1px 0 rgba(255,255,255,0.3)" : "0 4px 16px rgba(79,70,229,0.12), inset 0 1px 0 rgba(255,255,255,0.9)",
-                    transition: "top 0.45s cubic-bezier(0.34, 1.85, 0.64, 1)",
-                    pointerEvents: "none", zIndex: 0
-                  }} 
-                />
-              )}
-              {tabs.map(t => (
-                <button
-                  key={t.k}
-                  className={`sb-tab${pg === t.k ? " on" : ""}`}
-                  title={t.isLocked ? t.lockMsg : t.l}
-                  style={{
-                    cursor: t.isLocked ? "not-allowed" : "pointer",
-                    opacity: t.isLocked ? 0.65 : 1,
-                    display: "flex", alignItems: "center", gap: 10,
-                    padding: "10px 14px", borderRadius: 9999,
-                    fontSize: 13, fontWeight: 800,
-                    color: pg === t.k ? (dark ? "#00f0ff" : "var(--ac)") : "var(--txt3)",
-                    border: "none", background: "none",
-                    transition: "all 0.2s ease", width: "100%", textAlign: "left",
-                    position: "relative", zIndex: 1
-                  }}
-                  onClick={(e) => {
-                    if (t.isLocked) {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      return;
-                    }
-                    handleSetPg(t.k);
-                  }}
-                >
-                  <Ic n={t.i} s={16} /><span style={{ flex: 1, color: t.isLocked ? "var(--txt3)" : "inherit" }}>{t.l}</span>
-                  {t.isLocked && (
-                    <span style={{ fontSize: 10, background: "rgba(248,113,113,0.15)", color: "#f87171", border: "1px solid rgba(248,113,113,0.3)", padding: "1px 5px", borderRadius: 4, fontWeight: 800 }}>Pro</span>
-                  )}
-                  {user.role === "admin" && t.k === "admin-leaves" && pendingLeaves > 0 && (
-                    <span style={{ minWidth: 18, height: 18, borderRadius: 99, background: "linear-gradient(135deg,#f87171,#dc2626)", color: "#fff", fontSize: 9, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 5px", border: "2px solid var(--card)", boxShadow: "0 0 8px rgba(248,113,113,0.5)" }}>{pendingLeaves}</span>
-                  )}
-                </button>
-              ))}
-
-              <button className="sb-tab" onClick={logout} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 9999, fontSize: 13, fontWeight: 800, color: "var(--txt3)", border: "none", background: "none", cursor: "pointer", marginTop: 4, position: "relative", zIndex: 1 }}>
-                <Ic n="out" s={16} /><span>Sign Out</span>
-              </button>
-
-              {/* Sidebar Footer Section */}
-              <div style={{ marginTop: "auto", paddingTop: 14 }}>
-                {user.role === "admin" ? (
-                  <div style={{
-                    background: dark
-                      ? "linear-gradient(135deg, rgba(123, 97, 255, 0.2) 0%, rgba(77, 166, 255, 0.12) 100%)"
-                      : "linear-gradient(135deg, rgba(91, 94, 244, 0.1) 0%, rgba(129, 140, 248, 0.06) 100%)",
-                    border: `1px solid ${dark ? "rgba(123, 97, 255, 0.35)" : "rgba(91, 94, 244, 0.25)"}`,
-                    borderRadius: 18, padding: "14px 14px 12px", textAlign: "left", position: "relative", overflow: "hidden",
-                    boxShadow: dark ? "0 8px 24px rgba(123, 97, 255, 0.18)" : "0 4px 18px rgba(91, 94, 244, 0.08)", marginBottom: 10,
-                    pointerEvents: "none"
-                  }}>
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                        <span style={{ fontSize: 16 }}>{planInfo?.planType === "enterprise" ? "🏢" : planInfo?.planType === "starter" ? "⚡" : "👑"}</span>
-                        <div style={{
-                          fontSize: 12.5, fontWeight: 900,
-                          color: dark ? "#ffffff" : "#1e1b4b"
-                        }}>
-                          {planInfo?.planName ? `${planInfo.planName} Plan` : "Pro Plan"}
-                        </div>
-                      </div>
-                      <span style={{
-                        fontSize: 9, fontWeight: 800,
-                        color: dark ? "#00e5a8" : "#059669",
-                        background: dark ? "rgba(0,229,168,0.15)" : "rgba(16,185,129,0.12)",
-                        border: `1px solid ${dark ? "rgba(0,229,168,0.3)" : "rgba(16,185,129,0.25)"}`,
-                        padding: "2px 7px", borderRadius: 6
-                      }}>
-                        Active ✓
-                      </span>
-                    </div>
-
-                    <div style={{
-                      fontSize: 10.5,
-                      color: dark ? "rgba(255,255,255,0.85)" : "#334155",
-                      lineHeight: 1.5, marginTop: 4, fontWeight: 600
-                    }}>
-                      <div>👥 <b style={{ color: dark ? "#ffffff" : "#0f172a", fontWeight: 900 }}>{planInfo?.employeeCount ?? 0}</b> / {planInfo?.employeeLimit === -1 || !planInfo?.employeeLimit ? "Unlimited" : planInfo.employeeLimit} Employees</div>
-                      <div style={{
-                        marginTop: 3, fontSize: 9.5,
-                        color: dark ? "rgba(255,255,255,0.65)" : "#64748b",
-                        display: "flex", alignItems: "center", gap: 4, fontWeight: 700
-                      }}>
-                        🗓️ {planInfo?.expiryDate ? `Expires: ${new Date(planInfo.expiryDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : "Subscription Active"}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div style={{
-                    borderRadius: 18, padding: "14px 14px 12px",
-                    background: dark ? "linear-gradient(135deg, rgba(20, 24, 42, 0.85), rgba(15, 18, 33, 0.95))" : "#ffffff",
-                    backdropFilter: "blur(20px)",
-                    border: `1px solid ${dark ? "rgba(123, 97, 255, 0.25)" : "rgba(226,232,240,0.9)"}`,
-                    boxShadow: dark ? "0 8px 24px rgba(0,0,0,0.35)" : "0 4px 16px rgba(148,163,184,0.12)",
-                    position: "relative", overflow: "hidden", marginBottom: 10
-                  }}>
-                    <div style={{
-                      position: "absolute", inset: 0, opacity: dark ? 0.25 : 0.08,
-                      background: "radial-gradient(circle at 80% 20%, #ff9500 0%, #e63946 40%, transparent 80%), linear-gradient(180deg, transparent 40%, #0a0d18 100%)",
-                      pointerEvents: "none"
-                    }} />
-                    <div style={{ position: "relative", zIndex: 2 }}>
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-                        <span style={{ fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>Daily Quote</span>
-                        <span style={{ fontSize: 14, color: "var(--ac)", fontWeight: 900 }}>"</span>
-                      </div>
-                      <div style={{ fontSize: 11.5, fontWeight: 700, color: "var(--txt)", lineHeight: 1.45, fontStyle: "italic", marginBottom: 6 }}>
-                        "{DAILY_QUOTES[new Date().getDate() % DAILY_QUOTES.length].text}"
-                      </div>
-                      <div style={{ fontSize: 10, fontWeight: 800, color: "var(--ac)", textAlign: "right" }}>
-                        — {DAILY_QUOTES[new Date().getDate() % DAILY_QUOTES.length].author}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Sidebar User Footer */}
-                <div style={{
-                  background: dark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)",
-                  border: `1px solid ${dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`,
-                  borderRadius: 14, padding: "10px 12px", display: "flex", alignItems: "center", gap: 10
-                }}>
-                  {user.photo
-                    ? <img src={user.photo} alt="av" style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover" }} />
-                    : <div style={{ width: 32, height: 32, borderRadius: "50%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900 }}>{user.avatar}</div>}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 900, color: "var(--txt)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user.name}</div>
-                    <div style={{ fontSize: 9, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", marginTop: 1 }}>{user.role === "admin" ? "Super Admin" : user.id}</div>
-                  </div>
-                  <span style={{ fontSize: 10, color: "var(--txt3)" }}>▾</span>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
+        <SidebarNav
+          tabs={sidebarTabs}
+          pg={pg}
+          handleSetPg={handleSetPg}
+          logout={logout}
+          dark={dark}
+          user={user}
+          planInfo={planInfo}
+          pendingLeaves={pendingLeaves}
+        />
         <div className="centered">{pages[pg] || pages["dashboard"]}</div>
         <BNav active={pg} setActive={handleSetPg} role={user.role} pendingLeaves={pendingLeaves} seenLeaves={seenLeaves} dark={dark} />
       </div>

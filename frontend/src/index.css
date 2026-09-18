@@ -821,7 +821,9 @@ h1, h2, h3, h4, h5, h6 {
   z-index: 0;
 }
 
-.light .glass-fade-gradient {
+.light .glass-fade-gradient,
+.light-dock .glass-fade-gradient,
+.portal-mobile-dock-light .glass-fade-gradient {
   background: linear-gradient(to top, rgba(248, 250, 252, 0.95) 0%, rgba(248, 250, 252, 0.55) 45%, rgba(248, 250, 252, 0) 100%);
 }
 
@@ -839,9 +841,9 @@ h1, h2, h3, h4, h5, h6 {
   width: 100%;
   max-width: 440px;
   height: 64px;
-  transition: max-width 0.44s cubic-bezier(0.34, 1.85, 0.64, 1),
-              height 0.40s cubic-bezier(0.34, 1.85, 0.64, 1),
-              transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: max-width 0.44s cubic-bezier(0.25, 1, 0.35, 1),
+              height 0.40s cubic-bezier(0.25, 1, 0.35, 1),
+              transform 0.35s cubic-bezier(0.25, 1, 0.35, 1);
 }
 
 #portal-mobile-liquid-nav.collapsed {
@@ -862,8 +864,8 @@ h1, h2, h3, h4, h5, h6 {
   -webkit-backdrop-filter: blur(28px) saturate(2.1) !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
-  transition: padding 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
-              height 0.40s cubic-bezier(0.34, 1.85, 0.64, 1),
+  transition: padding 0.35s cubic-bezier(0.25, 1, 0.35, 1),
+              height 0.40s cubic-bezier(0.25, 1, 0.35, 1),
               background 0.3s ease,
               border-color 0.3s ease;
 }
@@ -892,12 +894,31 @@ h1, h2, h3, h4, h5, h6 {
   box-shadow: 0 4px 18px rgba(99, 102, 241, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
 }
 
+/* While Traveling/Gliding across tabs in Portal Mobile Dock: Vibrant Stretch Glow */
+#portal-mobile-liquid-nav .tab-indicator.traveling,
+.portal-mobile-dock-dark #portal-mobile-liquid-nav .tab-indicator.traveling,
+#portal-mobile-liquid-nav.dark-dock .tab-indicator.traveling,
+.dark #portal-mobile-liquid-nav .tab-indicator.traveling {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.45), rgba(99, 102, 241, 0.32)) !important;
+  border-color: rgba(56, 189, 248, 0.75) !important;
+  box-shadow: 0 0 24px rgba(56, 189, 248, 0.55), inset 0 1px 2px rgba(255, 255, 255, 0.6) !important;
+  transform: scaleY(0.94) scaleX(1.08) !important;
+}
+
 /* Active Pill Indicator (Light Mode Resting) */
 .portal-mobile-dock-light #portal-mobile-liquid-nav .tab-indicator,
 #portal-mobile-liquid-nav.light-dock .tab-indicator {
   background: linear-gradient(135deg, rgba(79, 70, 229, 0.14), rgba(2, 132, 199, 0.10)) !important;
   border: 1px solid rgba(79, 70, 229, 0.28) !important;
   box-shadow: 0 4px 14px rgba(79, 70, 229, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+
+.portal-mobile-dock-light #portal-mobile-liquid-nav .tab-indicator.traveling,
+#portal-mobile-liquid-nav.light-dock .tab-indicator.traveling {
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.22), rgba(2, 132, 199, 0.18)) !important;
+  border-color: rgba(79, 70, 229, 0.55) !important;
+  box-shadow: 0 0 20px rgba(79, 70, 229, 0.35), inset 0 1px 2px rgba(255, 255, 255, 0.95) !important;
+  transform: scaleY(0.94) scaleX(1.08) !important;
 }
 
 /* While Holding & Dragging/Scrolling in Portal Dock: 100% PURE CRYSTAL TRANSPARENT LENS */
@@ -931,7 +952,7 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: 0.04em;
   color: #94a3b8 !important;
   text-shadow: none;
-  transition: height 0.40s cubic-bezier(0.34, 1.85, 0.64, 1),
+  transition: height 0.40s cubic-bezier(0.25, 1, 0.35, 1),
               padding 0.3s ease,
               color 0.2s ease;
 }
@@ -941,7 +962,7 @@ h1, h2, h3, h4, h5, h6 {
 #portal-mobile-liquid-nav.dark-dock .ios-item svg,
 .dark #portal-mobile-liquid-nav .ios-item svg {
   stroke: #94a3b8 !important;
-  transition: stroke 0.2s ease, transform 0.35s cubic-bezier(0.34, 1.85, 0.64, 1);
+  transition: stroke 0.2s ease, transform 0.35s cubic-bezier(0.25, 1, 0.35, 1);
 }
 
 #portal-mobile-liquid-nav .ios-item:hover,
@@ -1017,9 +1038,9 @@ h1, h2, h3, h4, h5, h6 {
   max-height: 20px;
   opacity: 1;
   transform: translateY(0);
-  transition: max-height 0.30s cubic-bezier(0.34, 1.56, 0.64, 1),
+  transition: max-height 0.30s cubic-bezier(0.25, 1, 0.35, 1),
               opacity 0.22s ease,
-              transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+              transform 0.26s cubic-bezier(0.25, 1, 0.35, 1);
   overflow: hidden;
   white-space: nowrap;
 }
@@ -1034,7 +1055,7 @@ h1, h2, h3, h4, h5, h6 {
 
 #portal-mobile-liquid-nav .ios-item .ios-icon,
 #portal-mobile-liquid-nav .ios-item svg {
-  transition: transform 0.35s cubic-bezier(0.34, 1.85, 0.64, 1);
+  transition: transform 0.35s cubic-bezier(0.25, 1, 0.35, 1);
 }
 
 #portal-mobile-liquid-nav.collapsed .ios-item .ios-icon,
@@ -1115,9 +1136,9 @@ h1, h2, h3, h4, h5, h6 {
     inset 0 1px 0 rgba(255, 255, 255, 0.25),
     0 2px 8px rgba(0, 0, 0, 0.16);
   transition:
-    left 0.48s cubic-bezier(0.34, 2.35, 0.64, 1),
-    width 0.38s cubic-bezier(0.22, 1.45, 0.36, 1),
-    transform 0.44s cubic-bezier(0.34, 2.35, 0.64, 1),
+    left 0.48s cubic-bezier(0.25, 1, 0.35, 1),
+    width 0.38s cubic-bezier(0.25, 1, 0.35, 1),
+    transform 0.44s cubic-bezier(0.25, 1, 0.35, 1),
     background-color 0.25s ease,
     box-shadow 0.25s ease;
 }

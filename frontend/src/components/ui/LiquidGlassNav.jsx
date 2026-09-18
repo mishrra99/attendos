@@ -248,12 +248,12 @@ export default function LiquidGlassNav({
         if (icon) {
           icon.style.transform = ''
           icon.style.filter = ''
-          icon.style.transition = 'transform 0.45s cubic-bezier(0.34, 1.85, 0.64, 1), filter 0.35s ease'
+          icon.style.transition = 'transform 0.45s cubic-bezier(0.25, 1, 0.35, 1), filter 0.35s ease'
         }
         if (label) {
           label.style.transform = ''
           label.style.filter = ''
-          label.style.transition = 'transform 0.45s cubic-bezier(0.34, 1.85, 0.64, 1)'
+          label.style.transition = 'transform 0.45s cubic-bezier(0.25, 1, 0.35, 1)'
         }
       })
     }
