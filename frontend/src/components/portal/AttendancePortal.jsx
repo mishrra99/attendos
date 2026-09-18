@@ -2577,6 +2577,8 @@ function BNav({ active, setActive, role, pendingLeaves, seenLeaves, dark }) {
           id="portal-mobile-liquid-nav"
           className={`w-full ${dark ? "dark-dock" : "light-dock"}`}
           collapsed={isCollapsed}
+          fadeGradient={true}
+          primaryColor={dark ? "#38bdf8" : "#4F46E5"}
         />
       </div>
     </div>

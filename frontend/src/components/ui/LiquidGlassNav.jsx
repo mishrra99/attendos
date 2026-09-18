@@ -8,6 +8,11 @@ export default function LiquidGlassNav({
   className = '',
   id = 'liquid-glass-nav',
   collapsed = false,
+  primaryColor = '#00F0FF',
+  inactiveColor = '#94A3B8',
+  labeled = true,
+  fadeGradient = false,
+  hapticFeedback = true,
 }) {
   const navWrapRef = useRef(null)
   const navInnerRef = useRef(null)
@@ -422,6 +427,15 @@ export default function LiquidGlassNav({
   // Smooth Click Navigation with Animated Scroll & Distance-Scaled Cross-Bar Glide
   const handleItemClick = (e, item, idx) => {
     e.preventDefault()
+
+    // Native physical haptic vibration (Android / iOS web)
+    if (hapticFeedback && typeof navigator !== 'undefined' && navigator.vibrate) {
+      try {
+        navigator.vibrate(12)
+      } catch (err) {
+        // Ignore fallback
+      }
+    }
     
     // Smooth animated scroll to target section if anchored
     if (item.href && item.href.includes('#')) {
@@ -501,8 +515,16 @@ export default function LiquidGlassNav({
       }}
       onMouseMove={(e) => setGlow(e.clientX, e.clientY, 0.20)}
       onDragStart={(e) => e.preventDefault()}
-      style={{ userSelect: 'none', WebkitUserSelect: 'none' }}
+      style={{
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
+        '--nav-primary': primaryColor,
+        '--nav-inactive': inactiveColor,
+      }}
     >
+      {/* Native Glass Fade Gradient — smooth screen transition behind floating pill */}
+      {fadeGradient && <div className="glass-fade-gradient" aria-hidden="true" />}
+
       <div 
         ref={navInnerRef}
         className={`ios26-nav-inner ${isHovered ? 'hover-active' : ''}`}
@@ -523,6 +545,7 @@ export default function LiquidGlassNav({
         {items.map((item, idx) => {
           const isSelected = idx === activeIndex
           const Icon = item.icon
+          const title = item.title || item.label
 
           return (
             <a
@@ -530,18 +553,28 @@ export default function LiquidGlassNav({
               ref={(el) => (itemRefs.current[idx] = el)}
               href={item.href || item.path || '#'}
               onClick={(e) => handleItemClick(e, item, idx)}
-              className={`ios-item ${isSelected ? 'active' : ''}`}
+              className={`ios-item ${isSelected ? 'active' : ''} ${!labeled ? 'no-label' : ''}`}
               aria-current={isSelected ? 'page' : undefined}
+              aria-label={item.accessibilityLabel || title}
               draggable={false}
               onDragStart={(e) => e.preventDefault()}
               style={{ userSelect: 'none', WebkitUserSelect: 'none', touchAction: 'none' }}
             >
-              {React.isValidElement(Icon) ? (
-                Icon
-              ) : Icon ? (
-                <Icon className="ios-icon" size={22} />
-              ) : null}
-              <span>{item.label}</span>
+              <div className="ios-icon-wrapper" style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                {React.isValidElement(Icon) ? (
+                  Icon
+                ) : Icon ? (
+                  <Icon className="ios-icon" size={22} />
+                ) : null}
+                
+                {/* Native Red Capsule Notification Badge */}
+                {item.badge != null && (
+                  <span className="glass-tab-badge">
+                    {typeof item.badge === 'number' && item.badge > 99 ? '99+' : String(item.badge)}
+                  </span>
+                )}
+              </div>
+              {labeled && <span>{title}</span>}
             </a>
           )
         })}

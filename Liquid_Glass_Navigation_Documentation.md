@@ -60,6 +60,16 @@ Unlike conventional "glassmorphism" that relies solely on simple CSS `backdrop-f
 - **Moving Pill**: `border-radius: 999px`, `top: 4px`, `height: calc(100% - 8px)` ($\approx 60\text{px}$).
 - When resting on the first (*Home*) or last tab, the pill's outer curved cap curves **concentrically and parallel** with the dock's outer rounded capsule.
 
+### J. Louay Sleman Native Glass Tab Bars Architecture (iOS 26 Liquid Glass + Android Floating Pill)
+Built directly on the design patterns and principles published by Louay Sleman (*"How I Built Native Glass Tab Bars for React Native — iOS 26 Liquid Glass + Android Floating Pill in One Component"*):
+- **Single Component Adaptive API**: A unified `<LiquidGlassNav>` component handling both landing page header navigation and mobile floating bottom dock navigation seamlessly.
+- **iOS 26 Liquid Glass Translucent Frosted Glass**: Authentic Apple-grade optical glass capsule with 25px blur radius, specular top rim reflection, and silky distance-scaled cross-bar gliding.
+- **Android GPU Floating Pill (Telegram-Style)**: Elevated floating pill geometry (`floatingMargin: 16px`, `max-width: 440px`), hardware-accelerated GPU blur, and subtle elevation drop shadows.
+- **Screen Fade Gradient (`GlassFadeView`)**: 100px bottom linear gradient (`.glass-fade-gradient`) behind floating bars so scrolling content gracefully dissolves before passing underneath.
+- **Notification Badges**: High-visibility `#FF3B30` red capsule badge support for unread notifications and counts.
+- **Tactile Haptic Feedback Engine**: Real-time physical device vibration (`navigator.vibrate(12)`) on tab selection for native app tactile feel.
+- **Customizable Color Scheme**: Dynamic primary accent (`primaryColor`) and inactive tints (`inactiveColor`).
+
 ---
 
 ## 📁 2. File Directory & Roles

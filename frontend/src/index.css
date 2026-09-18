@@ -788,9 +788,50 @@ h1, h2, h3, h4, h5, h6 {
   text-shadow: none;
 }
 
-.light .ios-item.active .ios-icon {
-  color: var(--accent-indigo, #4F46E5);
-  filter: none;
+.glass-tab-badge {
+  position: absolute;
+  top: -4px;
+  right: -8px;
+  background-color: #FF3B30;
+  border-radius: 9.3px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(255, 59, 48, 0.45);
+  pointer-events: none;
+  z-index: 10;
+}
+
+.glass-fade-gradient {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100vw;
+  height: 100px;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(10, 13, 24, 0.95) 0%, rgba(10, 13, 24, 0.55) 45%, rgba(10, 13, 24, 0) 100%);
+  z-index: 0;
+}
+
+.light .glass-fade-gradient {
+  background: linear-gradient(to top, rgba(248, 250, 252, 0.95) 0%, rgba(248, 250, 252, 0.55) 45%, rgba(248, 250, 252, 0) 100%);
+}
+
+.ios-item.no-label {
+  padding: 0 16px;
+}
+
+.ios-item.no-label .ios-icon {
+  width: 24px;
+  height: 24px;
 }
 
 /* ── Portal Mobile Bottom Liquid Glass Nav ── */
