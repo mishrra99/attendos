@@ -8,7 +8,7 @@ export default function LiquidGlassNav({
   className = '',
   id = 'liquid-glass-nav',
   collapsed = false,
-  primaryColor = '#00F0FF',
+  primaryColor = '#38BDF8',
   inactiveColor = '#94A3B8',
   labeled = true,
   fadeGradient = false,
@@ -101,11 +101,11 @@ export default function LiquidGlassNav({
     // Apply CodePen Liquid Glass Material to Outer Capsule
     applyGlass(navWrap, () => ({
       ...DEFAULT_CONFIG,
-      glassThickness: 60,
-      bezelWidth: 35,
-      ior: 1.42,
-      blur: 0.8,
-      specularOpacity: 0.6,
+      glassThickness: 48,
+      bezelWidth: 26,
+      ior: 1.40,
+      blur: 0,
+      specularOpacity: 0.14,
       balancedSpecular: true,
     }))
 
@@ -139,15 +139,15 @@ export default function LiquidGlassNav({
       indicator.classList.remove('bouncing')
       indicator.classList.add('interacting')
       navWrap.classList.add('engaged')
-      setGlow(clientX, clientY, 0.24)
+      setGlow(clientX, clientY, 0.08)
       enableGlass(indicator, () => ({
         ...DEFAULT_CONFIG,
-        glassThickness: 55,
-        bezelWidth: 26,
-        ior: 1.52,
-        scaleRatio: 1.25,
+        glassThickness: 40,
+        bezelWidth: 18,
+        ior: 1.42,
+        scaleRatio: 1.12,
         blur: 0,
-        specularOpacity: 0.70,
+        specularOpacity: 0.16,
         balancedSpecular: true
       }))
     }
@@ -216,12 +216,12 @@ export default function LiquidGlassNav({
 
           if (icon) {
             icon.style.transform = `scale(${lensBulge}) translateX(${-lensDisplace}px) rotate(${-lensRotate}deg)`
-            icon.style.filter = `drop-shadow(0 0 10px rgba(0, 240, 255, 0.9)) brightness(1.35) contrast(1.15)`
+            icon.style.filter = `drop-shadow(0 1px 3px rgba(0, 0, 0, 0.4))`
             icon.style.transition = 'none'
           }
           if (label) {
             label.style.transform = `scale(${lensBulge}) translateX(${-lensDisplace * 0.5}px)`
-            label.style.filter = `brightness(1.25)`
+            label.style.filter = ''
             label.style.transition = 'none'
           }
         } else {
@@ -293,11 +293,11 @@ export default function LiquidGlassNav({
       }
 
       if (dragMode) {
-        setGlow(e.clientX, e.clientY, 0.18)
+        setGlow(e.clientX, e.clientY, 0.06)
         if (rafId) cancelAnimationFrame(rafId)
         rafId = requestAnimationFrame(() => dragMove(e.clientX))
       } else {
-        setGlow(e.clientX, e.clientY, 0.22)
+        setGlow(e.clientX, e.clientY, 0.08)
       }
     }
 
@@ -513,7 +513,7 @@ export default function LiquidGlassNav({
         setIsHovered(false)
         if (navInnerRef.current) navInnerRef.current.style.setProperty('--ga', '0')
       }}
-      onMouseMove={(e) => setGlow(e.clientX, e.clientY, 0.20)}
+      onMouseMove={(e) => setGlow(e.clientX, e.clientY, 0.08)}
       onDragStart={(e) => e.preventDefault()}
       style={{
         userSelect: 'none',

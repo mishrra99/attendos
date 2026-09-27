@@ -85,11 +85,11 @@ export default function LiquidGlassPillSwitcher({
 
     applyGlass(container, () => ({
       ...DEFAULT_CONFIG,
-      glassThickness: 40,
-      bezelWidth: 24,
+      glassThickness: 38,
+      bezelWidth: 20,
       ior: 1.40,
       blur: 0,
-      specularOpacity: 0.4,
+      specularOpacity: 0.14,
       balancedSpecular: true,
     }))
 
@@ -125,12 +125,12 @@ export default function LiquidGlassPillSwitcher({
       container.classList.add('engaged')
       enableGlass(indicator, () => ({
         ...DEFAULT_SWITCHER_CONFIG,
-        glassThickness: 45,
-        bezelWidth: 20,
-        ior: 1.50,
-        scaleRatio: 1.20,
+        glassThickness: 38,
+        bezelWidth: 16,
+        ior: 1.42,
+        scaleRatio: 1.12,
         blur: 0,
-        specularOpacity: 0.65,
+        specularOpacity: 0.16,
         balancedSpecular: true
       }))
     }
