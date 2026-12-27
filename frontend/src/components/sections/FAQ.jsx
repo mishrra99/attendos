@@ -69,21 +69,20 @@ function FAQItem({ question, answer, isOpen, onToggle }) {
 
   return (
     <div
-      className={`liquid-glass-card overflow-hidden cursor-pointer transition-all duration-200 ${
-        isOpen ? 'border-cyan-500/40 shadow-lg shadow-cyan-500/10' : 'border-theme'
-      }`}
+      className={`glass-card overflow-hidden cursor-pointer transition-all duration-200 rounded-3xl ${isOpen ? 'ring-1 ring-[var(--accent)]/35' : ''
+        }`}
       onClick={handleToggle}
     >
       <div className="flex items-center justify-between p-5">
-        <h3 className="font-outfit font-semibold text-theme-primary text-sm sm:text-base pr-4">
+        <h3 className="font-outfit font-semibold text-theme-primary text-sm sm:text-base pr-4 tracking-[-0.02em]">
           {question}
         </h3>
         <motion.div
           animate={{ rotate: isOpen ? 180 : 0 }}
-          transition={{ duration: 0.3 }}
-          className="flex-shrink-0"
+          transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+          className="flex-shrink-0 w-8 h-8 rounded-full nm-inset flex items-center justify-center"
         >
-          <ChevronDown size={18} className={isOpen ? 'text-cyan-400' : 'text-theme-tertiary'} />
+          <ChevronDown size={16} className={isOpen ? 'text-[var(--accent)]' : 'text-theme-tertiary'} />
         </motion.div>
       </div>
       <AnimatePresence initial={false}>
@@ -119,10 +118,10 @@ export default function FAQ() {
       <div className="container-narrow mx-auto max-w-4xl relative z-10">
         {/* Section Header */}
         <div className="text-center mb-10">
-          <span className="inline-block px-4 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider mb-4 glass border border-cyan-500/30 text-cyan-400">
+          <span className="eyebrow mb-4">
             Frequently Answered
           </span>
-          <h2 className="font-outfit text-3xl sm:text-4xl lg:text-5xl font-extrabold text-theme-primary mb-4 tracking-tight">
+          <h2 className="font-outfit text-3xl sm:text-4xl lg:text-[2.7rem] font-semibold text-theme-primary mb-4 tracking-[-0.035em]">
             Got questions? <span className="gradient-text">We've got answers.</span>
           </h2>
           <p className="text-theme-secondary text-base sm:text-lg leading-relaxed">

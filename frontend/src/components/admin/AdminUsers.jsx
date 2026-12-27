@@ -176,7 +176,7 @@ export default function AdminUsers() {
             <User size={14} />
             <span>Identity & Access Directory</span>
           </div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-theme-primary font-outfit tracking-tight">
+          <h2 className="text-2xl sm:text-3xl font-medium text-theme-primary font-outfit tracking-[-0.04em]">
             Organization User Directory
           </h2>
           <p className="text-xs sm:text-sm text-theme-secondary mt-0.5">
@@ -226,7 +226,7 @@ export default function AdminUsers() {
               <tr key={user.id} className="hover:bg-slate-100/70 dark:hover:bg-white/5 transition-colors group">
                 <td className="px-5 py-4">
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-indigo-600/10 dark:bg-cyan-500/15 border border-indigo-600/25 dark:border-cyan-500/30 flex items-center justify-center text-indigo-600 dark:text-cyan-400 font-bold flex-shrink-0">
+                    <div className="w-9 h-9 rounded-xl nm-inset flex items-center justify-center text-[var(--accent-ink)] font-semibold flex-shrink-0">
                       {(user.name?.charAt(0) || user.email?.charAt(0) || 'U').toUpperCase()}
                     </div>
                     <div className="overflow-hidden">
@@ -241,7 +241,7 @@ export default function AdminUsers() {
                     <div className="flex items-center gap-2">
                       <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full uppercase ${
                         user.Subscription?.status === 'active' ? 'bg-emerald-500/15 text-emerald-500 dark:text-emerald-400 border border-emerald-500/30' :
-                        user.Subscription?.status === 'trial' ? 'bg-indigo-600/10 dark:bg-cyan-500/15 text-indigo-600 dark:text-cyan-400 border border-indigo-600/25 dark:border-cyan-500/30' :
+                        user.Subscription?.status === 'trial' ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)] border border-[var(--border)]' :
                         user.Subscription?.status === 'expired' ? 'bg-red-500/15 text-red-500 dark:text-red-400 border border-red-500/30' :
                         'bg-slate-500/15 text-slate-500 dark:text-slate-400 border border-slate-500/30'
                       }`}>
@@ -264,7 +264,7 @@ export default function AdminUsers() {
                         setSelectedPlanType(user.Subscription?.planType || 'free_trial');
                         setSelectedBillingCycle(user.Subscription?.billingCycle === 'yearly' ? 'yearly' : 'monthly');
                       }}
-                      className="px-2.5 py-1 rounded-lg border border-indigo-600/30 dark:border-cyan-500/30 bg-indigo-600/10 dark:bg-cyan-500/10 text-indigo-600 dark:text-cyan-300 text-xs font-semibold hover:opacity-80 transition-colors"
+                      className="px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--accent-soft)] text-[var(--accent-ink)] text-xs font-semibold hover:opacity-85 transition-colors"
                     >
                       Assign Plan
                     </button>
@@ -354,7 +354,7 @@ export default function AdminUsers() {
             className="liquid-glass-card max-w-md w-full p-6 relative border-cyan-500/30 shadow-2xl"
           >
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-lg font-extrabold text-theme-primary font-outfit">Assign / Renew Plan</h3>
+              <h3 className="text-lg font-medium text-theme-primary font-outfit">Assign / Renew Plan</h3>
               <button onClick={() => setRenewModalUser(null)} className="text-theme-tertiary hover:text-theme-primary"><X size={18} /></button>
             </div>
             <p className="text-xs text-theme-secondary mb-5">
@@ -377,7 +377,7 @@ export default function AdminUsers() {
                       onClick={() => setSelectedPlanType(plan.id)}
                       className={`p-2.5 rounded-xl border text-left transition-all ${
                         selectedPlanType === plan.id
-                          ? 'border-indigo-600 dark:border-cyan-400 bg-indigo-600/10 dark:bg-cyan-500/15 text-indigo-600 dark:text-cyan-300 font-bold'
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)] font-semibold'
                           : 'border-theme bg-slate-100/80 dark:bg-white/5 text-theme-secondary hover:bg-theme-secondary/20'
                       }`}
                     >
@@ -398,7 +398,7 @@ export default function AdminUsers() {
                       onClick={() => setSelectedBillingCycle(cycle)}
                       className={`flex-1 py-2 rounded-xl border text-center text-xs font-bold capitalize transition-all ${
                         selectedBillingCycle === cycle
-                          ? 'border-indigo-600 dark:border-cyan-400 bg-indigo-600/10 dark:bg-cyan-500/15 text-indigo-600 dark:text-cyan-300'
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]'
                           : 'border-theme bg-slate-100/80 dark:bg-white/5 text-theme-secondary'
                       }`}
                     >
@@ -424,7 +424,7 @@ export default function AdminUsers() {
                   });
                   setRenewModalUser(null);
                 }}
-                className="btn-primary flex-1 py-2 text-xs font-bold shadow-lg shadow-cyan-500/25"
+                className="btn-primary flex-1 py-2 text-xs font-medium"
               >
                 Apply & Save
               </button>

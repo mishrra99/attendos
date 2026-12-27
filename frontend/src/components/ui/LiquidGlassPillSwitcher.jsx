@@ -64,8 +64,8 @@ export default function LiquidGlassPillSwitcher({
       ind.style.transition = old
       return
     }
-    const dur = customDuration || 0.48
-    ind.style.transition = `left ${dur}s cubic-bezier(0.25, 1, 0.35, 1), width ${dur * 0.85}s cubic-bezier(0.25, 1, 0.35, 1), transform 0.44s cubic-bezier(0.25, 1, 0.35, 1), background-color 0.25s ease, box-shadow 0.25s ease`
+    const dur = customDuration || 0.56
+    ind.style.transition = `left ${dur}s cubic-bezier(0.34, 1.56, 0.64, 1), width ${dur * 0.9}s cubic-bezier(0.34, 1.48, 0.64, 1), transform 0.42s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.25s ease, box-shadow 0.25s ease`
     ind.style.left = `${left}px`
     ind.style.width = `${width}px`
   }, [])
@@ -83,13 +83,15 @@ export default function LiquidGlassPillSwitcher({
 
     if (!container || !nav || !indicator || !buttons.length) return
 
-    applyGlass(container, () => ({
+    applyGlass(indicator, () => ({
       ...DEFAULT_CONFIG,
-      glassThickness: 38,
-      bezelWidth: 20,
-      ior: 1.40,
+      glassThickness: 42,
+      bezelWidth: 16,
+      ior: 1.5,
+      scaleRatio: 1.35,
+      chromatic: 1.1,
       blur: 0,
-      specularOpacity: 0.14,
+      specularOpacity: 0.44,
       balancedSpecular: true,
     }))
 
@@ -236,12 +238,12 @@ export default function LiquidGlassPillSwitcher({
     function finishSelection() {
       nav.classList.remove('dragging')
       resetButtonRefraction()
-      indicator.style.transition = 'left 0.48s cubic-bezier(0.25, 1, 0.35, 1), width 0.38s cubic-bezier(0.25, 1, 0.35, 1), transform 0.44s cubic-bezier(0.25, 1, 0.35, 1)'
+      indicator.style.transition = 'left 0.58s cubic-bezier(0.34, 1.56, 0.64, 1), width 0.5s cubic-bezier(0.34, 1.48, 0.64, 1), transform 0.52s cubic-bezier(0.34, 1.56, 0.64, 1)'
       indicator.style.transform = 'scale(1)'
       if (onChangeRef.current && items[targetIndex]) {
         onChangeRef.current(items[targetIndex].id || items[targetIndex].value)
       }
-      snapToIndex(targetIndex, true, 0.48)
+      snapToIndex(targetIndex, true, 0.58)
       endInteraction()
     }
 
@@ -274,9 +276,9 @@ export default function LiquidGlassPillSwitcher({
       clearPointerHandlers()
       nav.classList.remove('dragging')
       resetButtonRefraction()
-      indicator.style.transition = 'left 0.48s cubic-bezier(0.25, 1, 0.35, 1), transform 0.44s cubic-bezier(0.25, 1, 0.35, 1)'
+      indicator.style.transition = 'left 0.58s cubic-bezier(0.34, 1.56, 0.64, 1), transform 0.52s cubic-bezier(0.34, 1.56, 0.64, 1)'
       indicator.style.transform = 'scale(1)'
-      snapToIndex(activeIndexRef.current, true, 0.48)
+      snapToIndex(activeIndexRef.current, true, 0.58)
       endInteraction()
       pointerId = null
       dragMode = false

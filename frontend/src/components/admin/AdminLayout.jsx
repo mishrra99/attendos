@@ -121,15 +121,14 @@ export default function AdminLayout() {
 
   return (
     <div className="min-h-screen bg-theme-primary text-theme-primary font-inter relative overflow-hidden">
-      {/* Background ambient lighting */}
-      <div className="ambient-glow bg-cyan-500/10 top-0 left-0" />
-      <div className="ambient-glow bg-indigo-500/10 bottom-0 right-0" />
+      <div className="ambient-glow bg-[#c2512d]/12 top-0 left-0" />
+      <div className="ambient-glow bg-[#246353]/12 bottom-0 right-0" />
 
       {/* Mobile Top Navigation Bar for Admin Dashboard */}
-      <div className="lg:hidden sticky top-16 z-30 bg-theme-primary/95 backdrop-blur-xl border-b border-theme px-4 py-3 flex items-center justify-between">
+      <div className="lg:hidden sticky top-16 z-30 bg-[#e8e4dc]/85 dark:bg-[#22211f]/85 backdrop-blur-[12px] border-b border-theme px-4 py-3 flex items-center justify-between">
         <button
           onClick={() => setIsSidebarOpen(true)}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/20 text-xs font-bold transition-all active:scale-95"
+          className="btn-secondary py-1.5 px-3 text-xs font-semibold"
           aria-label="Toggle Admin Navigation Sidebar"
         >
           <Menu size={16} />
@@ -137,8 +136,8 @@ export default function AdminLayout() {
         </button>
         <div className="flex items-center gap-2 text-xs text-theme-secondary font-medium">
           <span>Admin</span>
-          <ChevronRight size={14} className="text-cyan-400" />
-          <span className="text-cyan-400 font-bold">{activeItem.label}</span>
+          <ChevronRight size={14} className="text-[var(--accent)]" />
+          <span className="text-[var(--accent-ink)] font-semibold">{activeItem.label}</span>
         </div>
       </div>
 
@@ -150,20 +149,18 @@ export default function AdminLayout() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setIsSidebarOpen(false)}
-            className="fixed inset-0 bg-black/75 backdrop-blur-sm z-40 lg:hidden"
+            className="fixed inset-0 bg-[#1c1b19]/50 backdrop-blur-sm z-40 lg:hidden"
           />
         )}
       </AnimatePresence>
 
       <div className="flex min-h-[calc(100vh-4rem)]">
-        {/* Sidebar Drawer with Liquid Glass Styling - Fixed and Stable */}
+        {/* Sidebar Drawer with Tactile Neumorphic Surface */}
         <aside
           className={`
             fixed top-16 lg:top-20 bottom-0 left-0 z-40
-            w-72 lg:w-64 bg-white/95 dark:bg-slate-950/85 backdrop-blur-2xl
-            border-r border-theme flex flex-col justify-between
+            w-72 lg:w-64 bg-[var(--surface)] border-r border-theme flex flex-col justify-between
             transition-transform duration-300 ease-in-out
-            shadow-xl lg:shadow-none
             ${isSidebarOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:translate-x-0'}
           `}
         >
@@ -171,21 +168,21 @@ export default function AdminLayout() {
             <div className="p-5 pb-4 flex items-center justify-between border-b border-theme">
               <NavLink to="/" className="flex items-center gap-2.5 group">
                 <Logo size="small" />
-                <span className="text-[10px] font-mono font-bold text-indigo-600 dark:text-cyan-400 bg-indigo-600/10 dark:bg-cyan-500/15 border border-indigo-600/20 dark:border-cyan-500/30 px-2 py-0.5 rounded-full uppercase tracking-wider">
+                <span className="chip text-[9px] uppercase tracking-wider">
                   Command Center
                 </span>
               </NavLink>
 
               <button
                 onClick={() => setIsSidebarOpen(false)}
-                className="lg:hidden p-1.5 rounded-xl text-theme-secondary hover:text-theme-primary hover:bg-slate-100 dark:hover:bg-white/10 transition-all"
+                className="lg:hidden p-1.5 rounded-full text-theme-secondary hover:text-theme-primary hover:bg-[var(--surface-2)] transition-all"
                 aria-label="Close Sidebar"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <nav className="px-3 py-5 space-y-1.5">
+            <nav className="px-3 py-5 space-y-2">
               {menuItems.map((item) => (
                 <NavLink
                   key={item.path}
@@ -194,8 +191,8 @@ export default function AdminLayout() {
                   className={({ isActive }) => `
                     flex items-center gap-3 px-4 py-2.5 rounded-full text-xs transition-all duration-200
                     ${isActive 
-                      ? 'bg-indigo-600/10 dark:bg-cyan-500/15 text-indigo-600 dark:text-cyan-400 border border-indigo-600/25 dark:border-cyan-500/30 shadow-md font-bold backdrop-blur-md' 
-                      : 'text-theme-secondary hover:bg-slate-100 dark:hover:bg-white/5 hover:text-theme-primary font-medium'}
+                      ? 'nm-inset text-[var(--accent-ink)] font-semibold' 
+                      : 'text-theme-secondary hover:bg-[var(--surface-2)] hover:text-theme-primary font-medium'}
                   `}
                 >
                   {item.icon}
@@ -214,26 +211,26 @@ export default function AdminLayout() {
                   setShowEnrollModal(true);
                 }
               }}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-full bg-indigo-600/10 dark:bg-cyan-500/10 text-indigo-600 dark:text-cyan-400 hover:opacity-90 border border-indigo-600/20 dark:border-cyan-500/25 transition-all font-bold text-xs mb-3 shadow-sm"
+              className="btn-secondary w-full py-2.5 px-3 text-xs font-semibold mb-3"
             >
-              <Camera size={14} />
+              <Camera size={14} className="text-[var(--accent)]" />
               <span>{hasFaceId ? 'Update Admin Face ID' : 'Enroll Face ID 🤖'}</span>
             </button>
 
             {user?.email && (
-              <div className="w-full p-2.5 bg-slate-100/90 dark:bg-white/5 rounded-2xl mb-3 border border-theme flex items-center gap-2.5 shadow-sm">
-                <div className="w-8 h-8 rounded-lg bg-indigo-600/20 dark:bg-cyan-500/20 text-indigo-600 dark:text-cyan-400 flex items-center justify-center font-bold text-xs flex-shrink-0">
+              <div className="w-full p-2.5 nm-inset rounded-2xl mb-3 flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-[var(--accent-soft)] text-[var(--accent-ink)] flex items-center justify-center font-semibold text-xs flex-shrink-0">
                   {(user?.name?.charAt(0) || user?.email?.charAt(0) || 'A').toUpperCase()}
                 </div>
                 <div className="overflow-hidden min-w-0">
-                  <p className="text-xs font-bold text-theme-primary truncate">{user?.name || 'Administrator'}</p>
+                  <p className="text-xs font-semibold text-theme-primary truncate">{user?.name || 'Administrator'}</p>
                   <p className="text-[10px] text-theme-tertiary truncate font-mono">{user?.email}</p>
                 </div>
               </div>
             )}
             <button 
               onClick={handleLogout}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-red-500 hover:bg-red-500/10 transition-all font-bold text-xs"
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-full text-[var(--danger)] hover:bg-[var(--danger-soft)] transition-all font-semibold text-xs"
             >
               <LogOut size={14} />
               <span>Sign Out</span>
@@ -243,10 +240,10 @@ export default function AdminLayout() {
 
         {/* Main Content Container */}
         <main className="flex-1 w-full min-w-0 lg:ml-64 p-4 sm:p-6 lg:p-8 relative z-10">
-          {/* Top Liquid Glass Command Bar on Desktop */}
+          {/* Top Bar on Desktop */}
           <div className="hidden lg:flex items-center justify-between mb-8 pb-4 border-b border-theme">
             <div className="flex items-center gap-3">
-              <span className="text-xs font-mono uppercase tracking-widest text-indigo-600 dark:text-cyan-400 font-bold bg-indigo-600/10 dark:bg-cyan-500/10 border border-indigo-600/20 dark:border-cyan-500/20 px-3 py-1 rounded-full">
+              <span className="eyebrow">
                 Admin Command Center
               </span>
               <span className="text-xs text-theme-secondary font-medium">/ {activeItem.label}</span>
@@ -264,23 +261,23 @@ export default function AdminLayout() {
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="mb-8 p-5 rounded-2xl liquid-glass-card border border-cyan-500/30 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl"
+              className="mb-8 p-5 rounded-3xl glass-card flex flex-col md:flex-row items-center justify-between gap-4"
             >
               <div className="flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-cyan-500/30 flex-shrink-0">
+                <div className="w-10 h-10 rounded-2xl nm-inset text-[var(--accent)] flex items-center justify-center flex-shrink-0">
                   <Camera size={20} />
                 </div>
                 <div>
-                  <h4 className="font-outfit font-bold text-sm sm:text-base text-theme-primary flex items-center gap-2">
+                  <h4 className="font-outfit font-semibold text-sm sm:text-base text-theme-primary flex flex-wrap items-center gap-2">
                     Admin Biometric Face ID
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold uppercase bg-amber-400/20 text-amber-300 border border-amber-400/30">Action Needed</span>
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-mono font-semibold uppercase bg-[var(--ochre-soft)] text-[var(--ochre)]">Action Needed</span>
                   </h4>
                   <p className="text-xs text-theme-secondary mt-0.5">Register your face descriptor for instant passwordless sign-in.</p>
                 </div>
               </div>
               <button
                 onClick={() => setShowEnrollModal(true)}
-                className="btn-primary py-2 px-4 text-xs font-bold whitespace-nowrap shadow-lg shadow-cyan-500/20"
+                className="btn-primary py-2 px-4 text-xs font-semibold whitespace-nowrap"
               >
                 <Camera size={14} />
                 <span>Register Face ID</span>
@@ -299,10 +296,10 @@ export default function AdminLayout() {
       </div>
 
       {showPassModal && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <div className="liquid-glass-card max-w-md w-full p-6 border-cyan-500/30 shadow-2xl">
-            <h3 className="text-lg font-bold text-theme-primary mb-1 flex items-center gap-2">
-              <Lock size={18} className="text-indigo-600 dark:text-cyan-400" />
+        <div className="fixed inset-0 bg-[#1c1b19]/50 backdrop-blur-md z-50 flex items-center justify-center p-4">
+          <div className="glass-card max-w-md w-full p-6 rounded-3xl">
+            <h3 className="text-lg font-semibold text-theme-primary mb-1 flex items-center gap-2">
+              <Lock size={18} className="text-[var(--accent)]" />
               <span>Password Verification</span>
             </h3>
             <p className="text-xs text-theme-secondary mb-4">
@@ -311,14 +308,14 @@ export default function AdminLayout() {
             <input
               type="password"
               placeholder="Admin password"
-              className="w-full px-4 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 text-theme-primary mb-4 text-xs font-medium"
+              className="w-full px-4 py-2.5 nm-input mb-4 text-xs font-medium"
               value={passInput}
               onChange={e => setPassInput(e.target.value)}
             />
             <div className="flex gap-2.5 justify-end">
               <button
                 onClick={() => setShowPassModal(false)}
-                className="px-4 py-2 rounded-xl border border-theme text-theme-secondary hover:text-theme-primary text-xs font-bold"
+                className="btn-secondary px-4 py-2 text-xs font-semibold"
               >
                 Cancel
               </button>
@@ -328,7 +325,7 @@ export default function AdminLayout() {
                   setShowPassModal(false);
                   setShowEnrollModal(true);
                 }}
-                className="btn-primary px-4 py-2 text-xs font-bold shadow-lg shadow-cyan-500/25"
+                className="btn-primary px-4 py-2 text-xs font-semibold"
               >
                 Verify & Open Camera
               </button>

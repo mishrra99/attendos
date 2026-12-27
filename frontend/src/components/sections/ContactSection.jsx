@@ -50,19 +50,18 @@ export default function ContactSection() {
   }
 
   return (
-    <section className="section-padding relative overflow-hidden bg-theme-secondary/20" id="contact">
-      {/* Background Ambient Glow */}
-      <div className="ambient-glow bg-cyan-500/10 top-1/2 left-[-10%]" />
-      <div className="ambient-glow bg-indigo-500/10 bottom-[-5%] right-[-10%]" />
+    <section className="section-padding relative overflow-hidden bg-theme-secondary/50 border-t border-theme" id="contact">
+      <div className="ambient-glow bg-[#c2512d]/12 top-1/2 left-[-12%]" />
+      <div className="ambient-glow bg-[#246353]/12 bottom-[-5%] right-[-12%]" />
 
       <div className="container-narrow mx-auto relative z-10">
         <div className="grid lg:grid-cols-12 gap-12 items-start">
           {/* Left Column: Contact Info */}
           <div className="lg:col-span-5 text-left">
-            <span className="inline-block px-4 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider mb-4 glass border border-cyan-500/30 text-cyan-400">
+            <span className="eyebrow mb-4">
               Get in Touch
             </span>
-            <h2 className="font-outfit text-3xl sm:text-4xl lg:text-5xl font-extrabold text-theme-primary mb-6 tracking-tight">
+            <h2 className="font-outfit text-3xl sm:text-4xl lg:text-[2.7rem] font-semibold text-theme-primary mb-6 tracking-[-0.035em]">
               Have questions? <br />
               <span className="gradient-text">Let's talk.</span>
             </h2>
@@ -71,20 +70,20 @@ export default function ContactSection() {
             </p>
 
             <div className="space-y-4">
-              <div className="glass-card p-4 rounded-xl border border-theme flex items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center flex-shrink-0">
+              <div className="glass-card p-4 rounded-2xl flex items-center gap-4">
+                <div className="w-11 h-11 rounded-xl nm-inset text-[var(--accent)] flex items-center justify-center flex-shrink-0">
                   <Mail size={18} />
                 </div>
                 <div>
                   <div className="text-xs text-theme-tertiary">Direct Email</div>
-                  <a href="mailto:shreymishra084@gmail.com" className="text-sm font-semibold text-theme-primary hover:text-cyan-400 transition-colors">
+                  <a href="mailto:shreymishra084@gmail.com" className="text-sm font-semibold text-theme-primary hover:text-[var(--accent-ink)] transition-colors">
                     shreymishra084@gmail.com
                   </a>
                 </div>
               </div>
 
-              <div className="glass-card p-4 rounded-xl border border-theme flex items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center flex-shrink-0">
+              <div className="glass-card p-4 rounded-2xl flex items-center gap-4">
+                <div className="w-11 h-11 rounded-xl nm-inset text-[var(--ochre)] flex items-center justify-center flex-shrink-0">
                   <Clock size={18} />
                 </div>
                 <div>
@@ -95,8 +94,8 @@ export default function ContactSection() {
                 </div>
               </div>
 
-              <div className="glass-card p-4 rounded-xl border border-theme flex items-center gap-4">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center flex-shrink-0">
+              <div className="glass-card p-4 rounded-2xl flex items-center gap-4">
+                <div className="w-11 h-11 rounded-xl nm-inset text-[var(--sage)] flex items-center justify-center flex-shrink-0">
                   <Sparkles size={18} />
                 </div>
                 <div>
@@ -111,8 +110,8 @@ export default function ContactSection() {
 
           {/* Right Column: Interactive Contact Form */}
           <div className="lg:col-span-7">
-            <div className="glass-card p-6 sm:p-8 rounded-2xl border border-theme shadow-2xl">
-              <h3 className="font-outfit text-xl font-bold text-theme-primary mb-2">
+            <div className="glass-card p-6 sm:p-8 rounded-[30px]">
+              <h3 className="font-outfit text-xl font-semibold text-theme-primary mb-2 tracking-[-0.025em]">
                 Send a Message to Support
               </h3>
               <p className="text-xs text-theme-secondary mb-6">
@@ -131,7 +130,7 @@ export default function ContactSection() {
                       placeholder="e.g. Rahul Sharma"
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                      className="w-full px-4 py-2.5 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 transition-all bg-theme-primary border border-theme text-theme-primary focus:ring-cyan-400"
+                      className="w-full px-4 py-2.5 text-xs font-medium nm-input"
                     />
                   </div>
 
@@ -145,7 +144,7 @@ export default function ContactSection() {
                       placeholder="name@company.com"
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      className="w-full px-4 py-2.5 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 transition-all bg-theme-primary border border-theme text-theme-primary focus:ring-cyan-400"
+                      className="w-full px-4 py-2.5 text-xs font-medium nm-input"
                     />
                   </div>
                 </div>
@@ -157,7 +156,7 @@ export default function ContactSection() {
                   <select
                     value={formData.subject}
                     onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
-                    className="w-full px-4 py-2.5 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 transition-all bg-theme-primary border border-theme text-theme-primary focus:ring-cyan-400"
+                    className="w-full px-4 py-2.5 text-xs font-medium nm-input"
                   >
                     <option value="General Inquiry">General Product Inquiry</option>
                     <option value="Enterprise Sales">Enterprise Deployment & Pricing</option>
@@ -176,14 +175,14 @@ export default function ContactSection() {
                     placeholder="Describe your organization requirements, workforce size, or question..."
                     value={formData.message}
                     onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                    className="w-full px-4 py-3 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 transition-all bg-theme-primary border border-theme text-theme-primary focus:ring-cyan-400 resize-none leading-relaxed"
+                    className="w-full px-4 py-3 text-xs font-medium nm-input resize-none leading-relaxed"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={status === 'loading'}
-                  className="btn-primary w-full py-3.5 text-xs font-bold shadow-xl shadow-cyan-500/25 justify-center"
+                  className="btn-primary w-full py-3.5 text-xs font-semibold justify-center"
                 >
                   {status === 'loading' ? (
                     <>
@@ -200,13 +199,13 @@ export default function ContactSection() {
 
                 {/* Status Banners */}
                 {status === 'success' && (
-                  <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs flex items-center gap-2">
+                  <div className="p-3.5 rounded-2xl bg-[var(--sage-soft)] border border-[var(--border)] text-[var(--sage)] text-xs font-medium flex items-center gap-2">
                     <CheckCircle2 size={16} className="flex-shrink-0" />
                     <span>{statusMessage}</span>
                   </div>
                 )}
                 {status === 'error' && (
-                  <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-center gap-2">
+                  <div className="p-3.5 rounded-2xl bg-[var(--danger-soft)] border border-[var(--border)] text-[var(--danger)] text-xs font-medium flex items-center gap-2">
                     <AlertCircle size={16} className="flex-shrink-0" />
                     <span>{statusMessage}</span>
                   </div>

@@ -50,22 +50,22 @@ export default function Register() {
 
   return (
     <div className="min-h-[85vh] flex items-center justify-center section-padding relative overflow-hidden">
-      {/* Background ambient lighting */}
-      <div className="ambient-glow bg-cyan-500/15 top-[10%] left-[-10%]" />
-      <div className="ambient-glow bg-indigo-500/15 bottom-[10%] right-[-10%]" />
+      {/* Soft Warm Ambient Halo */}
+      <div className="ambient-glow bg-[#c2512d]/14 top-[10%] left-[-10%]" />
+      <div className="ambient-glow bg-[#246353]/14 bottom-[10%] right-[-10%]" />
 
       <motion.div 
-        initial={{ opacity: 0, scale: 0.96, y: 15 }}
+        initial={{ opacity: 0, scale: 0.97, y: 14 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-        className="liquid-glass-card p-8 sm:p-10 w-full max-w-2xl relative overflow-hidden shadow-2xl"
+        transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+        className="glass-card p-8 sm:p-10 w-full max-w-2xl relative overflow-hidden rounded-[30px]"
       >
         <div className="relative z-10">
           <div className="text-center mb-8">
             <div className="flex justify-center mb-4">
               <Logo size="small" />
             </div>
-            <h1 className="font-outfit text-2xl sm:text-3xl font-extrabold text-theme-primary mb-1">
+            <h1 className="font-outfit text-2xl sm:text-3xl font-semibold text-theme-primary mb-1 tracking-[-0.03em]">
               Create Organization Workspace
             </h1>
             <p className="text-theme-secondary text-xs sm:text-sm">
@@ -77,7 +77,7 @@ export default function Register() {
             {/* Form Side */}
             <div className="md:col-span-7">
               {error && (
-                <div className="mb-4 p-3.5 rounded-xl bg-red-500/10 text-red-400 text-xs flex items-center gap-2 border border-red-500/20">
+                <div className="mb-4 p-3.5 rounded-2xl bg-[var(--danger-soft)] text-[var(--danger)] text-xs flex items-center gap-2 border border-[var(--border)]">
                   <AlertCircle size={15} className="flex-shrink-0" />
                   <span>{error}</span>
                 </div>
@@ -94,7 +94,7 @@ export default function Register() {
                       type="text" 
                       required 
                       placeholder="e.g. Acme Tech Solutions"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 outline-none transition-all text-xs font-medium text-theme-primary placeholder:text-theme-muted"
+                      className="w-full pl-10 pr-4 py-2.5 text-xs font-medium nm-input"
                       value={formData.name} 
                       onChange={e => setFormData({...formData, name: e.target.value})}
                     />
@@ -111,7 +111,7 @@ export default function Register() {
                       type="email" 
                       required 
                       placeholder="admin@company.com"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 outline-none transition-all text-xs font-medium text-theme-primary placeholder:text-theme-muted"
+                      className="w-full pl-10 pr-4 py-2.5 text-xs font-medium nm-input"
                       value={formData.email} 
                       onChange={e => setFormData({...formData, email: e.target.value})}
                     />
@@ -128,7 +128,7 @@ export default function Register() {
                       type={showPassword ? "text" : "password"} 
                       required 
                       placeholder="••••••••"
-                      className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-100/90 dark:bg-white/5 border border-theme focus:ring-2 focus:ring-indigo-500 dark:focus:ring-cyan-400 outline-none transition-all text-xs font-medium text-theme-primary placeholder:text-theme-muted"
+                      className="w-full pl-10 pr-10 py-2.5 text-xs font-medium nm-input"
                       value={formData.password} 
                       onChange={e => setFormData({...formData, password: e.target.value})}
                     />
@@ -145,7 +145,7 @@ export default function Register() {
                 <button 
                   disabled={loading}
                   type="submit" 
-                  className="btn-primary w-full py-3 text-xs justify-center shadow-lg shadow-cyan-500/25 mt-2"
+                  className="btn-primary w-full py-3 text-xs justify-center mt-2"
                 >
                   {loading ? (
                     <>
@@ -164,8 +164,8 @@ export default function Register() {
 
             {/* Architecture Highlights Side */}
             <div className="md:col-span-5 space-y-3.5 border-t md:border-t-0 md:border-l border-theme pt-4 md:pt-0 md:pl-6">
-              <div className="liquid-glass-card p-3.5 rounded-xl border border-theme">
-                <div className="flex items-center gap-2 text-indigo-600 dark:text-cyan-400 text-xs font-bold mb-1">
+              <div className="nm-inset p-3.5 rounded-2xl">
+                <div className="flex items-center gap-2 text-[var(--accent-ink)] text-xs font-semibold mb-1">
                   <Zap size={14} />
                   <span>7-Day Free Trial</span>
                 </div>
@@ -174,8 +174,8 @@ export default function Register() {
                 </p>
               </div>
 
-              <div className="liquid-glass-card p-3.5 rounded-xl border border-theme">
-                <div className="flex items-center gap-2 text-indigo-600 dark:text-indigo-400 text-xs font-bold mb-1">
+              <div className="nm-inset p-3.5 rounded-2xl">
+                <div className="flex items-center gap-2 text-[var(--ochre)] text-xs font-semibold mb-1">
                   <ShieldCheck size={14} />
                   <span>Zero Hardware Needed</span>
                 </div>
@@ -184,8 +184,8 @@ export default function Register() {
                 </p>
               </div>
 
-              <div className="liquid-glass-card p-3.5 rounded-xl border border-theme">
-                <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 text-xs font-bold mb-1">
+              <div className="nm-inset p-3.5 rounded-2xl">
+                <div className="flex items-center gap-2 text-[var(--sage)] text-xs font-semibold mb-1">
                   <Sparkles size={14} />
                   <span>Automated Shift Crons</span>
                 </div>
@@ -198,7 +198,7 @@ export default function Register() {
 
           <p className="mt-8 text-center text-xs text-theme-secondary">
             Already have a workspace?{' '}
-            <Link to="/login" className="text-indigo-600 dark:text-cyan-400 font-bold hover:underline transition-colors">
+            <Link to="/login" className="text-[var(--accent-ink)] font-semibold hover:underline transition-colors">
               Sign in to your account
             </Link>
           </p>

@@ -16,12 +16,12 @@ export default function PageTransition({ children }) {
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
       className="w-full relative"
     >
-      {/* Cinematic Glass Slicer Overlay (Entrance) */}
+      {/* Tactile Ceramic Wipe Overlay (Entrance) */}
       <motion.div 
-        className="fixed inset-0 z-[100] pointer-events-none bg-indigo-500/10 backdrop-blur-3xl"
+        className="fixed inset-0 z-[100] pointer-events-none bg-[var(--accent-soft)] backdrop-blur-xl"
         initial={{ x: '0%' }}
         animate={{ x: '100%' }}
-        transition={{ duration: 0.8, ease: [0.76, 0, 0.24, 1] }}
+        transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
       />
       
       {children}

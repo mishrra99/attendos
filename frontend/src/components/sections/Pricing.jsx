@@ -18,7 +18,7 @@ const plans = [
     monthlyEquivalent: 0,
     savingsLabel: null,
     popular: false,
-    color: '#00F0FF',
+    color: 'var(--info)',
     features: [
       'Full Premium Access — 7 Days',
       'Unlimited Staff Profiles',
@@ -42,7 +42,7 @@ const plans = [
     monthlyEquivalent: 667,
     savingsLabel: 'Save ₹1,589 / year',
     popular: false,
-    color: '#10B981',
+    color: 'var(--sage)',
     features: [
       'Up to 25 Staff Profiles',
       'Geofenced Mobile Check-ins',
@@ -68,7 +68,7 @@ const plans = [
     monthlyEquivalent: 2000,
     savingsLabel: 'Save ₹4,789 / year',
     popular: true,
-    color: '#6366F1',
+    color: 'var(--accent)',
     features: [
       'Up to 200 Staff Profiles',
       'AI Face Biometric Scanner',
@@ -95,7 +95,7 @@ const plans = [
     monthlyEquivalent: 5333,
     savingsLabel: 'Save ₹12,789 / year',
     popular: false,
-    color: '#F59E0B',
+    color: 'var(--ochre)',
     features: [
       'Unlimited Staff Profiles',
       'AI Face Biometric Scanner',
@@ -154,17 +154,16 @@ export default function Pricing({ onSelectPlan }) {
 
   return (
     <section ref={ref} className="section-padding relative overflow-hidden" id="pricing">
-      {/* Background glow */}
-      <div className="ambient-glow bg-cyan-500/15 top-[15%] left-[-10%]" />
-      <div className="ambient-glow bg-indigo-500/15 bottom-[10%] right-[-10%]" />
+      <div className="ambient-glow bg-[#c2512d]/12 top-[15%] left-[-12%]" />
+      <div className="ambient-glow bg-[#246353]/12 bottom-[10%] right-[-12%]" />
 
       <div className="container-narrow mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-12">
-          <span className="inline-block px-4 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider mb-4 glass border border-cyan-500/30 text-cyan-400">
+          <span className="eyebrow mb-4">
             Transparent Pricing
           </span>
-          <h2 className="font-outfit text-3xl sm:text-4xl lg:text-5xl font-extrabold text-theme-primary mb-4 tracking-tight">
+          <h2 className="font-outfit text-3xl sm:text-4xl lg:text-[2.7rem] font-semibold text-theme-primary mb-4 tracking-[-0.035em]">
             Simple, predictable <span className="gradient-text">plans for every team</span>
           </h2>
           <p className="text-theme-secondary text-base sm:text-lg leading-relaxed mb-8">
@@ -187,7 +186,7 @@ export default function Pricing({ onSelectPlan }) {
         </div>
 
         {/* 4 Pricing Cards Grid */}
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
           {plans.map((plan, i) => {
             const isTrialPlan = plan.isTrial
             const isTrialBlocked = isTrialPlan && trialUsed
@@ -195,45 +194,42 @@ export default function Pricing({ onSelectPlan }) {
             return (
               <motion.div
                 key={plan.name}
-                initial={{ opacity: 0, y: 25 }}
+                initial={{ opacity: 0, y: 24 }}
                 animate={isInView ? { opacity: 1, y: 0 } : {}}
-                transition={{ duration: 0.5, delay: i * 0.08 }}
-                className={`glass-card p-6 rounded-2xl relative flex flex-col justify-between group ${
-                  plan.popular ? 'border-indigo-500/60 shadow-2xl shadow-indigo-500/20' : 'border-theme'
+                whileHover={{ y: -4 }}
+                transition={{ duration: 0.55, delay: i * 0.07, ease: [0.22, 1, 0.36, 1] }}
+                className={`glass-card p-6 rounded-3xl relative flex flex-col justify-between group ${
+                  plan.popular ? 'ring-2 ring-[var(--accent)]/40' : ''
                 }`}
               >
                 {/* Popular Badge */}
                 {plan.popular && (
-                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider text-white bg-gradient-to-r from-cyan-500 to-indigo-600 shadow-lg shadow-indigo-500/30 z-20">
+                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-full text-[10px] font-mono font-semibold uppercase tracking-wider text-[#f4f1ea] bg-[var(--accent)] dark:text-[#191816] shadow-md z-20 whitespace-nowrap">
                     Most Popular
                   </div>
                 )}
 
                 {isTrialBlocked && (
-                  <div className="absolute -top-3 right-3 px-2.5 py-0.5 rounded-full text-[9px] font-bold bg-theme-secondary text-theme-tertiary border border-theme z-20">
+                  <div className="absolute -top-3 right-3 px-2.5 py-0.5 rounded-full text-[9px] font-semibold bg-[var(--surface-2)] text-theme-tertiary border border-theme z-20">
                     Trial Already Used
                   </div>
                 )}
 
                 <div>
                   {/* Plan Icon & Title */}
-                  <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center justify-between gap-2 mb-4">
                     <div
-                      className="w-10 h-10 rounded-xl flex items-center justify-center"
-                      style={{
-                        background: `radial-gradient(circle, ${plan.color}30 0%, ${plan.color}10 100%)`,
-                        color: plan.color,
-                        border: `1px solid ${plan.color}40`,
-                      }}
+                      className="w-11 h-11 rounded-2xl nm-inset flex items-center justify-center flex-shrink-0"
+                      style={{ color: plan.color }}
                     >
                       <plan.icon size={20} />
                     </div>
-                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2.5 py-1 rounded-full glass border border-theme text-theme-tertiary">
+                    <span className="chip text-[9.5px] uppercase tracking-wider">
                       {plan.badge}
                     </span>
                   </div>
 
-                  <h3 className="font-outfit text-lg font-bold text-theme-primary mb-1">
+                  <h3 className="font-outfit text-lg font-semibold text-theme-primary mb-1 tracking-[-0.025em]">
                     {plan.name}
                   </h3>
                   <p className="text-xs text-theme-secondary mb-6 min-h-[32px]">
@@ -245,30 +241,30 @@ export default function Pricing({ onSelectPlan }) {
                     {plan.name === 'Free Trial' ? (
                       <div>
                         <div className="flex items-baseline gap-1">
-                          <span className="text-3xl sm:text-4xl font-extrabold font-outfit text-theme-primary">₹0</span>
+                          <span className="text-3xl sm:text-4xl font-semibold font-outfit text-theme-primary tracking-[-0.035em]">₹0</span>
                           <span className="text-xs text-theme-tertiary">/ 7 days</span>
                         </div>
-                        <p className="text-[11px] text-cyan-400 font-medium mt-1">No credit card required</p>
+                        <p className="text-[11px] text-[var(--accent-ink)] font-semibold mt-1">No credit card required</p>
                       </div>
                     ) : isYearly ? (
                       <div>
                         <div className="flex items-baseline gap-1">
-                          <span className="text-3xl sm:text-4xl font-extrabold font-outfit text-theme-primary">
+                          <span className="text-3xl sm:text-4xl font-semibold font-outfit text-theme-primary tracking-[-0.035em]">
                             ₹{plan.yearlyTotal.toLocaleString('en-IN')}
                           </span>
                           <span className="text-xs text-theme-tertiary">/ year</span>
                         </div>
-                        <div className="text-[11px] font-semibold text-cyan-400 mt-1">
+                        <div className="text-[11px] font-semibold text-[var(--accent-ink)] mt-1">
                           ₹{plan.monthlyEquivalent.toLocaleString('en-IN')} / month effective
                         </div>
                         {plan.savingsLabel && (
-                          <div className="text-[10px] text-emerald-400 font-bold mt-0.5">{plan.savingsLabel}</div>
+                          <div className="text-[10px] text-[var(--sage)] font-semibold mt-0.5">{plan.savingsLabel}</div>
                         )}
                       </div>
                     ) : (
                       <div>
                         <div className="flex items-baseline gap-1">
-                          <span className="text-3xl sm:text-4xl font-extrabold font-outfit text-theme-primary">
+                          <span className="text-3xl sm:text-4xl font-semibold font-outfit text-theme-primary tracking-[-0.035em]">
                             ₹{plan.monthlyPrice.toLocaleString('en-IN')}
                           </span>
                           <span className="text-xs text-theme-tertiary">/ month</span>
@@ -280,17 +276,17 @@ export default function Pricing({ onSelectPlan }) {
 
                   {/* Feature Checklist */}
                   <div className="space-y-2.5 mb-8">
-                    <span className="text-[10px] font-mono uppercase tracking-wider text-theme-tertiary font-bold block mb-2">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-theme-tertiary font-semibold block mb-2">
                       Included Capabilities
                     </span>
                     {plan.features.map((feature) => (
                       <div key={feature} className="flex items-start gap-2 text-xs text-theme-secondary">
-                        <Check size={14} className="text-cyan-400 flex-shrink-0 mt-0.5" />
+                        <Check size={14} className="text-[var(--sage)] flex-shrink-0 mt-0.5" />
                         <span>{feature}</span>
                       </div>
                     ))}
                     {plan.lockedFeatures?.map((feature) => (
-                      <div key={feature} className="flex items-start gap-2 text-xs text-theme-tertiary opacity-50">
+                      <div key={feature} className="flex items-start gap-2 text-xs text-theme-tertiary opacity-60">
                         <Lock size={13} className="text-theme-tertiary flex-shrink-0 mt-0.5" />
                         <span>{feature}</span>
                       </div>
@@ -300,7 +296,7 @@ export default function Pricing({ onSelectPlan }) {
 
                 {/* CTA Action Button */}
                 {isTrialBlocked ? (
-                  <div className="w-full py-3 rounded-xl font-bold text-xs text-center bg-theme-secondary border border-theme text-theme-tertiary cursor-not-allowed opacity-60 flex items-center justify-center gap-1.5">
+                  <div className="w-full py-3 rounded-full font-semibold text-xs text-center nm-inset text-theme-tertiary cursor-not-allowed opacity-70 flex items-center justify-center gap-1.5">
                     <Lock size={12} />
                     <span>Trial Already Used</span>
                   </div>
@@ -308,9 +304,9 @@ export default function Pricing({ onSelectPlan }) {
                   <button
                     onClick={() => handleSelectPlan(plan)}
                     disabled={trialLoading && isTrialPlan}
-                    className={`w-full py-3 rounded-xl font-bold text-xs transition-all duration-300 flex items-center justify-center gap-2 ${
+                    className={`w-full py-3 rounded-full font-semibold text-xs transition-all duration-300 flex items-center justify-center gap-2 ${
                       plan.popular || isTrialPlan
-                        ? 'btn-primary shadow-lg shadow-cyan-500/25'
+                        ? 'btn-primary'
                         : 'btn-secondary'
                     }`}
                   >

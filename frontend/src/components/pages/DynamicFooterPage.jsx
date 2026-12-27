@@ -236,7 +236,7 @@ export default function DynamicFooterPage({ title }) {
                 <button
                   key={cat} onClick={() => setActiveCategory(cat)}
                   className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
-                    activeCategory === cat ? 'bg-indigo-600 text-white shadow-md' : 'bg-white/5 text-theme-secondary hover:bg-white/10'
+                    activeCategory === cat ? 'bg-[var(--ink)] text-[var(--surface-bright)]' : 'bg-[var(--surface)] text-theme-secondary hover:text-theme-primary'
                   }`}
                 >
                   {cat}
@@ -278,7 +278,7 @@ export default function DynamicFooterPage({ title }) {
             <span className={`text-sm font-semibold ${billingCycle === 'monthly' ? 'text-theme-primary' : 'text-theme-tertiary'}`}>Monthly Billing</span>
             <button 
               onClick={() => setBillingCycle(billingCycle === 'monthly' ? 'yearly' : 'monthly')}
-              className="w-14 h-8 rounded-full bg-indigo-600 p-1 flex items-center transition-all cursor-pointer"
+              className="w-14 h-8 rounded-full bg-[var(--accent)] p-1 flex items-center transition-all cursor-pointer"
             >
               <div className={`w-6 h-6 rounded-full bg-white transition-transform ${billingCycle === 'yearly' ? 'translate-x-6' : ''}`} />
             </button>
@@ -293,13 +293,13 @@ export default function DynamicFooterPage({ title }) {
               return (
                 <div key={p.planType} className={`p-6 rounded-2xl glass-card border flex flex-col justify-between relative ${p.isPopular ? 'border-indigo-500 bg-indigo-500/5' : 'border-white/10'}`}>
                   {p.isPopular && (
-                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 text-[10px] uppercase font-bold text-white bg-indigo-600 px-3 py-1 rounded-full shadow-lg">Most Popular</span>
+                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 text-[10px] uppercase font-semibold text-[#f4f1ea] bg-[var(--accent)] dark:text-[#191816] px-3 py-1 rounded-full shadow-md whitespace-nowrap">Most Popular</span>
                   )}
                   <div>
                     <h4 className="font-bold text-theme-primary text-xl font-outfit">{p.planName}</h4>
                     <p className="text-xs text-theme-tertiary mt-1 min-h-[32px]">{p.description}</p>
                     <div className="my-6">
-                      <span className="text-3xl font-extrabold text-theme-primary font-outfit">₹{price.toLocaleString()}</span>
+                      <span className="text-3xl font-medium text-theme-primary font-outfit">₹{price.toLocaleString()}</span>
                       <span className="text-xs text-theme-tertiary">/month</span>
                       {billingCycle === 'yearly' && p.yearlyPrice > 0 && (
                         <p className="text-[10px] text-indigo-400 mt-1 font-mono">Billed ₹{p.yearlyPrice.toLocaleString()} annually</p>
@@ -316,7 +316,7 @@ export default function DynamicFooterPage({ title }) {
                     </ul>
                   </div>
 
-                  <Link to={p.planType === 'free_trial' ? '/register' : '/dashboard'} className={`w-full py-3 rounded-xl text-center text-xs font-bold transition-all ${p.isPopular ? 'btn-primary' : 'btn-secondary'}`}>
+                  <Link to={p.planType === 'free_trial' ? '/register' : '/dashboard'} className={`w-full py-3 rounded-full text-center text-xs font-medium transition-all ${p.isPopular ? 'btn-primary' : 'btn-secondary'}`}>
                     {p.planType === 'free_trial' ? 'Start Free Trial' : 'Upgrade Plan'}
                   </Link>
                 </div>
@@ -367,7 +367,7 @@ export default function DynamicFooterPage({ title }) {
       return (
         <div className="space-y-8 text-left">
           <div className="flex justify-between items-center border-b border-white/10 pb-4">
-            <h3 className="text-xl font-bold text-theme-primary font-outfit">Product Release History</h3>
+            <h3 className="text-xl font-medium text-theme-primary font-outfit">Product Release History</h3>
             <a href={getApiUrl('/api/cms/changelog/rss')} target="_blank" rel="noreferrer" className="btn-secondary text-xs flex items-center gap-1.5">
               <ExternalLink size={14} /> RSS Feed
             </a>
@@ -433,7 +433,7 @@ export default function DynamicFooterPage({ title }) {
               <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
                 <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="glass-card p-6 sm:p-8 rounded-2xl max-w-lg w-full relative border border-white/10 space-y-4">
                   <button onClick={() => setSelectedJob(null)} className="absolute top-4 right-4 text-theme-tertiary hover:text-white"><X size={20} /></button>
-                  <h3 className="font-bold text-theme-primary text-xl font-outfit">Apply for {selectedJob.title}</h3>
+                  <h3 className="font-medium text-theme-primary text-xl font-outfit">Apply for {selectedJob.title}</h3>
                   
                   {jobSubmitted ? (
                     <div className="py-8 text-center space-y-3">
@@ -477,7 +477,7 @@ export default function DynamicFooterPage({ title }) {
       return (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 text-left">
           <div className="space-y-6">
-            <h3 className="text-2xl font-bold text-theme-primary font-outfit">Get in Touch with Our Team</h3>
+            <h3 className="text-2xl font-medium text-theme-primary font-outfit">Get in Touch with Our Team</h3>
             <p className="text-theme-secondary text-sm leading-relaxed">Have a question about AttendOS or need custom Enterprise deployment? We are here to help.</p>
 
             <div className="space-y-4">
@@ -624,7 +624,7 @@ export default function DynamicFooterPage({ title }) {
               <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
                 <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="glass-card p-6 sm:p-8 rounded-2xl max-w-lg w-full relative border border-white/10 space-y-4">
                   <button onClick={() => setShowPostModal(false)} className="absolute top-4 right-4 text-theme-tertiary hover:text-white"><X size={20} /></button>
-                  <h3 className="font-bold text-theme-primary text-xl font-outfit">Start Community Discussion</h3>
+                  <h3 className="font-medium text-theme-primary text-xl font-outfit">Start Community Discussion</h3>
                   <form onSubmit={handleCreatePost} className="space-y-4 text-left">
                     <div>
                       <label className="text-xs font-bold text-theme-tertiary uppercase block mb-1">Your Name</label>
@@ -841,7 +841,7 @@ export default function DynamicFooterPage({ title }) {
       return (
         <div className="space-y-8 text-left">
           <div className="space-y-4">
-            <h3 className="text-2xl font-bold text-theme-primary font-outfit">Reimagining Workforce Intelligence</h3>
+            <h3 className="text-2xl font-medium text-theme-primary font-outfit">Reimagining Workforce Intelligence</h3>
             <p className="text-sm text-theme-secondary leading-relaxed">
               AttendOS brings intelligent attendance tracking and workforce management into one operating system. We replace slow, error-prone punch cards with automated AI vision.
             </p>
@@ -855,7 +855,7 @@ export default function DynamicFooterPage({ title }) {
               { number: '< 0.3s', label: 'AI Latency' },
             ].map((stat, i) => (
               <div key={i} className="p-4 rounded-xl glass-card text-center border border-white/10">
-                <p className="text-2xl font-extrabold text-indigo-400 font-outfit">{stat.number}</p>
+                <p className="text-2xl font-semibold text-[var(--accent-ink)] font-outfit">{stat.number}</p>
                 <p className="text-[10px] uppercase tracking-wider text-theme-tertiary font-bold mt-1">{stat.label}</p>
               </div>
             ))}
@@ -943,7 +943,7 @@ AttendOS complies with European General Data Protection Regulation (GDPR) standa
                 <Zap size={24} />
               </div>
               <div>
-                <h1 className="font-outfit text-2xl sm:text-3xl font-bold text-theme-primary">{title}</h1>
+                <h1 className="font-outfit text-2xl sm:text-3xl font-medium text-theme-primary tracking-[-0.04em]">{title}</h1>
                 <p className="text-xs text-theme-tertiary mt-0.5">AttendOS Enterprise Platform</p>
               </div>
             </div>

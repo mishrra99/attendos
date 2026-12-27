@@ -100,18 +100,18 @@ export default function Footer() {
   }
 
   return (
-    <footer className="relative border-t border-theme bg-theme-secondary/50 pt-16 pb-12 overflow-hidden">
+    <footer className="relative border-t border-theme bg-theme-secondary/60 pt-16 pb-12 overflow-hidden">
       <div className="container-narrow mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         {/* Newsletter Box */}
-        <div className="glass-card p-8 sm:p-12 mb-16 rounded-3xl border border-theme shadow-2xl relative overflow-hidden text-center">
+        <div className="dark-panel p-8 sm:p-12 mb-16 relative overflow-hidden text-center">
           <div className="max-w-xl mx-auto relative z-10">
-            <span className="inline-block px-3.5 py-1 rounded-full text-[11px] font-mono font-bold uppercase tracking-wider mb-3 glass border border-cyan-500/30 text-cyan-400">
+            <span className="inline-block px-3.5 py-1 rounded-full text-[11px] font-mono font-medium uppercase tracking-wider mb-3 bg-white/10 border border-white/15 text-[#f49b7d]">
               AttendOS Dispatch
             </span>
-            <h3 className="font-outfit text-2xl sm:text-3xl font-extrabold text-theme-primary mb-3">
+            <h3 className="font-outfit text-2xl sm:text-3xl font-semibold text-[#f4f1ea] mb-3">
               Stay ahead in workforce intelligence
             </h3>
-            <p className="text-theme-secondary text-xs sm:text-sm mb-6 leading-relaxed">
+            <p className="text-[#d6d0c5] text-xs sm:text-sm mb-6 leading-relaxed">
               Receive release notes, security advisories, and workforce optimization best practices. Zero spam, unsubscribe anytime.
             </p>
 
@@ -123,13 +123,13 @@ export default function Footer() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={status === 'loading'}
-                className="flex-1 px-4 py-3 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 transition-all bg-theme-primary border border-theme text-theme-primary focus:ring-cyan-400"
+                className="flex-1 px-4 py-3 rounded-full text-xs font-medium focus:outline-none focus:ring-2 transition-all bg-white/10 border border-white/20 text-[#f4f1ea] placeholder:text-[#ada79c] focus:ring-[#e0714d]"
                 id="newsletter-email"
               />
               <button 
                 type="submit"
                 disabled={status === 'loading'}
-                className="btn-primary text-xs py-3 px-6 whitespace-nowrap justify-center shadow-lg shadow-cyan-500/25" 
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#e0714d] text-[#191816] hover:bg-[#ea8360] text-xs font-semibold py-3 px-6 whitespace-nowrap transition-colors" 
                 id="newsletter-submit"
               >
                 {status === 'loading' ? (
@@ -166,7 +166,7 @@ export default function Footer() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-12">
           {footerSections.map((section) => (
             <div key={section.title}>
-              <h4 className="font-outfit font-bold text-theme-primary mb-4 text-xs uppercase tracking-wider">
+              <h4 className="font-outfit font-semibold text-theme-primary mb-4 text-xs uppercase tracking-wider">
                 {section.title}
               </h4>
               <ul className="space-y-2.5">
@@ -174,7 +174,7 @@ export default function Footer() {
                   <li key={link.label}>
                     <a
                       href={link.href}
-                      className="text-xs text-theme-secondary hover:text-cyan-400 transition-colors duration-200"
+                      className="text-xs text-theme-secondary hover:text-[var(--accent-ink)] transition-colors duration-200"
                     >
                       {link.label}
                     </a>
@@ -201,7 +201,8 @@ export default function Footer() {
                 href={social.href}
                 target="_blank"
                 rel="noreferrer"
-                className="w-9 h-9 rounded-xl glass border border-theme flex items-center justify-center text-theme-secondary hover:text-cyan-400 hover:border-cyan-400/40 transition-all"
+                className="w-9 h-9 rounded-full bg-[var(--surface)] border border-theme flex items-center justify-center text-theme-secondary hover:text-[var(--accent)] transition-all"
+                style={{ boxShadow: 'var(--nm-out-sm)' }}
                 aria-label={social.label}
               >
                 <social.icon size={15} />

@@ -126,7 +126,7 @@ export default function AdminCMS() {
             <FileText size={14} />
             <span>Content Management System</span>
           </div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-theme-primary font-outfit tracking-tight">
+          <h2 className="text-2xl sm:text-3xl font-medium text-theme-primary font-outfit tracking-[-0.04em]">
             Dynamic Platform CMS
           </h2>
           <p className="text-xs sm:text-sm text-theme-secondary mt-0.5">
@@ -209,7 +209,7 @@ export default function AdminCMS() {
               <button
                 type="submit"
                 disabled={loading}
-                className="btn-primary py-2.5 px-5 text-xs font-bold shadow-lg shadow-cyan-500/25 flex items-center gap-2"
+                className="btn-primary py-2.5 px-5 text-xs font-medium flex items-center gap-2"
               >
                 <Save size={14} />
                 <span>{loading ? 'Publishing...' : 'Publish Update'}</span>

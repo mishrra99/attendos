@@ -1,6 +1,6 @@
 import { useState, useEffect, lazy, Suspense } from 'react'
 import { Toaster } from 'react-hot-toast'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion'
 import PageTransition from './components/layout/PageTransition'
 import HolographicHUD from './components/ui/HolographicHUD'
 import { BrowserRouter, Routes, Route, useLocation, Outlet, Navigate } from 'react-router-dom'
@@ -35,7 +35,7 @@ const CommandPalette = lazy(() => import('./components/ui/CommandPalette'))
 function RouteFallback() {
   return (
     <div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 14 }}>
-      <div style={{ width: 34, height: 34, borderRadius: '50%', border: '3px solid rgba(99, 102, 241, 0.2)', borderTopColor: '#6366f1', animation: 'spin 0.7s linear infinite' }} />
+      <div style={{ width: 34, height: 34, borderRadius: '50%', border: '3px solid var(--accent-soft)', borderTopColor: 'var(--accent)', animation: 'spin 0.7s linear infinite' }} />
       <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary, #94a3b8)', letterSpacing: '0.04em' }}>Loading...</span>
     </div>
   )
@@ -67,15 +67,15 @@ function HomePage({ handleSelectPlan }) {
   return (
     <>
       <div id="hero"><Hero /></div>
-      <div id="metrics"><LiveMetrics /></div>
-      <div id="features"><Features /></div>
-      <div id="terminal"><FaceRecognitionShowcase /></div>
       <div id="demo"><ProductDemo /></div>
+      <div id="metrics"><LiveMetrics /></div>
+      <div id="terminal"><FaceRecognitionShowcase /></div>
+      <div id="features"><Features /></div>
       <div id="how-it-works"><HowItWorks /></div>
       <div id="security"><SecurityReliability /></div>
       <div id="pricing"><Pricing onSelectPlan={handleSelectPlan} /></div>
-      <div id="contact"><ContactSection /></div>
       <div id="faq"><FAQ /></div>
+      <div id="contact"><ContactSection /></div>
     </>
   )
 }
@@ -149,11 +149,11 @@ function AppContent() {
       <Toaster 
         position="bottom-right"
         toastOptions={{
-          className: 'glass-card text-theme-primary font-outfit border-white/10',
+          className: 'glass-card text-theme-primary font-inter border-theme',
           style: {
-            background: 'var(--bg-card)',
-            color: 'var(--text-primary)',
-            backdropFilter: 'blur(16px)',
+            background: 'var(--surface-bright)',
+            color: 'var(--ink)',
+            boxShadow: 'var(--nm-out)',
           },
         }}
       />
@@ -225,11 +225,13 @@ function AppContent() {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <BrowserRouter>
-        <AppWithLocation />
-      </BrowserRouter>
-    </ThemeProvider>
+    <MotionConfig reducedMotion="user">
+      <ThemeProvider>
+        <BrowserRouter>
+          <AppWithLocation />
+        </BrowserRouter>
+      </ThemeProvider>
+    </MotionConfig>
   )
 }
 

@@ -1,34 +1,36 @@
-// Liquid Glass Optical Physics Engine
-// Direct Implementation from CodePen Reference: https://codepen.io/Sis-the-builder/pen/GgjppJe
+// Liquid Glass Optical Physics Engine — Apple iOS 26 / WhatsApp Style
+// True convex bezel refraction, curved Fresnel meniscus & subtle chromatic prism edge
 
 export const DEFAULT_CONFIG = {
-  glassThickness: 45,
-  bezelWidth: 22,
-  ior: 1.42,
-  scaleRatio: 1.15,
+  glassThickness: 54,
+  bezelWidth: 24,
+  ior: 1.54,
+  scaleRatio: 1.65,
   blur: 0,
-  specularOpacity: 0.15,
-  specularSat: 0,
-  tintColor: '255,255,255',
-  tintOpacity: 0.02,
-  innerShadow: 'rgba(255,255,255,0.10)',
-  innerShadowBlur: 2,
+  specularOpacity: 0.52,
+  specularSat: 1.45,
+  chromatic: 1.6,
+  tintColor: '255,252,246',
+  tintOpacity: 0.05,
+  innerShadow: 'rgba(255,255,255,0.34)',
+  innerShadowBlur: 4,
   innerShadowSpread: 1,
   balancedSpecular: true,
 }
 
 export const DEFAULT_SWITCHER_CONFIG = {
-  glassThickness: 38,
+  glassThickness: 42,
   bezelWidth: 16,
-  ior: 1.42,
-  scaleRatio: 1.12,
+  ior: 1.5,
+  scaleRatio: 1.4,
   blur: 0,
-  specularOpacity: 0.12,
-  specularSat: 0,
-  tintColor: '255,255,255',
-  tintOpacity: 0.02,
-  innerShadow: 'rgba(255,255,255,0.08)',
-  innerShadowBlur: 2,
+  specularOpacity: 0.44,
+  specularSat: 1.3,
+  chromatic: 1.0,
+  tintColor: '255,252,246',
+  tintOpacity: 0.04,
+  innerShadow: 'rgba(255,255,255,0.28)',
+  innerShadowBlur: 3,
   innerShadowSpread: 1,
   balancedSpecular: true,
 }
@@ -36,6 +38,7 @@ export const DEFAULT_SWITCHER_CONFIG = {
 const targets = new Map()
 let sharedDefs = null
 
+// Squircle-convex glass surface dome profile (smooth rounded shoulder into flat crown)
 function surfaceFn(x) {
   return Math.pow(1 - Math.pow(1 - x, 4), 0.25)
 }
@@ -77,9 +80,13 @@ export function generateDisplacementMap(w, h, radius, bezelWidth, profile, maxDi
     d[i + 2] = 0
     d[i + 3] = 255
   }
-  const r = radius, rSq = r * r, r1Sq = (r + 1) ** 2
+  const r = radius
+  const rSq = r * r
+  const r1Sq = (r + 1) ** 2
   const rBSq = Math.max(r - bezelWidth, 0) ** 2
-  const wB = w - r * 2, hB = h - r * 2, S = profile.length
+  const wB = w - r * 2
+  const hB = h - r * 2
+  const S = profile.length
   for (let y1 = 0; y1 < h; y1++) {
     for (let x1 = 0; x1 < w; x1++) {
       const x = x1 < r ? x1 - r : x1 >= w - r ? x1 - r - wB : 0
@@ -90,13 +97,15 @@ export function generateDisplacementMap(w, h, radius, bezelWidth, profile, maxDi
       const fromSide = r - dist
       const op = dSq < rSq ? 1 : 1 - (dist - Math.sqrt(rSq)) / (Math.sqrt(r1Sq) - Math.sqrt(rSq))
       if (op <= 0 || dist === 0) continue
-      const cos = x / dist, sin = y / dist
-      const bi = Math.min(((fromSide / bezelWidth) * S) | 0, S - 1)
+      const cos = x / dist
+      const sin = y / dist
+      const bi = Math.min(((fromSide / Math.max(bezelWidth, 1)) * S) | 0, S - 1)
       const disp = profile[bi] || 0
-      const dX = (-cos * disp) / maxDisp, dY = (-sin * disp) / maxDisp
+      const dX = (-cos * disp) / maxDisp
+      const dY = (-sin * disp) / maxDisp
       const idx = (y1 * w + x1) * 4
-      d[idx] = (128 + dX * 127 * op + 0.5) | 0
-      d[idx + 1] = (128 + dY * 127 * op + 0.5) | 0
+      d[idx] = Math.max(0, Math.min(255, (128 + dX * 127 * op + 0.5) | 0))
+      d[idx + 1] = Math.max(0, Math.min(255, (128 + dY * 127 * op + 0.5) | 0))
     }
   }
   ctx.putImageData(img, 0, 0)
@@ -113,9 +122,12 @@ export function generateSpecularMap(w, h, radius, bezelWidth, balanced) {
   const img = ctx.createImageData(w, h)
   const d = img.data
   d.fill(0)
-  const r = radius, rSq = r * r, r1Sq = (r + 1) ** 2
+  const r = radius
+  const rSq = r * r
+  const r1Sq = (r + 1) ** 2
   const rBSq = Math.max(r - bezelWidth, 0) ** 2
-  const wB = w - r * 2, hB = h - r * 2
+  const wB = w - r * 2
+  const hB = h - r * 2
   const sv = [Math.cos(angle), Math.sin(angle)]
   for (let y1 = 0; y1 < h; y1++) {
     for (let x1 = 0; x1 < w; x1++) {
@@ -127,14 +139,20 @@ export function generateSpecularMap(w, h, radius, bezelWidth, balanced) {
       const fromSide = r - dist
       const op = dSq < rSq ? 1 : 1 - (dist - Math.sqrt(rSq)) / (Math.sqrt(r1Sq) - Math.sqrt(rSq))
       if (op <= 0 || dist === 0) continue
-      const cos = x / dist, sin = -y / dist
-      const dot = balanced ? 1 : Math.abs(cos * sv[0] + sin * sv[1])
-      const edge = Math.sqrt(Math.max(0, 1 - (1 - fromSide) ** 2))
+      const cos = x / dist
+      const sin = -y / dist
+      const dot = balanced ? Math.max(0.28, Math.abs(cos * sv[0] + sin * sv[1])) : Math.abs(cos * sv[0] + sin * sv[1])
+      // Smooth curved Fresnel reflection across the entire pill bezel
+      const t = Math.max(0, Math.min(1, 1 - fromSide / Math.max(bezelWidth, 1)))
+      const edge = Math.pow(t, 1.85)
       const coeff = dot * edge
-      const col = (255 * coeff) | 0
-      const alpha = (col * coeff * op) | 0
+      const col = Math.min(255, (255 * coeff) | 0)
+      const alpha = Math.min(255, (255 * coeff * op) | 0)
       const idx = (y1 * w + x1) * 4
-      d[idx] = col; d[idx + 1] = col; d[idx + 2] = col; d[idx + 3] = alpha
+      d[idx] = col
+      d[idx + 1] = col
+      d[idx + 2] = col
+      d[idx + 3] = alpha
     }
   }
   ctx.putImageData(img, 0, 0)
@@ -176,13 +194,15 @@ export function ensureDefs() {
 
 export function buildSvgGlassFilter(id, w, h, radius, cfg = {}) {
   const c = { ...DEFAULT_CONFIG, ...cfg }
-  const bezel = Math.min(c.bezelWidth, radius - 1, Math.min(w, h) / 2 - 1)
+  const bezel = Math.max(4, Math.min(c.bezelWidth, radius - 1, Math.min(w, h) / 2 - 1))
   const profile = calcRefractionProfile(c.glassThickness, bezel, c.ior, 128)
   const maxDisp = Math.max(...Array.from(profile).map(Math.abs)) || 1
   const dispUrl = generateDisplacementMap(w, h, radius, bezel, profile, maxDisp)
-  const specUrl = generateSpecularMap(w, h, radius, bezel * 2.5, !!c.balancedSpecular)
+  const specUrl = generateSpecularMap(w, h, radius, Math.min(radius, bezel * 1.9), !!c.balancedSpecular)
   const scale = maxDisp * c.scaleRatio
-  const pad = c.balancedSpecular ? 0.36 : 0
+  const chrom = Number(c.chromatic) || 0
+
+  const pad = 0.25
   const fx = Math.round(-w * pad)
   const fy = Math.round(-h * pad)
   const fw = Math.round(w * (1 + pad * 2))
@@ -198,27 +218,41 @@ export function buildSvgGlassFilter(id, w, h, radius, cfg = {}) {
     primitiveUnits: 'userSpaceOnUse',
     'color-interpolation-filters': 'sRGB',
   })
-  
-  // Clean optical clarity: zero blur keeps background icons perfectly sharp
+
   const blurVal = c.blur || 0
   const blur = svgEl('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: String(blurVal), result: 'blurred' })
   const dispImg = svgEl('feImage', { href: dispUrl, x: 0, y: 0, width: w, height: h, result: 'disp_map' })
-  const dispMap = svgEl('feDisplacementMap', {
-    in: 'blurred',
-    in2: 'disp_map',
-    scale,
-    xChannelSelector: 'R',
-    yChannelSelector: 'G',
-    result: 'displaced',
-  })
-  const sat = svgEl('feColorMatrix', { in: 'displaced', type: 'saturate', values: c.specularSat, result: 'displaced_sat' })
-  const spec = svgEl('feImage', { href: specUrl, x: 0, y: 0, width: w, height: h, result: 'spec_layer' })
-  const comp = svgEl('feComposite', { in: 'displaced_sat', in2: 'spec_layer', operator: 'in', result: 'spec_masked' })
-  const tr = svgEl('feComponentTransfer', { in: 'spec_layer', result: 'spec_faded' })
-  tr.appendChild(svgEl('feFuncA', { type: 'linear', slope: c.specularOpacity }))
-  const b1 = svgEl('feBlend', { in: 'spec_masked', in2: 'displaced', mode: 'normal', result: 'with_sat' })
-  const b2 = svgEl('feBlend', { in: 'spec_faded', in2: 'with_sat', mode: 'normal' })
-  filter.append(blur, dispImg, dispMap, sat, spec, comp, tr, b1, b2)
+
+  if (chrom > 0) {
+    // True optical chromatic dispersion: R/G/B slightly shifted along the convex glass curve
+    const dispR = svgEl('feDisplacementMap', { in: 'blurred', in2: 'disp_map', scale: scale + chrom * 2.2, xChannelSelector: 'R', yChannelSelector: 'G', result: 'dR' })
+    const dispG = svgEl('feDisplacementMap', { in: 'blurred', in2: 'disp_map', scale, xChannelSelector: 'R', yChannelSelector: 'G', result: 'dG' })
+    const dispB = svgEl('feDisplacementMap', { in: 'blurred', in2: 'disp_map', scale: Math.max(1, scale - chrom * 2.2), xChannelSelector: 'R', yChannelSelector: 'G', result: 'dB' })
+
+    const mR = svgEl('feColorMatrix', { in: 'dR', type: 'matrix', values: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'onlyR' })
+    const mG = svgEl('feColorMatrix', { in: 'dG', type: 'matrix', values: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0', result: 'onlyG' })
+    const mB = svgEl('feColorMatrix', { in: 'dB', type: 'matrix', values: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0', result: 'onlyB' })
+    const rg = svgEl('feBlend', { in: 'onlyR', in2: 'onlyG', mode: 'screen', result: 'RG' })
+    const rgb = svgEl('feBlend', { in: 'RG', in2: 'onlyB', mode: 'screen', result: 'displaced' })
+    const sat = svgEl('feColorMatrix', { in: 'displaced', type: 'saturate', values: String(c.specularSat), result: 'displaced_sat' })
+    const spec = svgEl('feImage', { href: specUrl, x: 0, y: 0, width: w, height: h, result: 'spec_layer' })
+    const comp = svgEl('feComposite', { in: 'displaced_sat', in2: 'spec_layer', operator: 'in', result: 'spec_masked' })
+    const tr = svgEl('feComponentTransfer', { in: 'spec_layer', result: 'spec_faded' })
+    tr.appendChild(svgEl('feFuncA', { type: 'linear', slope: String(c.specularOpacity) }))
+    const b1 = svgEl('feBlend', { in: 'spec_masked', in2: 'displaced', mode: 'normal', result: 'with_sat' })
+    const b2 = svgEl('feBlend', { in: 'spec_faded', in2: 'with_sat', mode: 'screen' })
+    filter.append(blur, dispImg, dispR, dispG, dispB, mR, mG, mB, rg, rgb, sat, spec, comp, tr, b1, b2)
+  } else {
+    const dispMap = svgEl('feDisplacementMap', { in: 'blurred', in2: 'disp_map', scale, xChannelSelector: 'R', yChannelSelector: 'G', result: 'displaced' })
+    const sat = svgEl('feColorMatrix', { in: 'displaced', type: 'saturate', values: String(c.specularSat), result: 'displaced_sat' })
+    const spec = svgEl('feImage', { href: specUrl, x: 0, y: 0, width: w, height: h, result: 'spec_layer' })
+    const comp = svgEl('feComposite', { in: 'displaced_sat', in2: 'spec_layer', operator: 'in', result: 'spec_masked' })
+    const tr = svgEl('feComponentTransfer', { in: 'spec_layer', result: 'spec_faded' })
+    tr.appendChild(svgEl('feFuncA', { type: 'linear', slope: String(c.specularOpacity) }))
+    const b1 = svgEl('feBlend', { in: 'spec_masked', in2: 'displaced', mode: 'normal', result: 'with_sat' })
+    const b2 = svgEl('feBlend', { in: 'spec_faded', in2: 'with_sat', mode: 'screen' })
+    filter.append(blur, dispImg, dispMap, sat, spec, comp, tr, b1, b2)
+  }
   return filter
 }
 
@@ -229,35 +263,31 @@ export function applyGlass(el, cfgGetter = () => DEFAULT_CONFIG) {
 
   const refr = document.createElement('div')
   refr.className = 'lg-layer'
-  refr.style.cssText = 'position:absolute;inset:0;z-index:0;pointer-events:none;'
+  refr.style.cssText = 'position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;'
   const tint = document.createElement('div')
   tint.className = 'lg-layer'
-  tint.style.cssText = 'position:absolute;inset:0;z-index:0;pointer-events:none;'
+  tint.style.cssText = 'position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;'
   el.insertBefore(tint, el.firstChild)
   el.insertBefore(refr, el.firstChild)
 
   let filterNode = null
   let timer = null
-
-  function elevate() {
-    Array.from(el.children).forEach((c) => {
-      if (c === refr || c === tint) return
-      if (getComputedStyle(c).position === 'static') c.style.position = 'relative'
-      if (!c.style.zIndex) c.style.zIndex = '1'
-    })
-  }
+  let lastKey = ''
 
   function rebuild() {
     ensureDefs()
     const rect = el.getBoundingClientRect()
     const w = Math.round(el.offsetWidth || rect.width)
     const h = Math.round(el.offsetHeight || rect.height)
-    if (w < 4 || h < 4) return
+    if (w < 8 || h < 8) return
     const dataR = parseFloat(el.getAttribute('data-radius') || '0')
     const cssR = parseFloat(getComputedStyle(el).borderTopLeftRadius || '0')
-    const r = Math.max(2, Math.min(dataR || cssR || 24, w / 2, h / 2))
-    if (filterNode) filterNode.remove()
+    const r = Math.max(2, Math.min(dataR || cssR || 999, w / 2, h / 2))
     const cfg = cfgGetter()
+    const key = `${w}x${h}x${r}x${cfg.scaleRatio}x${cfg.ior}x${cfg.chromatic}`
+    if (key === lastKey) return
+    lastKey = key
+    if (filterNode) filterNode.remove()
     const id = 'demo-lg-' + Math.random().toString(36).slice(2, 10)
     filterNode = buildSvgGlassFilter(id, w, h, r, cfg)
     if (sharedDefs) sharedDefs.appendChild(filterNode)
@@ -267,12 +297,11 @@ export function applyGlass(el, cfgGetter = () => DEFAULT_CONFIG) {
     tint.style.borderRadius = r + 'px'
     tint.style.backgroundColor = `rgba(${cfg.tintColor},${cfg.tintOpacity})`
     tint.style.boxShadow = `inset 0 0 ${cfg.innerShadowBlur}px ${cfg.innerShadowSpread}px ${cfg.innerShadow}`
-    elevate()
   }
 
   function schedule() {
     clearTimeout(timer)
-    timer = setTimeout(rebuild, 16)
+    timer = setTimeout(rebuild, 24)
   }
 
   const ro = new ResizeObserver(schedule)

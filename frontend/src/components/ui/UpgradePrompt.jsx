@@ -19,14 +19,14 @@ const PLAN_INFO = {
   pro: {
     label: 'Pro',
     icon: Sparkles,
-    color: '#8b5cf6',
+    color: '#c2512d',
     price: '₹2,399/month',
     features: ['AI Face Recognition', 'Advanced Analytics', 'Up to 200 Employees', 'Priority Support'],
   },
   enterprise: {
     label: 'Enterprise',
     icon: Crown,
-    color: '#f59e0b',
+    color: '#96570e',
     price: '₹6,399/month',
     features: ['Unlimited Employees', 'All Features Unlocked', 'Multi-Admin', 'Dedicated Onboarding', 'Dedicated Support'],
   },
@@ -56,28 +56,28 @@ export default function UpgradePrompt({ isOpen, onClose, featureName = 'This fea
           exit={{ opacity: 0 }}
           className="fixed inset-0 z-[99999] flex items-center justify-center p-4"
           onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
-          style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)' }}
+          style={{ background: 'rgba(22,20,31,0.42)', backdropFilter: 'blur(8px)' }}
         >
           <motion.div
             initial={{ scale: 0.9, opacity: 0, y: 20 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.9, opacity: 0, y: 20 }}
-            className="glass-card max-w-md w-full p-8 relative"
-            style={{ boxShadow: '0 30px 60px rgba(0,0,0,0.4)' }}
+            className="glass-card max-w-md w-full p-8 relative rounded-[28px]"
+            style={{ boxShadow: 'var(--shadow-lg)' }}
           >
             <button
               onClick={onClose}
-              className="absolute top-4 right-4 p-2 rounded-lg bg-white/5 hover:bg-white/10 text-theme-secondary hover:text-theme-primary transition-colors"
+              className="absolute top-4 right-4 p-2 rounded-full bg-[var(--surface-2)] dark:bg-white/5 hover:bg-[var(--accent-soft)] text-theme-secondary hover:text-theme-primary transition-colors"
             >
               <X size={16} />
             </button>
 
             {/* Lock icon */}
-            <div className="w-14 h-14 rounded-2xl flex items-center justify-center mb-6" style={{ background: `${plan.color}20` }}>
+            <div className="w-14 h-14 rounded-2xl flex items-center justify-center mb-6" style={{ background: `${plan.color}18` }}>
               <Lock size={24} style={{ color: plan.color }} />
             </div>
 
-            <h3 className="font-outfit text-xl font-bold text-theme-primary mb-2">
+            <h3 className="font-outfit text-xl font-medium text-theme-primary mb-2 tracking-[-0.03em]">
               Feature Locked
             </h3>
             <p className="text-theme-secondary text-sm mb-6">

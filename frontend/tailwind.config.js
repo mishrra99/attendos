@@ -8,8 +8,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        'outfit': ['Outfit', 'sans-serif'],
-        'inter': ['Inter', 'sans-serif'],
+        'outfit': ['"Bricolage Grotesque"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        'inter': ['"DM Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        'mono': ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
       },
     },
   },

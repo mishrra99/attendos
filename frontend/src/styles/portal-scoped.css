@@ -5,68 +5,84 @@
 */
 
 .portal-container {
-  --bg: #f4f6ff;
-  --bg2: #eaedfa;
-  --card: #ffffff;
-  --card2: #f0f3ff;
-  --bdr: rgba(80,80,180,0.1);
-  --bdr2: rgba(80,80,180,0.18);
-  --txt: #111430;
-  --txt2: #5a6480;
-  --txt3: #8890b8;
-  --ac: #5b5ef4;
-  --acl: #818cf8;
-  --acg: rgba(91,94,244,0.14);
-  --acg2: rgba(91,94,244,0.07);
-  --gr: #059669;
-  --grd: rgba(34,212,160,0.12);
-  --grb: rgba(34,212,160,0.25);
-  --ye: #d97706;
-  --yed: rgba(251,191,36,0.12);
-  --yeb: rgba(251,191,36,0.25);
-  --re: #dc2626;
-  --red: rgba(248,113,113,0.12);
-  --reb: rgba(248,113,113,0.25);
-  --sh: 0 4px 32px rgba(91,94,244,0.10);
-  --sh2: 0 8px 48px rgba(91,94,244,0.16);
-  --r: 18px; --rs: 12px; --rx: 8px;
+  --bg: #ede9e2;
+  --bg2: #e3ded5;
+  --card: #f1ede6;
+  --card2: #e5e0d7;
+  --bdr: rgba(30, 29, 26, 0.07);
+  --bdr2: rgba(30, 29, 26, 0.14);
+  --txt: #1e1d1a;
+  --txt2: #44403a;
+  --txt3: #666057;
+  --ac: #cd633f;
+  --acl: #df825d;
+  --acg: rgba(205, 99, 63, 0.18);
+  --acg2: rgba(205, 99, 63, 0.09);
+  --gr: #2d7d69;
+  --grd: rgba(45, 125, 105, 0.11);
+  --grb: rgba(45, 125, 105, 0.24);
+  --ye: #b57322;
+  --yed: rgba(181, 115, 34, 0.11);
+  --yeb: rgba(181, 115, 34, 0.24);
+  --re: #bc433d;
+  --red: rgba(188, 67, 61, 0.10);
+  --reb: rgba(188, 67, 61, 0.24);
+  --sh: 8px 8px 18px #cbc6bc, -8px -8px 18px #ffffff;
+  --sh2: 14px 14px 30px #c4bfb4, -14px -14px 30px #ffffff;
+  --r: 24px; --rs: 16px; --rx: 12px;
   
-  font-family: 'Nunito', sans-serif;
+  font-family: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   color: var(--txt);
   min-height: 100vh;
   background: var(--bg);
 }
 
 .portal-container.dark {
-  --bg: #0f1117;
-  --bg2: #161922;
-  --card: #1c2030;
-  --card2: #232840;
-  --bdr: rgba(255,255,255,0.07);
-  --bdr2: rgba(255,255,255,0.13);
-  --txt: #e8ecf8;
-  --txt2: #7585a8;
-  --txt3: #7a82aa;
-  --sh: 0 4px 32px rgba(0,0,0,0.45);
-  --sh2: 0 8px 48px rgba(0,0,0,0.55);
+  --bg: #242320;
+  --bg2: #1d1c1a;
+  --card: #282724;
+  --card2: #1f1e1b;
+  --bdr: rgba(245, 242, 235, 0.08);
+  --bdr2: rgba(245, 242, 235, 0.16);
+  --txt: #f5f2eb;
+  --txt2: #d9d3c8;
+  --txt3: #b0aa9f;
+  --ac: #e58362;
+  --acl: #f4a488;
+  --acg: rgba(229, 131, 98, 0.22);
+  --acg2: rgba(229, 131, 98, 0.11);
+  --gr: #64c6ad;
+  --ye: #eeb868;
+  --re: #f28e88;
+  --sh: 8px 8px 18px #151412, -7px -7px 16px #35332f;
+  --sh2: 14px 14px 28px #12110f, -11px -11px 24px #383631;
+}
+
+.portal-container h1,
+.portal-container h2,
+.portal-container h3,
+.portal-container .ph-t,
+.portal-container .hero-name,
+.portal-container .l-title {
+  font-family: "Bricolage Grotesque", "DM Sans", ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Scoped rules */
 .portal-container .topbar {
-  position: fixed; top: 0; left: 0; right: 0; z-index: 200; height: 62px;
-  background: rgba(255,255,255,0.92); backdrop-filter: blur(20px);
+  position: fixed; top: 0; left: 0; right: 0; z-index: 200; height: 66px;
+  background: rgba(237, 233, 226, 0.84); backdrop-filter: saturate(1.35) blur(16px);
   border-bottom: 1px solid var(--bdr); display: flex; align-items: center; justify-content: space-between; padding: 0 24px;
 }
-.portal-container.dark .topbar { background: rgba(28,32,48,0.9); }
+.portal-container.dark .topbar { background: rgba(36, 35, 32, 0.86); }
 
 .portal-container .sidebar {
-  position: fixed; top: 62px; left: 0; width: 210px; height: calc(100vh - 62px);
-  background: linear-gradient(160deg,rgba(255,255,255,0.65) 0%,rgba(235,238,255,0.75) 100%);
-  backdrop-filter: blur(32px); border-right: 1px solid rgba(120,120,255,0.12); padding: 12px 10px; z-index: 100; overflow-y: auto;
+  position: fixed; top: 66px; left: 0; width: 230px; height: calc(100vh - 66px);
+  background: var(--bg);
+  border-right: 1px solid var(--bdr); padding: 14px 10px; z-index: 100; overflow-y: auto;
 }
-.portal-container.dark .sidebar { background: linear-gradient(160deg,rgba(28,32,56,0.72) 0%,rgba(18,20,40,0.82) 100%); }
+.portal-container.dark .sidebar { background: var(--bg); }
 
-.portal-container .centered { margin-left: 210px; width: calc(100% - 210px); padding: 28px 40px; min-height: calc(100vh - 62px); display: flex; flex-direction: column; align-items: center; }
+.portal-container .centered { margin-left: 230px; width: calc(100% - 230px); padding: 26px 28px 40px; min-height: calc(100vh - 66px); display: flex; flex-direction: column; align-items: center; }
 
 /* ... and so on ... */
 /* NOTE: I will generate the full scoped version in the component itself for flexibility 

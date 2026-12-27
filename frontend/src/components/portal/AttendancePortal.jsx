@@ -6,6 +6,7 @@ import {
 } from "recharts";
 import FaceScannerModal from "../ui/FaceScannerModal";
 import LiquidGlassNav from "../ui/LiquidGlassNav";
+import LiquidGlassVerticalNav from "../ui/LiquidGlassVerticalNav";
 import { deduplicatedFetch, invalidateApiCache } from "../../utils/apiCache";
 const API = "/api";
 
@@ -25,9 +26,14 @@ const apiCall = async (endpoint, method = "GET", body = null, token = null) => {
     try { data = await res.json(); }
     catch { throw { status: res.status, message: `Server error (${res.status})`, data: {} }; }
     if (!res.ok) {
-      if (res.status === 401 && endpoint !== "/auth/login" && endpoint !== "/auth/login-admin") {
+      const publicAuthRoutes = ["/auth/login", "/auth/login-admin", "/auth/admin-login", "/auth/company/branding-lookup", "/auth/portal-sso"];
+      if (res.status === 401 && !publicAuthRoutes.includes(endpoint)) {
+        invalidateApiCache();
         localStorage.removeItem("ams_token");
         localStorage.removeItem("ams_user");
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event("ams-auth-expired"));
+        }
       }
       throw { status: res.status, message: data.msg || `Error ${res.status}`, data };
     }
@@ -103,21 +109,254 @@ const fmtRelativeTime = (t) => {
   }
 };
 
-// ─── CSV DOWNLOAD HELPER ──────────────────────────────────────────────────────
-const downloadCSV = (rows, filename) => {
-  const csv = rows.map(r => r.map(cell => {
-    const val = String(cell ?? "").replace(/"/g, '""');
-    return `"${val}"`;
-  }).join(",")).join("\r\n");
-  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+// ─── OPTIMIZED SHARED PDF REPORT GENERATOR ───────────────────────────────────
+let _pdfLibsPromise = null;
+const loadPdfLibs = () => {
+  if (!_pdfLibsPromise) {
+    _pdfLibsPromise = Promise.all([
+      import("jspdf"),
+      import("jspdf-autotable")
+    ]).then(([jspdfMod, autoTableMod]) => ({
+      jsPDF: jspdfMod.jsPDF,
+      autoTable: autoTableMod.default || autoTableMod
+    })).catch((err) => {
+      _pdfLibsPromise = null;
+      throw err;
+    });
+  }
+  return _pdfLibsPromise;
+};
+
+const sanitizePdfText = (val, fallback = "—") => {
+  const cleaned = String(val ?? "")
+    .replace(/[^\x20-\x7E\u00A0-\u00FF]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned || fallback;
+};
+
+const formatPdfTime = (t) => {
+  if (!t || typeof t !== "string" || !t.includes(":")) return "—";
+  const [hStr, mStr] = t.split(":");
+  const hr = parseInt(hStr, 10);
+  const mn = parseInt(mStr, 10);
+  if (Number.isNaN(hr) || Number.isNaN(mn)) return "—";
+  const h12 = hr > 12 ? hr - 12 : hr || 12;
+  return `${h12}:${String(mn).padStart(2, "0")} ${hr >= 12 ? "PM" : "AM"}`;
+};
+
+const calcPdfHours = (ci, co) => {
+  if (!ci || !co || typeof ci !== "string" || typeof co !== "string" || !ci.includes(":") || !co.includes(":")) return "—";
+  const [ih, im] = ci.split(":").map(Number);
+  const [oh, om] = co.split(":").map(Number);
+  if ([ih, im, oh, om].some(Number.isNaN)) return "—";
+  const diff = (oh * 60 + om) - (ih * 60 + im);
+  return diff > 0 ? `${Math.floor(diff / 60)}h ${diff % 60}m` : "—";
+};
+
+const downloadAttendancePDF = async ({ empData, records, monthStr, periodTitle, companyName }) => {
+  try {
+    const { jsPDF, autoTable } = await loadPdfLibs();
+    const safeRecords = Array.isArray(records) ? records : [];
+    const hasMonth = Boolean(monthStr && /^\d{4}-\d{2}$/.test(monthStr));
+    const hasDay = Boolean(monthStr && /^\d{4}-\d{2}-\d{2}$/.test(monthStr));
+
+    let periodLabel = periodTitle || "All Records";
+    let filtered = safeRecords;
+    if (hasDay) {
+      filtered = safeRecords.filter(r => r?.date === monthStr);
+      if (!periodTitle) periodLabel = fmtDate(monthStr);
+    } else if (hasMonth) {
+      const [yr, mo] = monthStr.split("-");
+      filtered = safeRecords.filter(r => r?.date && r.date.startsWith(monthStr));
+      if (!periodTitle) periodLabel = `${MONTHS[parseInt(mo, 10) - 1] || mo} ${yr}`;
+    }
+
+    const present = filtered.filter(a => a.status === "Present").length;
+    const late = filtered.filter(a => a.status === "Late").length;
+    const halfDay = filtered.filter(a => a.status === "Half Day").length;
+    const absent = filtered.filter(a => a.status === "Absent").length;
+    const onLeave = filtered.filter(a => a.status === "On Leave").length;
+    const total = filtered.length;
+    const rate = total ? Math.round(((present + late + halfDay * 0.5) / total) * 100) : 0;
+
+    const orgName = sanitizePdfText(companyName, "AttendOS");
+    const isAll = empData?.id === "ALL";
+    const empName = sanitizePdfText(empData?.name, isAll ? "All Employees" : "Employee");
+    const empId = sanitizePdfText(empData?.id, "—");
+    const empDept = sanitizePdfText(empData?.department, "—");
+    const safePeriodLabel = sanitizePdfText(periodLabel, "All Records");
+
+    const doc = new jsPDF({ orientation: isAll ? "landscape" : "portrait", unit: "pt", format: "a4" });
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const margin = 36;
+
+    // Top brand accent strip
+    doc.setFillColor(194, 81, 45);
+    doc.rect(0, 0, pageW, 6, "F");
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(20);
+    doc.setTextColor(194, 81, 45);
+    doc.text(orgName, margin, 40);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(11);
+    doc.setTextColor(92, 87, 79);
+    doc.text(`Attendance Report - ${safePeriodLabel}`, margin, 57);
+
+    doc.setFontSize(9);
+    doc.text(`Generated: ${sanitizePdfText(new Date().toLocaleString("en-IN"), "")}`, pageW - margin, 40, { align: "right" });
+
+    // Info card
+    doc.setFillColor(241, 237, 230);
+    doc.roundedRect(margin, 72, pageW - margin * 2, 46, 6, 6, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(13);
+    doc.setTextColor(30, 29, 26);
+    doc.text(empName, margin + 14, 92);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9.5);
+    doc.setTextColor(68, 64, 58);
+    const metaText = isAll
+      ? `Scope: All Employees  |  Period: ${safePeriodLabel}  |  Records: ${total}`
+      : `ID: ${empId}  |  Department: ${empDept}  |  Period: ${safePeriodLabel}`;
+    doc.text(metaText, margin + 14, 108);
+
+    // Summary KPI cards
+    const summaryItems = [
+      { label: "Present", val: present, color: [45, 125, 105] },
+      { label: "Late", val: late, color: [181, 115, 34] },
+      { label: "Half Day", val: halfDay, color: [194, 81, 45] },
+      { label: "Absent", val: absent, color: [188, 67, 61] },
+      { label: "On Leave", val: onLeave, color: [120, 100, 82] },
+      { label: "Total Days", val: total, color: [30, 29, 26] },
+      { label: "Rate", val: `${rate}%`, color: [194, 81, 45] },
+    ];
+    const gap = 8;
+    const boxW = (pageW - margin * 2 - gap * (summaryItems.length - 1)) / summaryItems.length;
+    const boxY = 132;
+    summaryItems.forEach((item, idx) => {
+      const bx = margin + idx * (boxW + gap);
+      doc.setFillColor(250, 248, 244);
+      doc.setDrawColor(220, 215, 205);
+      doc.roundedRect(bx, boxY, boxW, 44, 5, 5, "FD");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(15);
+      doc.setTextColor(...item.color);
+      doc.text(String(item.val), bx + boxW / 2, boxY + 21, { align: "center" });
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7.5);
+      doc.setTextColor(102, 96, 87);
+      doc.text(item.label.toUpperCase(), bx + boxW / 2, boxY + 35, { align: "center" });
+    });
+
+    // Rate progress bar
+    const barY = 190;
+    doc.setFillColor(229, 224, 215);
+    doc.roundedRect(margin, barY, pageW - margin * 2, 7, 3, 3, "F");
+    if (rate > 0) {
+      doc.setFillColor(194, 81, 45);
+      doc.roundedRect(margin, barY, ((pageW - margin * 2) * Math.min(rate, 100)) / 100, 7, 3, 3, "F");
+    }
+
+    // Records table
+    const sorted = [...filtered].sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+    const head = isAll
+      ? [["Employee", "ID", "Department", "Date", "Check In", "Check Out", "Lunch In", "Hours", "Status"]]
+      : [["Date", "Check In", "Check Out", "Lunch In", "Hours", "Status"]];
+    const statusColIdx = isAll ? 8 : 5;
+
+    const body = sorted.length > 0
+      ? sorted.map(r => {
+          const hrs = calcPdfHours(r.checkIn, r.checkOut);
+          const dateTxt = r.date ? sanitizePdfText(fmtDate(r.date), r.date) : "—";
+          return isAll
+            ? [
+                sanitizePdfText(r.employeeName),
+                sanitizePdfText(r.employeeId),
+                sanitizePdfText(r.department),
+                dateTxt,
+                formatPdfTime(r.checkIn),
+                formatPdfTime(r.checkOut),
+                formatPdfTime(r.lunchIn),
+                hrs,
+                sanitizePdfText(r.status)
+              ]
+            : [
+                dateTxt,
+                formatPdfTime(r.checkIn),
+                formatPdfTime(r.checkOut),
+                formatPdfTime(r.lunchIn),
+                hrs,
+                sanitizePdfText(r.status)
+              ];
+        })
+      : [[{ content: "No attendance records found for the selected period.", colSpan: isAll ? 9 : 6, styles: { halign: "center", textColor: [120, 114, 104], cellPadding: 20 } }]];
+
+    const statusColors = {
+      Present: [34, 102, 86],
+      Late: [143, 86, 17],
+      "Half Day": [156, 63, 32],
+      Absent: [154, 45, 39],
+      "On Leave": [120, 90, 68]
+    };
+
+    autoTable(doc, {
+      startY: 212,
+      margin: { left: margin, right: margin, bottom: 42 },
+      head,
+      body,
+      headStyles: { fillColor: [194, 81, 45], textColor: 255, fontSize: 8.5, fontStyle: "bold" },
+      bodyStyles: { fontSize: 8.2, textColor: [30, 29, 26] },
+      alternateRowStyles: { fillColor: [247, 244, 238] },
+      styles: { cellPadding: 5.5, lineColor: [230, 225, 216], lineWidth: 0.5, overflow: "linebreak" },
+      didParseCell: (data) => {
+        if (data.section === "body" && sorted.length > 0 && data.column.index === statusColIdx) {
+          const c = statusColors[data.cell.raw];
+          if (c) {
+            data.cell.styles.textColor = c;
+            data.cell.styles.fontStyle = "bold";
+          }
+        }
+      }
+    });
+
+    // Accurate "Page X of Y" footer on every page
+    const totalPages = doc.internal.getNumberOfPages();
+    for (let p = 1; p <= totalPages; p++) {
+      doc.setPage(p);
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+      doc.setTextColor(130, 124, 114);
+      doc.text(`${orgName}  |  Attendance Portal  |  Confidential`, margin, pageH - 18);
+      doc.text(`Page ${p} of ${totalPages}`, pageW - margin, pageH - 18, { align: "right" });
+    }
+
+    const safeFileName = `Attendance_${empName.replace(/[^a-zA-Z0-9_-]+/g, "_")}_${safePeriodLabel.replace(/[^a-zA-Z0-9_-]+/g, "_")}.pdf`;
+    try {
+      doc.save(safeFileName);
+    } catch {
+      const blob = doc.output("blob");
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = safeFileName;
+      a.rel = "noopener";
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 1500);
+    }
+    return { ok: true };
+  } catch (err) {
+    console.error("PDF generation failed:", err);
+    return { ok: false, error: err?.message || "Failed to generate PDF" };
+  }
 };
 const calcHours = (ci, co) => { if (!ci || !co) return ""; const [ih, im] = ci.split(":").map(Number); const [oh, om] = co.split(":").map(Number); const d = (oh * 60 + om) - (ih * 60 + im); return d > 0 ? `${Math.floor(d / 60)}h ${d % 60}m` : ""; };
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -167,109 +406,124 @@ const DAILY_QUOTES = [
 // ─── THEME CSS ────────────────────────────────────────────────────────────────
 const CSS = (dk) => `
 :root {
-  --bg:     ${dk ? "#070913" : "#f8fafc"};
-  --bg2:    ${dk ? "#0d101f" : "#f1f5f9"};
-  --card:   ${dk ? "rgba(15,20,35,0.78)" : "rgba(255,255,255,0.85)"};
-  --card2:  ${dk ? "rgba(22,28,50,0.65)" : "rgba(248,250,252,0.8)"};
-  --bdr:    ${dk ? "rgba(255,255,255,0.08)" : "rgba(226,232,240,0.85)"};
-  --bdr2:   ${dk ? "rgba(255,255,255,0.15)" : "rgba(203,213,225,0.85)"};
-  --txt:    ${dk ? "#f1f5f9" : "#0f172a"};
-  --txt2:   ${dk ? "#94a3b8" : "#475569"};
-  --txt3:   ${dk ? "#64748b" : "#64748b"};
-  --ac:     ${dk ? "#6366f1" : "#4f46e5"};
-  --acl:    ${dk ? "#818cf8" : "#6366f1"};
-  --acg:    ${dk ? "rgba(99,102,241,0.2)" : "rgba(79,70,229,0.12)"};
-  --acg2:   ${dk ? "rgba(99,102,241,0.08)" : "rgba(79,70,229,0.05)"};
-  --gr:     ${dk ? "#00e5a8" : "#059669"};
-  --grd:    rgba(0,229,168,0.12);
-  --grb:    rgba(0,229,168,0.25);
-  --ye:     ${dk ? "#ffbe00" : "#d97706"};
-  --yed:    rgba(255,190,0,0.12);
-  --yeb:    rgba(255,190,0,0.25);
-  --re:     ${dk ? "#ff6b6b" : "#dc2626"};
-  --red:    rgba(255,107,107,0.12);
-  --reb:    rgba(255,107,107,0.25);
-  --sh:     ${dk ? "0 8px 32px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08)" : "0 8px 32px rgba(91,94,244,0.06), inset 0 1px 0 rgba(255,255,255,0.9)"};
-  --sh2:    ${dk ? "0 16px 48px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.12)" : "0 16px 48px rgba(91,94,244,0.12), inset 0 1px 0 rgba(255,255,255,0.95)"};
-  --r: 20px; --rs: 14px; --rx: 8px;
+  --bg:     ${dk ? "#242320" : "#ede9e2"};
+  --bg2:    ${dk ? "#1d1c1a" : "#e3ded5"};
+  --card:   ${dk ? "#282724" : "#f1ede6"};
+  --card2:  ${dk ? "#1f1e1b" : "#e5e0d7"};
+  --bright: ${dk ? "#32302c" : "#faf8f4"};
+  --bdr:    ${dk ? "rgba(245,242,235,0.08)" : "rgba(30,29,26,0.07)"};
+  --bdr2:   ${dk ? "rgba(245,242,235,0.16)" : "rgba(30,29,26,0.14)"};
+  --txt:    ${dk ? "#f5f2eb" : "#1e1d1a"};
+  --txt2:   ${dk ? "#d9d3c8" : "#44403a"};
+  --txt3:   ${dk ? "#b0aa9f" : "#666057"};
+  --ac:     ${dk ? "#e58362" : "#cd633f"};
+  --acl:    ${dk ? "#f4a488" : "#df825d"};
+  --acg:    ${dk ? "rgba(229,131,98,0.22)" : "rgba(205,99,63,0.18)"};
+  --acg2:   ${dk ? "rgba(229,131,98,0.11)" : "rgba(205,99,63,0.09)"};
+  --gr:     ${dk ? "#64c6ad" : "#2d7d69"};
+  --grd:    ${dk ? "rgba(100,198,173,0.15)" : "rgba(45,125,105,0.11)"};
+  --grb:    ${dk ? "rgba(100,198,173,0.30)" : "rgba(45,125,105,0.24)"};
+  --ye:     ${dk ? "#eeb868" : "#b57322"};
+  --yed:    ${dk ? "rgba(238,184,104,0.15)" : "rgba(181,115,34,0.11)"};
+  --yeb:    ${dk ? "rgba(238,184,104,0.30)" : "rgba(181,115,34,0.24)"};
+  --re:     ${dk ? "#f28e88" : "#bc433d"};
+  --red:    ${dk ? "rgba(242,142,136,0.14)" : "rgba(188,67,61,0.10)"};
+  --reb:    ${dk ? "rgba(242,142,136,0.30)" : "rgba(188,67,61,0.24)"};
+  --sh:     ${dk ? "8px 8px 18px #151412, -7px -7px 16px #35332f" : "8px 8px 18px #cbc6bc, -8px -8px 18px #ffffff"};
+  --sh-sm:  ${dk ? "4px 4px 10px #161513, -4px -4px 9px #34322e" : "4px 4px 10px #ccc7bd, -4px -4px 10px #ffffff"};
+  --sh2:    ${dk ? "14px 14px 28px #12110f, -11px -11px 24px #383631" : "14px 14px 30px #c4bfb4, -14px -14px 30px #ffffff"};
+  --in:     ${dk ? "inset 4px 4px 9px #161513, inset -3px -3px 8px #33312d" : "inset 4px 4px 9px #cbc6bc, inset -4px -4px 9px #ffffff"};
+  --in-sm:  ${dk ? "inset 2px 2px 5px #161513, inset -2px -2px 5px #33312d" : "inset 2px 2px 5px #cbc6bc, inset -2px -2px 5px #ffffff"};
+  --font-display: 'Bricolage Grotesque', 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+  --r: 24px; --rs: 16px; --rx: 12px;
 }
 * { box-sizing: border-box; }
-body { 
-  background: var(--bg); 
-  color: var(--txt); 
-  font-family: 'Nunito', sans-serif;
+body {
+  background: var(--bg);
+  color: var(--txt);
+  font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
   margin: 0;
+  transition: background .35s ease, color .35s ease;
+}
+h1, h2, h3, h4, h5, h6, .tb-name, .hero-name, .ph-t, .l-title, .l-logo-name, .m-title, .card-title, .ftitle, .today-ttl, .empty-title {
+  font-family: var(--font-display);
 }
 div, span, p, h1, h2, h3, h4, h5, h6 { color: inherit; }
 
 html { scroll-behavior:smooth; height:100%; }
 #root { min-height:100vh; display:flex; flex-direction:column; width: 100%; }
-::-webkit-scrollbar { width:4px; height:4px; }
+::-webkit-scrollbar { width:5px; height:5px; }
 ::-webkit-scrollbar-track { background:transparent; }
 ::-webkit-scrollbar-thumb { background:var(--bdr2); border-radius:10px; }
+::-webkit-scrollbar-thumb:hover { background:var(--ac); }
 
 /* ── TOPBAR ── */
 .topbar {
-  position:fixed; top:0; left:0; right:0; z-index:200; height:62px;
-  background:${dk ? "rgba(10,15,30,0.88)" : "rgba(255,255,255,0.92)"};
-  backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);
+  position:fixed; top:0; left:0; right:0; z-index:200; height:66px;
+  background:${dk ? "rgba(36,35,32,0.86)" : "rgba(237,233,226,0.84)"};
+  backdrop-filter:saturate(1.35) blur(16px); -webkit-backdrop-filter:saturate(1.35) blur(16px);
   border-bottom:1px solid var(--bdr);
   display:flex; align-items:center; justify-content:space-between; padding:0 24px;
-  box-shadow:var(--sh);
+  box-shadow:${dk ? "0 8px 26px rgba(10,9,8,0.42)" : "0 8px 24px rgba(164,158,148,0.22)"};
 }
 .tb-brand { display:flex; align-items:center; gap:10px; }
-.tb-logo { width:42px; height:42px; border-radius:12px; display:flex; align-items:center; justify-content:center; overflow:hidden; background:var(--card2); border:1px solid var(--bdr); box-shadow:0 2px 8px rgba(0,0,0,0.05); flex-shrink:0; }
-.tb-logo.has-bg { background:var(--ac); color:#fff; border:none; box-shadow:0 4px 16px var(--acg); }
+.tb-logo { width:42px; height:42px; border-radius:14px; display:flex; align-items:center; justify-content:center; overflow:hidden; background:var(--card); box-shadow:var(--sh-sm); flex-shrink:0; transition:transform .3s cubic-bezier(.34,1.56,.64,1); }
+.tb-logo:hover { transform:scale(1.06) rotate(-2deg); }
+.tb-logo.has-bg { background:linear-gradient(135deg,var(--ac),var(--acl)); color:#fff; border:none; box-shadow:0 6px 18px var(--acg); }
 .tb-logo img { width:100%; height:100%; object-fit:cover; }
-.tb-name { font-size:18px; font-weight:900; letter-spacing:-0.03em; }
+.tb-name { font-size:18px; font-weight:700; letter-spacing:-0.03em; }
 .tb-right { display:flex; align-items:center; gap:8px; }
-.icon-btn { width:38px; height:38px; border-radius:var(--rs); border:1px solid var(--bdr2); background:var(--card2); display:flex; align-items:center; justify-content:center; cursor:pointer; transition:all .2s; color:var(--txt2); position:relative; overflow:hidden; }
-.icon-btn:hover { background:var(--card); color:var(--txt); transform:scale(1.08); box-shadow:0 4px 12px rgba(0,0,0,0.15); }
-.icon-btn:active { transform:scale(0.95); }
-.tb-user { display:flex; align-items:center; gap:8px; padding:4px 10px; border-radius:var(--rs); border:1px solid var(--bdr); background:var(--card2); cursor:pointer; transition:all .2s; line-height:1.2; }
-.tb-user:hover { background:var(--card); border-color:var(--bdr2); }
-.tb-av { width:28px; height:28px; border-radius:50%; background:var(--bdr2); display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:900; color:var(--txt3); }
-.tb-uname { font-size:12px; font-weight:800; color:var(--txt); }
-.tb-urole { font-size:9px; color:var(--txt3); font-family:'JetBrains Mono',monospace; opacity:0.8; }
+.icon-btn { width:38px; height:38px; border-radius:14px; border:1px solid var(--bdr); background:var(--card); box-shadow:var(--sh-sm); display:flex; align-items:center; justify-content:center; cursor:pointer; transition:all .22s cubic-bezier(.34,1.56,.64,1); color:var(--txt2); position:relative; overflow:hidden; }
+.icon-btn:hover { background:var(--bright); color:var(--ac); transform:translateY(-1px) scale(1.05); box-shadow:var(--sh); }
+.icon-btn:active { transform:scale(0.94); box-shadow:var(--in-sm); }
+.tb-user { display:flex; align-items:center; gap:8px; padding:4px 10px; border-radius:14px; border:1px solid var(--bdr); background:var(--card); box-shadow:var(--sh-sm); cursor:pointer; transition:all .22s cubic-bezier(.34,1.56,.64,1); line-height:1.2; }
+.tb-user:hover { background:var(--bright); transform:translateY(-1px); box-shadow:var(--sh); }
+.tb-user:active { transform:scale(0.97); box-shadow:var(--in-sm); }
+.tb-av { width:28px; height:28px; border-radius:50%; background:var(--card2); box-shadow:var(--in-sm); display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; color:var(--txt2); }
+.tb-uname { font-size:12px; font-weight:700; color:var(--txt); }
+.tb-urole { font-size:9px; color:var(--txt3); font-family:'IBM Plex Mono',monospace; opacity:0.9; }
 
 /* ── DROP MENU ── */
 .drop-wrap { position:relative; }
-.drop-panel { position:absolute; top:calc(100% + 10px); right:0; width:220px; background:var(--card); backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px); border:1px solid var(--bdr2); border-radius:18px; box-shadow:var(--sh2); overflow:hidden; z-index:300; animation:fadeUp .2s cubic-bezier(0.25, 1, 0.35, 1); }
-.drop-item { display:flex; align-items:center; gap:10px; padding:12px 16px; font-size:13px; font-weight:700; color:var(--txt2); cursor:pointer; transition:all .15s; }
+.drop-panel { position:absolute; top:calc(100% + 10px); right:0; width:220px; background:var(--card); border:1px solid var(--bdr); border-radius:20px; box-shadow:var(--sh2); overflow:hidden; z-index:300; animation:nmModalPop .26s cubic-bezier(.34,1.56,.64,1); transform-origin:top right; }
+.drop-item { display:flex; align-items:center; gap:10px; padding:12px 16px; font-size:13px; font-weight:700; color:var(--txt2); cursor:pointer; transition:all .18s cubic-bezier(.34,1.56,.64,1); }
 .drop-item:hover { background:var(--card2); color:var(--txt); padding-left:20px; }
 .drop-item.red:hover { background:var(--red); color:var(--re); padding-left:20px; }
 .drop-sep { height:1px; background:var(--bdr); margin:4px 0; }
 .drop-head { padding:16px 16px 14px; border-bottom:1px solid var(--bdr); background:var(--card2); }
 .drop-dn { font-size:13px; font-weight:800; }
-.drop-de { font-size:11px; color:var(--txt3); font-family:'JetBrains Mono',monospace; margin-top:2px; }
+.drop-de { font-size:11px; color:var(--txt3); font-family:'IBM Plex Mono',monospace; margin-top:2px; }
 
 /* ── MAIN ── */
 .page-wrap {
   min-height:100vh;
   width:100%;
-  padding-top:62px;
-  background:var(--bg);
+  padding-top:66px;
+  background:${dk
+    ? "radial-gradient(ellipse 80% 50% at 8% 0%, rgba(229,131,98,0.06), transparent 60%), radial-gradient(ellipse 65% 45% at 95% 15%, rgba(100,198,173,0.05), transparent 60%), var(--bg)"
+    : "radial-gradient(ellipse 80% 50% at 8% 0%, rgba(205,99,63,0.07), transparent 60%), radial-gradient(ellipse 65% 45% at 95% 15%, rgba(45,125,105,0.06), transparent 60%), var(--bg)"};
+  position:relative;
 }
 .sidebar {
   position:fixed;
-  top:62px;
+  top:66px;
   left:0;
-  width:210px;
-  height:calc(100vh - 62px);
-  background:${dk ? "rgba(10,15,30,0.88)" : "rgba(255,255,255,0.92)"};
-  backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);
+  width:230px;
+  height:calc(100vh - 66px);
+  background:var(--bg);
   border-right:1px solid var(--bdr);
-  display:flex; flex-direction:column; padding:12px 10px;
+  box-shadow:${dk ? "6px 0 22px rgba(10,9,8,0.34)" : "6px 0 20px rgba(180,174,164,0.22)"};
+  display:flex; flex-direction:column; padding:14px 10px;
   z-index:100;
   overflow-y:auto;
   overflow-x:hidden;
 }
 @media (max-width:900px) { .sidebar { display:none; } }
 .centered {
-  margin-left:210px;
-  width:calc(100% - 210px);
-  padding:24px 28px;
-  min-height:calc(100vh - 62px);
+  margin-left:230px;
+  width:calc(100% - 230px);
+  padding:26px 28px 40px;
+  min-height:calc(100vh - 66px);
   display:flex;
   flex-direction:column;
   align-items:center;
@@ -279,69 +533,69 @@ html { scroll-behavior:smooth; height:100%; }
   max-width:1200px;
 }
 
-/* Sidebar top shimmer line */
+/* Sidebar top subtle rim */
 .sidebar::before {
   content:'';
   position:absolute;
   top:0; left:0; right:0;
   height:1px;
   background:${dk
-    ? "linear-gradient(90deg,transparent,rgba(255,255,255,0.12),transparent)"
-    : "linear-gradient(90deg,transparent,rgba(255,255,255,0.9),transparent)"};
+    ? "linear-gradient(90deg,transparent,rgba(245,242,235,0.12),transparent)"
+    : "linear-gradient(90deg,transparent,rgba(255,255,255,0.95),transparent)"};
   pointer-events:none;
 }
 .sb-tab {
   display:flex;
   align-items:center;
   gap:10px;
-  padding:10px 13px;
-  border-radius:14px;
+  padding:10px 14px;
+  border-radius:9999px;
   cursor:pointer;
   font-size:13px;
-  font-weight:800;
+  font-weight:700;
   color:var(--txt3);
   border:none;
   background:none;
-  font-family:'Nunito',sans-serif;
-  transition:color .2s, transform .15s;
+  font-family:'DM Sans',sans-serif;
+  transition:color .2s, transform .22s cubic-bezier(.34,1.56,.64,1), background .2s;
   text-align:left;
   width:100%;
   position:relative;
   z-index:1;
   white-space:nowrap;
-  margin-bottom:2px;
+  margin-bottom:3px;
   letter-spacing:.01em;
 }
 .sb-tab:hover {
-  color:var(--txt2);
-  background:${dk ? "rgba(255,255,255,0.06)" : "rgba(91,94,244,0.07)"};
-  transform:translateX(2px);
+  color:var(--txt);
+  background:${dk ? "rgba(245,242,235,0.05)" : "rgba(205,99,63,0.07)"};
+  transform:translateX(3px);
 }
-.sb-tab:active { transform:scale(0.97) translateX(2px); }
+.sb-tab:active { transform:scale(0.96) translateX(2px); }
 .sb-tab.on { color:var(--ac); }
-.sb-tab.on svg { stroke:var(--ac); }
+.sb-tab.on svg { stroke:var(--ac); transform:scale(1.06); transition:transform .25s cubic-bezier(.34,1.56,.64,1); }
 .sb-pill {
   position:absolute;
   left:8px;
   right:8px;
   border-radius:9999px;
   background:${dk
-    ? "linear-gradient(135deg, rgba(255,255,255,0.14) 0%, rgba(0,240,255,0.10) 100%)"
-    : "linear-gradient(135deg, rgba(79,70,229,0.15), rgba(99,102,241,0.08))"};
+    ? "linear-gradient(135deg, rgba(229,131,98,0.20) 0%, rgba(100,198,173,0.09) 100%)"
+    : "linear-gradient(135deg, rgba(255,255,255,0.88) 0%, rgba(205,99,63,0.12) 100%)"};
   backdrop-filter:blur(16px);
   -webkit-backdrop-filter:blur(16px);
-  border:1px solid ${dk ? "rgba(0,240,255,0.40)" : "rgba(79,70,229,0.25)"};
+  border:1px solid ${dk ? "rgba(229,131,98,0.34)" : "rgba(205,99,63,0.26)"};
   box-shadow:${dk
-    ? "0 4px 18px rgba(0,240,255,0.25), inset 0 1px 1px rgba(255,255,255,0.35)"
-    : "0 4px 16px rgba(79,70,229,0.12), inset 0 1px 0 rgba(255,255,255,0.9)"};
-  transition:top 0.46s cubic-bezier(0.25, 1, 0.35, 1), height 0.38s cubic-bezier(0.25, 1, 0.35, 1), opacity 0.2s ease;
+    ? "4px 4px 12px rgba(10,9,8,0.45), inset 0 1px 1px rgba(255,255,255,0.16)"
+    : "4px 4px 12px rgba(186,180,168,0.45), -3px -3px 8px rgba(255,255,255,0.9), inset 0 1px 1px rgba(255,255,255,0.95)"};
+  transition:top 0.52s cubic-bezier(0.34, 1.56, 0.64, 1), height 0.42s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.2s ease;
   pointer-events:none;
   z-index:0;
   height:42px;
 }
 .sb-sep {
   height:1px;
-  background:${dk ? "rgba(255,255,255,0.07)" : "rgba(91,94,244,0.1)"};
+  background:var(--bdr);
   margin:8px 6px;
   position:relative;
   z-index:1;
@@ -408,211 +662,229 @@ html { scroll-behavior:smooth; height:100%; }
 
 /* ── NOTIFICATION CENTER ── */
 @keyframes notifPulse {
-  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239,68,68,0.7); }
-  70% { transform: scale(1.08); box-shadow: 0 0 0 6px rgba(239,68,68,0); }
-  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239,68,68,0); }
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(205,99,63,0.65); }
+  70% { transform: scale(1.08); box-shadow: 0 0 0 7px rgba(205,99,63,0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(205,99,63,0); }
 }
 .notif-badge-pulse {
-  animation: notifPulse 2s infinite cubic-bezier(0.4, 0, 0.6, 1);
+  animation: notifPulse 2.2s infinite cubic-bezier(0.4, 0, 0.6, 1);
 }
 .notif-item {
-  transition: all 0.2s ease;
+  transition: transform 0.22s cubic-bezier(.34,1.56,.64,1), box-shadow 0.2s ease;
 }
 .notif-item:hover {
-  transform: translateX(3px);
+  transform: translateX(4px);
 }
 
 /* ── BOTTOM NAV ── */
 .bnav {
-  position:fixed; bottom:0; left:0; right:0; z-index:200; height:72px;
-  background:${dk ? "rgba(18,22,38,0.97)" : "rgba(255,255,255,0.97)"};
-  backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);
+  position:fixed; bottom:0; left:0; right:0; z-index:200; height:74px;
+  background:${dk ? "rgba(36,35,32,0.92)" : "rgba(237,233,226,0.92)"};
+  backdrop-filter:saturate(1.4) blur(20px); -webkit-backdrop-filter:saturate(1.4) blur(20px);
   border-top:1px solid var(--bdr);
   display:flex; align-items:center; justify-content:center; padding:0 12px 8px;
-  box-shadow:${dk ? "0 -8px 32px rgba(0,0,0,0.3)" : "0 -8px 32px rgba(91,94,244,0.08)"};
+  box-shadow:${dk ? "0 -10px 28px rgba(10,9,8,0.42)" : "0 -10px 26px rgba(176,170,158,0.28)"};
 }
-.bn-tab { flex:1; max-width:110px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; padding:8px 4px; border-radius:var(--rs); cursor:pointer; font-size:9px; font-weight:800; color:var(--txt3); letter-spacing:.04em; text-transform:uppercase; transition:all .2s; background:none; border:none; font-family:'Nunito',sans-serif; }
-.bn-tab:hover { color:var(--txt2); transform:translateY(-2px); }
-.bn-tab:active { transform:scale(0.92); }
+.bn-tab { flex:1; max-width:110px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; padding:8px 4px; border-radius:var(--rs); cursor:pointer; font-size:9px; font-weight:800; color:var(--txt3); letter-spacing:.04em; text-transform:uppercase; transition:all .24s cubic-bezier(.34,1.56,.64,1); background:none; border:none; font-family:'DM Sans',sans-serif; }
+.bn-tab:hover { color:var(--txt); transform:translateY(-2px); }
+.bn-tab:active { transform:scale(0.91); }
 .bn-tab.on { color:var(--ac); }
 .bn-tab.on svg { stroke:var(--ac); }
-.bn-icon { display:flex; align-items:center; justify-content:center; width:40px; height:40px; border-radius:14px; transition:all .3s cubic-bezier(0.25, 1, 0.35, 1); position:relative; }
+.bn-icon { display:flex; align-items:center; justify-content:center; width:40px; height:40px; border-radius:14px; transition:all .36s cubic-bezier(0.34, 1.56, 0.64, 1); position:relative; }
 .bn-tab.on .bn-icon {
-  background:linear-gradient(135deg,rgba(77,166,255,0.22),rgba(167,139,250,0.16));
-  box-shadow:0 6px 16px rgba(77,166,255,0.3),inset 0 1px 0 rgba(255,255,255,0.15);
-  transform:translateY(-6px) scale(1.15);
-  border:1px solid rgba(77,166,255,0.25);
+  background:${dk ? "linear-gradient(135deg, rgba(229,131,98,0.25), rgba(100,198,173,0.14))" : "linear-gradient(135deg, #ffffff, rgba(205,99,63,0.12))"};
+  box-shadow:${dk ? "0 6px 16px rgba(10,9,8,0.45), inset 0 1px 0 rgba(255,255,255,0.15)" : "0 6px 14px rgba(180,174,164,0.48), inset 0 1px 0 rgba(255,255,255,0.95)"};
+  transform:translateY(-6px) scale(1.12);
+  border:1px solid ${dk ? "rgba(229,131,98,0.34)" : "rgba(205,99,63,0.24)"};
 }
 .bn-tab.on .bn-icon::after { display:none; }
 
 /* ── HERO ── */
-.hero { border-radius:26px; padding:32px 28px 28px; margin-bottom:18px; background:linear-gradient(135deg,#4DA6FF 0%,#7B61FF 50%,#A78BFA 100%); position:relative; overflow:hidden; box-shadow:0 20px 60px rgba(77,166,255,0.35); }
-.hero::before { content:''; position:absolute; top:-80px; right:-80px; width:280px; height:280px; background:rgba(255,255,255,0.06); border-radius:50%; animation:heroPulse 6s ease-in-out infinite; }
-.hero::after { content:''; position:absolute; bottom:-60px; left:10%; width:200px; height:200px; background:rgba(255,255,255,0.04); border-radius:50%; animation:heroPulse 6s ease-in-out infinite; animation-delay:-3s; }
-.hero-shine { position:absolute; top:0; left:-100%; width:60%; height:100%; background:linear-gradient(90deg,transparent,rgba(255,255,255,0.06),transparent); animation:heroShine 4s ease-in-out infinite; }
-.hero-greet { font-size:13px; color:rgba(255,255,255,0.8); font-weight:700; margin-bottom:6px; position:relative; display:flex; align-items:center; gap:6px; }
-.hero-name { font-size:28px; font-weight:900; color:#fff; letter-spacing:-0.04em; margin-bottom:24px; position:relative; text-shadow:0 2px 20px rgba(0,0,0,0.15); }
+.hero {
+  border-radius:28px; padding:32px 28px 28px; margin-bottom:18px;
+  background:${dk
+    ? "linear-gradient(135deg, #3c2b25 0%, #2f2a26 48%, #213731 100%)"
+    : "linear-gradient(135deg, #dd8764 0%, #cd6944 48%, #3a8572 100%)"};
+  position:relative; overflow:hidden;
+  border:1px solid ${dk ? "rgba(245,242,235,0.08)" : "rgba(255,255,255,0.25)"};
+  box-shadow:${dk ? "12px 12px 28px #141311, -8px -8px 20px #33312d" : "10px 10px 26px rgba(176,162,148,0.45), -6px -6px 18px rgba(255,255,255,0.7)"};
+}
+.hero::before { content:''; position:absolute; top:-90px; right:-70px; width:280px; height:280px; border:1.5px dashed rgba(255,255,255,0.22); border-radius:50%; animation:nmOrbitSpin 28s linear infinite; pointer-events:none; }
+.hero::after { content:''; position:absolute; bottom:-70px; left:8%; width:200px; height:200px; background:rgba(255,255,255,0.09); border-radius:50%; animation:heroPulse 7s ease-in-out infinite; animation-delay:-3s; pointer-events:none; }
+.hero-shine { position:absolute; top:0; left:-100%; width:55%; height:100%; background:linear-gradient(90deg,transparent,rgba(255,255,255,0.12),transparent); animation:heroShine 5.5s ease-in-out infinite; pointer-events:none; }
+.hero-greet { font-size:13px; color:rgba(255,255,255,0.88); font-weight:700; margin-bottom:6px; position:relative; display:flex; align-items:center; gap:6px; }
+.hero-name { font-size:30px; font-weight:700; color:#fff; letter-spacing:-0.04em; margin-bottom:24px; position:relative; text-shadow:0 2px 14px rgba(0,0,0,0.12); }
 .hero-row { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; position:relative; }
-.hero-box { background:rgba(255,255,255,0.12); backdrop-filter:blur(16px); border-radius:16px; padding:16px 10px; text-align:center; border:1px solid rgba(255,255,255,0.15); transition:transform .2s,background .2s; }
-.hero-box:hover { background:rgba(255,255,255,0.18); transform:translateY(-2px); }
-.hero-val { font-size:24px; font-weight:900; color:#fff; font-family:'JetBrains Mono',monospace; line-height:1; text-shadow:0 2px 10px rgba(0,0,0,0.2); }
-.hero-lbl { font-size:9px; color:rgba(255,255,255,0.7); font-weight:800; text-transform:uppercase; letter-spacing:.08em; margin-top:6px; }
-@keyframes heroPulse { 0%,100% { transform:scale(1); opacity:1; } 50% { transform:scale(1.08); opacity:0.7; } }
-@keyframes heroShine { 0% { left:-100%; } 50%,100% { left:200%; } }
+.hero-box { background:rgba(255,255,255,0.16); backdrop-filter:blur(14px); border-radius:18px; padding:16px 10px; text-align:center; border:1px solid rgba(255,255,255,0.22); transition:transform .26s cubic-bezier(.34,1.56,.64,1),background .2s; }
+.hero-box:hover { background:rgba(255,255,255,0.24); transform:translateY(-3px) scale(1.02); }
+.hero-val { font-size:24px; font-weight:700; color:#fff; font-family:'IBM Plex Mono',monospace; line-height:1; }
+.hero-lbl { font-size:9px; color:rgba(255,255,255,0.82); font-weight:700; text-transform:uppercase; letter-spacing:.08em; margin-top:6px; }
+@keyframes heroPulse { 0%,100% { transform:scale(1); opacity:0.9; } 50% { transform:scale(1.09); opacity:0.55; } }
+@keyframes heroShine { 0% { left:-100%; } 55%,100% { left:210%; } }
 
-/* ── TODAY CARD ── */
-.card { background:var(--card); border:1px solid var(--bdr); border-radius:var(--r); padding:24px; margin-bottom:20px; box-shadow:var(--sh); transition:all .25s; }
-.card:hover { border-color:rgba(77,166,255,0.2); box-shadow:var(--sh2); transform:translateY(-1px); }
-.card-sm { background:var(--card); border:1px solid var(--bdr); border-radius:var(--r); overflow:hidden; margin-bottom:20px; box-shadow:var(--sh); transition:all .25s; }
-.card-sm:hover { border-color:rgba(77,166,255,0.15); box-shadow:var(--sh2); }
-.card-head { padding:18px 22px; border-bottom:1px solid var(--bdr); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; background:var(--bg2); }
-.card-title { font-size:14px; font-weight:800; letter-spacing:-0.01em; }
+/* ── CARDS (NEUMORPHIC TACTILE) ── */
+.card { background:var(--card); border:1px solid var(--bdr); border-radius:var(--r); padding:24px; margin-bottom:20px; box-shadow:var(--sh); transition:transform .28s cubic-bezier(.34,1.56,.64,1), box-shadow .28s ease, border-color .25s ease; }
+.card:hover { border-color:var(--bdr2); box-shadow:var(--sh2); transform:translateY(-2px); }
+.card-sm { background:var(--card); border:1px solid var(--bdr); border-radius:var(--r); overflow:hidden; margin-bottom:20px; box-shadow:var(--sh); transition:transform .28s cubic-bezier(.34,1.56,.64,1), box-shadow .28s ease; }
+.card-sm:hover { border-color:var(--bdr2); box-shadow:var(--sh2); transform:translateY(-2px); }
+.card-head { padding:18px 22px; border-bottom:1px solid var(--bdr); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; background:var(--card2); }
+.card-title { font-size:15px; font-weight:700; letter-spacing:-0.015em; }
 .today-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; flex-wrap:wrap; gap:8px; }
-.today-ttl { font-size:15px; font-weight:800; }
+.today-ttl { font-size:16px; font-weight:700; }
 .today-sub { font-size:12px; color:var(--txt2); margin-top:2px; }
 .timebox-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:18px; }
-.timebox { background:var(--card2); border:1px solid var(--bdr); border-radius:var(--rs); padding:16px; text-align:center; }
+.timebox { background:var(--card2); border:1px solid var(--bdr); border-radius:var(--rs); padding:16px; text-align:center; box-shadow:var(--in-sm); }
 .timebox-lbl { font-size:10px; font-weight:800; color:var(--txt3); text-transform:uppercase; letter-spacing:.08em; margin-bottom:8px; }
-.timebox-val { font-size:24px; font-weight:900; font-family:'JetBrains Mono',monospace; letter-spacing:-0.02em; line-height:1; }
+.timebox-val { font-size:24px; font-weight:700; font-family:'IBM Plex Mono',monospace; letter-spacing:-0.02em; line-height:1; }
 .timebox-hint { font-size:11px; color:var(--txt3); margin-top:5px; }
 .btn-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-.big-btn { width:100%; padding:15px; border-radius:var(--rs); border:none; cursor:pointer; font-family:'Nunito',sans-serif; font-size:15px; font-weight:800; display:flex; align-items:center; justify-content:center; gap:8px; transition:all .25s; }
-.big-btn:disabled { opacity:.35; cursor:not-allowed; transform:none !important; }
-.btn-in  { background:linear-gradient(135deg,#22d4a0,#059669); color:#fff; }
-.btn-in:hover:not(:disabled)  { transform:translateY(-2px); box-shadow:0 10px 28px rgba(34,212,160,0.38); }
-.btn-out { background:linear-gradient(135deg,#f87171,#dc2626); color:#fff; }
-.btn-out:hover:not(:disabled) { transform:translateY(-2px); box-shadow:0 10px 28px rgba(248,113,113,0.38); }
+.big-btn { width:100%; padding:15px; border-radius:9999px; border:none; cursor:pointer; font-family:'DM Sans',sans-serif; font-size:15px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:8px; transition:all .26s cubic-bezier(.34,1.56,.64,1); }
+.big-btn:disabled { opacity:.38; cursor:not-allowed; transform:none !important; }
+.btn-in  { background:linear-gradient(135deg,#38957e,#266b59); color:#fff; box-shadow:0 8px 20px rgba(45,125,105,0.28); }
+.btn-in:hover:not(:disabled)  { transform:translateY(-2px) scale(1.015); box-shadow:0 12px 28px rgba(45,125,105,0.36); }
+.btn-in:active:not(:disabled) { transform:scale(0.97); }
+.btn-out { background:linear-gradient(135deg,#d9645c,#b43e37); color:#fff; box-shadow:0 8px 20px rgba(188,67,61,0.28); }
+.btn-out:hover:not(:disabled) { transform:translateY(-2px) scale(1.015); box-shadow:0 12px 28px rgba(188,67,61,0.36); }
+.btn-out:active:not(:disabled) { transform:scale(0.97); }
 
 /* ── STATS ── */
 .stats-row { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:20px; }
-.stat-box { background:var(--card); border:1px solid var(--bdr); border-radius:var(--r); padding:22px 16px; text-align:center; box-shadow:var(--sh); transition:transform .2s,box-shadow .2s; }
-.stat-box:hover { transform:translateY(-3px); box-shadow:var(--sh2); }
-.stat-ico { width:38px; height:38px; border-radius:10px; display:flex; align-items:center; justify-content:center; margin:0 auto 10px; }
-.stat-num { font-size:28px; font-weight:900; font-family:'JetBrains Mono',monospace; line-height:1; letter-spacing:-0.03em; }
+.stat-box { background:var(--card); border:1px solid var(--bdr); border-radius:var(--r); padding:22px 16px; text-align:center; box-shadow:var(--sh); transition:transform .28s cubic-bezier(.34,1.56,.64,1),box-shadow .28s ease; }
+.stat-box:hover { transform:translateY(-4px); box-shadow:var(--sh2); }
+.stat-box:hover .stat-ico { transform:scale(1.1) rotate(-3deg); }
+.stat-ico { width:40px; height:40px; border-radius:14px; box-shadow:var(--in-sm); display:flex; align-items:center; justify-content:center; margin:0 auto 10px; transition:transform .28s cubic-bezier(.34,1.56,.64,1); }
+.stat-num { font-size:28px; font-weight:700; font-family:'IBM Plex Mono',monospace; line-height:1; letter-spacing:-0.03em; }
 .stat-lbl { font-size:11px; font-weight:700; color:var(--txt2); margin-top:4px; text-transform:uppercase; letter-spacing:.04em; }
 
 /* ── RATE BAR ── */
 .rate-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
-.rate-lbl { font-size:14px; font-weight:800; }
-.rate-pct { font-size:20px; font-weight:900; font-family:'JetBrains Mono',monospace; }
-.bar { height:10px; background:var(--card2); border-radius:99px; overflow:hidden; box-shadow:inset 0 2px 4px rgba(0,0,0,0.08); }
-.bar-fill { height:100%; border-radius:99px; transition:width .9s cubic-bezier(.34,1.56,.64,1); }
+.rate-lbl { font-size:14px; font-weight:700; }
+.rate-pct { font-size:20px; font-weight:700; font-family:'IBM Plex Mono',monospace; }
+.bar { height:12px; background:var(--card2); border-radius:99px; overflow:hidden; box-shadow:var(--in-sm); }
+.bar-fill { height:100%; border-radius:99px; transition:width .95s cubic-bezier(.34,1.56,.64,1); position:relative; overflow:hidden; }
+.bar-fill::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg,transparent,rgba(255,255,255,0.32),transparent); animation:heroShine 3.6s ease-in-out infinite; }
 .rate-hint { font-size:12px; color:var(--txt2); margin-top:6px; }
 
 /* ── TABLE ── */
 .table-wrap { overflow-x:auto; }
 table { width:100%; border-collapse:collapse; background:var(--card); }
-thead { background:var(--bg2); }
+thead { background:var(--card2); }
 th { padding:14px 15px; text-align:left; font-size:10px; font-weight:800; color:var(--txt3); text-transform:uppercase; letter-spacing:.08em; white-space:nowrap; border-bottom:1px solid var(--bdr); }
 td { padding:12px 15px; font-size:13px; border-top:1px solid var(--bdr); white-space:nowrap; color:var(--txt); }
-tr { transition:background .15s; }
-tr:hover td { background:var(--bg2); }
+tbody tr { transition:background .18s ease, transform .18s ease; animation:nmRowIn .32s ease both; }
+tbody tr:nth-child(2) { animation-delay: 25ms; }
+tbody tr:nth-child(3) { animation-delay: 50ms; }
+tbody tr:nth-child(4) { animation-delay: 75ms; }
+tbody tr:nth-child(5) { animation-delay: 100ms; }
+tbody tr:hover td { background:${dk ? "rgba(229,131,98,0.06)" : "rgba(205,99,63,0.05)"}; }
 .ec { display:flex; align-items:center; gap:8px; }
-.av { width:30px; height:30px; border-radius:50%; background:var(--bdr2); display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:900; color:var(--txt3); flex-shrink:0; }
-.av.fd { background:var(--reb); color:var(--re); }
-.en { font-weight:800; font-size:13px; }
+.av { width:32px; height:32px; border-radius:50%; background:var(--card2); box-shadow:var(--in-sm); display:flex; align-items:center; justify-content:center; font-size:10px; font-weight:800; color:var(--txt2); flex-shrink:0; }
+.av.fd { background:var(--red); color:var(--re); }
+.en { font-weight:700; font-size:13px; }
 .es { font-size:10px; color:var(--txt3); }
-.mono { font-family:'JetBrains Mono',monospace; font-size:11px; }
+.mono { font-family:'IBM Plex Mono',monospace; font-size:11px; }
 
 /* ── BADGES ── */
 @keyframes bdgIn { from { opacity:0; transform:scale(0.85) translateY(2px); } to { opacity:1; transform:scale(1) translateY(0); } }
-@keyframes bdgDot { 0%,100%{transform:scale(1);opacity:1;} 50%{transform:scale(1.4);opacity:0.5;} }
+@keyframes bdgDot { 0%,100%{transform:scale(1);opacity:1;} 50%{transform:scale(1.45);opacity:0.45;} }
 @keyframes barGrow { from { transform:scaleY(0); transform-origin:bottom; opacity:0.4; } to { transform:scaleY(1); transform-origin:bottom; opacity:1; } }
-@keyframes donutSpin { from { transform:rotate(-90deg) scale(0.7); opacity:0; } to { transform:rotate(0deg) scale(1); opacity:1; } }
+@keyframes donutSpin { from { transform:rotate(-90deg) scale(0.75); opacity:0; } to { transform:rotate(0deg) scale(1); opacity:1; } }
 
-.bdg { display:inline-flex; align-items:center; gap:6px; padding:4px 12px 4px 9px; border-radius:99px; font-size:11px; font-weight:800; letter-spacing:.03em; white-space:nowrap; animation:bdgIn .25s cubic-bezier(.34,1.56,.64,1); transition:all .2s; position:relative; }
+.bdg { display:inline-flex; align-items:center; gap:6px; padding:4px 12px 4px 10px; border-radius:99px; font-size:11px; font-weight:700; letter-spacing:.025em; white-space:nowrap; animation:bdgIn .26s cubic-bezier(.34,1.56,.64,1); transition:transform .2s cubic-bezier(.34,1.56,.64,1); position:relative; }
 .bdg:hover { transform:scale(1.06); }
-.bdg-dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; animation:bdgDot 2.4s ease-in-out infinite; }
+.bdg-dot { width:6px; height:6px; border-radius:50%; flex-shrink:0; animation:bdgDot 2.4s ease-in-out infinite; }
 
-.b-p  { background:linear-gradient(135deg,rgba(34,212,160,0.22),rgba(5,150,105,0.15)); color:#22d4a0; border:1px solid rgba(34,212,160,0.45); box-shadow:0 2px 10px rgba(34,212,160,0.2); }
-.b-p .bdg-dot  { background:#22d4a0; box-shadow:0 0 6px #22d4a0; }
+.b-p  { background:${dk ? "rgba(100,198,173,0.16)" : "rgba(45,125,105,0.12)"}; color:${dk ? "#76d4bc" : "#226656"}; border:1px solid ${dk ? "rgba(100,198,173,0.34)" : "rgba(45,125,105,0.28)"}; }
+.b-p .bdg-dot  { background:var(--gr); }
 
-.b-l  { background:linear-gradient(135deg,rgba(251,191,36,0.22),rgba(217,119,6,0.15)); color:#fbbf24; border:1px solid rgba(251,191,36,0.45); box-shadow:0 2px 10px rgba(251,191,36,0.2); }
-.b-l .bdg-dot  { background:#fbbf24; box-shadow:0 0 6px #fbbf24; }
+.b-l  { background:${dk ? "rgba(238,184,104,0.16)" : "rgba(181,115,34,0.12)"}; color:${dk ? "#f3c77e" : "#8f5611"}; border:1px solid ${dk ? "rgba(238,184,104,0.34)" : "rgba(181,115,34,0.28)"}; }
+.b-l .bdg-dot  { background:var(--ye); }
 
-.b-hd { background:linear-gradient(135deg,rgba(249,115,22,0.22),rgba(180,83,9,0.15)); color:#f97316; border:1px solid rgba(249,115,22,0.45); box-shadow:0 2px 10px rgba(249,115,22,0.2); }
-.b-hd .bdg-dot { background:#f97316; box-shadow:0 0 6px #f97316; }
+.b-hd { background:${dk ? "rgba(229,131,98,0.16)" : "rgba(205,99,63,0.12)"}; color:${dk ? "#f4a488" : "#9c3f20"}; border:1px solid ${dk ? "rgba(229,131,98,0.34)" : "rgba(205,99,63,0.28)"}; }
+.b-hd .bdg-dot { background:var(--ac); }
 
-.b-a  { background:linear-gradient(135deg,rgba(248,113,113,0.22),rgba(220,38,38,0.15)); color:#f87171; border:1px solid rgba(248,113,113,0.45); box-shadow:0 2px 10px rgba(248,113,113,0.2); }
-.b-a .bdg-dot  { background:#f87171; box-shadow:0 0 6px #f87171; }
+.b-a  { background:${dk ? "rgba(242,142,136,0.16)" : "rgba(188,67,61,0.11)"}; color:${dk ? "#f7a39e" : "#9a2d27"}; border:1px solid ${dk ? "rgba(242,142,136,0.34)" : "rgba(188,67,61,0.26)"}; }
+.b-a .bdg-dot  { background:var(--re); }
 
-.b-ol { background:linear-gradient(135deg,rgba(129,140,248,0.22),rgba(79,70,229,0.15)); color:#818cf8; border:1px solid rgba(129,140,248,0.45); box-shadow:0 2px 10px rgba(129,140,248,0.2); }
-.b-ol .bdg-dot { background:#818cf8; box-shadow:0 0 6px #818cf8; }
+.b-ol { background:${dk ? "rgba(229,131,98,0.14)" : "rgba(205,99,63,0.10)"}; color:${dk ? "#f4a488" : "#9c3f20"}; border:1px solid ${dk ? "rgba(229,131,98,0.30)" : "rgba(205,99,63,0.24)"}; }
+.b-ol .bdg-dot { background:var(--ac); }
 
-.b-vc { background:rgba(56,189,248,0.2); color:#38bdf8; border:1px solid rgba(56,189,248,0.4); box-shadow:0 2px 10px rgba(56,189,248,0.2); }
-.b-vc .bdg-dot { background:#38bdf8; box-shadow:0 0 6px #38bdf8; }
+.b-vc { background:${dk ? "rgba(100,198,173,0.14)" : "rgba(45,125,105,0.10)"}; color:${dk ? "#76d4bc" : "#226656"}; border:1px solid ${dk ? "rgba(100,198,173,0.30)" : "rgba(45,125,105,0.24)"}; }
+.b-vc .bdg-dot { background:var(--gr); }
 
-.b-pn { background:linear-gradient(135deg,rgba(251,191,36,0.18),rgba(217,119,6,0.12)); color:#fbbf24; border:1px solid rgba(251,191,36,0.35); }
-.b-pn .bdg-dot { background:#fbbf24; }
+.b-pn { background:${dk ? "rgba(238,184,104,0.16)" : "rgba(181,115,34,0.12)"}; color:${dk ? "#f3c77e" : "#8f5611"}; border:1px solid ${dk ? "rgba(238,184,104,0.32)" : "rgba(181,115,34,0.26)"}; }
+.b-pn .bdg-dot { background:var(--ye); }
 
-.b-ap { background:linear-gradient(135deg,rgba(34,212,160,0.18),rgba(5,150,105,0.12)); color:#22d4a0; border:1px solid rgba(34,212,160,0.35); }
-.b-ap .bdg-dot { background:#22d4a0; }
+.b-ap { background:${dk ? "rgba(100,198,173,0.16)" : "rgba(45,125,105,0.12)"}; color:${dk ? "#76d4bc" : "#226656"}; border:1px solid ${dk ? "rgba(100,198,173,0.32)" : "rgba(45,125,105,0.26)"}; }
+.b-ap .bdg-dot { background:var(--gr); }
 
-.b-rj { background:linear-gradient(135deg,rgba(248,113,113,0.18),rgba(220,38,38,0.12)); color:#f87171; border:1px solid rgba(248,113,113,0.35); }
-.b-rj .bdg-dot { background:#f87171; }
+.b-rj { background:${dk ? "rgba(242,142,136,0.16)" : "rgba(188,67,61,0.11)"}; color:${dk ? "#f7a39e" : "#9a2d27"}; border:1px solid ${dk ? "rgba(242,142,136,0.32)" : "rgba(188,67,61,0.24)"}; }
+.b-rj .bdg-dot { background:var(--re); }
 
-.b-ac { background:linear-gradient(135deg,rgba(34,212,160,0.18),rgba(5,150,105,0.12)); color:#22d4a0; border:1px solid rgba(34,212,160,0.35); }
-.b-ac .bdg-dot { background:#22d4a0; }
+.b-ac { background:${dk ? "rgba(100,198,173,0.16)" : "rgba(45,125,105,0.12)"}; color:${dk ? "#76d4bc" : "#226656"}; border:1px solid ${dk ? "rgba(100,198,173,0.32)" : "rgba(45,125,105,0.26)"}; }
+.b-ac .bdg-dot { background:var(--gr); }
 
-.b-fr { background:linear-gradient(135deg,rgba(248,113,113,0.18),rgba(220,38,38,0.12)); color:#f87171; border:1px solid rgba(248,113,113,0.35); }
-.b-fr .bdg-dot { background:#f87171; }
+.b-fr { background:${dk ? "rgba(242,142,136,0.16)" : "rgba(188,67,61,0.11)"}; color:${dk ? "#f7a39e" : "#9a2d27"}; border:1px solid ${dk ? "rgba(242,142,136,0.32)" : "rgba(188,67,61,0.24)"}; }
+.b-fr .bdg-dot { background:var(--re); }
 
-.b-admin { background:rgba(77,166,255,0.15); color:var(--ac); border:1px solid rgba(77,166,255,.3); font-size:9px; padding:2px 8px; }
+.b-admin { background:var(--acg2); color:var(--ac); border:1px solid var(--acg); font-size:9px; padding:2px 8px; }
 
-/* ── BUTTONS ── */
-.btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:10px 18px; border-radius:var(--rs); font-family:'Nunito',sans-serif; font-size:14px; font-weight:800; cursor:pointer; border:none; transition:all .2s; position:relative; overflow:hidden; }
-.btn::after { content:''; position:absolute; inset:0; background:rgba(255,255,255,0); transition:background .2s; border-radius:inherit; }
+/* ── BUTTONS (TACTILE NEUMORPHIC) ── */
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:10px 18px; border-radius:9999px; font-family:'DM Sans',sans-serif; font-size:14px; font-weight:700; cursor:pointer; border:none; transition:all .24s cubic-bezier(.34,1.56,.64,1); position:relative; overflow:hidden; }
+.btn::after { content:''; position:absolute; inset:0; background:rgba(255,255,255,0); transition:background .2s; border-radius:inherit; pointer-events:none; }
 .btn:hover::after { background:rgba(255,255,255,0.08); }
-.btn:active::after { background:rgba(255,255,255,0.15); }
+.btn:active { transform:scale(0.96); }
 .ripple { position:absolute; border-radius:50%; background:rgba(255,255,255,0.35); transform:scale(0); animation:rippleAnim .5s linear; pointer-events:none; }
 @keyframes rippleAnim { to { transform:scale(4); opacity:0; } }
-.btn-p { background:linear-gradient(135deg,var(--ac),var(--acl)); color:#fff; width:100%; }
-.btn-p:hover:not(:disabled) { transform:translateY(-1px); box-shadow:0 8px 24px var(--acg); }
+.btn-p { background:linear-gradient(135deg,var(--ac),var(--acl)); color:#fff; width:100%; box-shadow:0 7px 20px var(--acg); }
+.btn-p:hover:not(:disabled) { transform:translateY(-2px); box-shadow:0 11px 28px var(--acg); }
+.btn-p:active:not(:disabled) { transform:scale(0.97); }
 .btn-p:disabled { opacity:.45; cursor:not-allowed; }
-.btn-s { background:var(--card2); color:var(--txt); border:1px solid var(--bdr2); }
-.btn-s:hover { background:var(--bg2); }
+.btn-s { background:var(--card); color:var(--txt); border:1px solid var(--bdr); box-shadow:var(--sh-sm); }
+.btn-s:hover { background:var(--bright); transform:translateY(-1px); box-shadow:var(--sh); }
+.btn-s:active { box-shadow:var(--in-sm); }
 .btn-d { background:var(--red); color:var(--re); border:1px solid var(--reb); }
-.btn-d:hover { background:rgba(248,113,113,.2); }
+.btn-d:hover { filter:brightness(1.06); transform:translateY(-1px); }
 .btn-g { background:var(--grd); color:var(--gr); border:1px solid var(--grb); }
-.btn-g:hover { background:rgba(34,212,160,.2); }
+.btn-g:hover { filter:brightness(1.06); transform:translateY(-1px); }
 .btn-y { background:var(--yed); color:var(--ye); border:1px solid var(--yeb); }
-.btn-sm { padding:6px 12px; font-size:12px; border-radius:var(--rx); }
-.btn-xs { padding:4px 9px; font-size:11px; border-radius:6px; }
+.btn-sm { padding:6px 13px; font-size:12px; border-radius:9999px; }
+.btn-xs { padding:4px 10px; font-size:11px; border-radius:9999px; }
 
-/* ── FORM ── */
-.fcard { background:var(--card); border:1px solid var(--bdr); border-radius:var(--r); padding:26px; margin-bottom:20px; box-shadow:var(--sh); transition:all .25s; }
-.fcard:hover { border-color:rgba(77,166,255,0.25); box-shadow:var(--sh2); }
-.ftitle { font-size:15px; font-weight:900; margin-bottom:16px; }
+/* ── FORM (INSET NEUMORPHIC WELLS) ── */
+.fcard { background:var(--card); border:1px solid var(--bdr); border-radius:var(--r); padding:26px; margin-bottom:20px; box-shadow:var(--sh); transition:all .26s cubic-bezier(.34,1.56,.64,1); }
+.fcard:hover { border-color:var(--bdr2); box-shadow:var(--sh2); }
+.ftitle { font-size:16px; font-weight:700; margin-bottom:16px; letter-spacing:-0.015em; }
 .fg { margin-bottom:16px; }
-.fl { display:block; font-size:11px; font-weight:800; color:var(--txt2); text-transform:uppercase; letter-spacing:.08em; margin-bottom:7px; }
-.fi { width:100%; background:var(--card2); border:1px solid var(--bdr2); border-radius:var(--rs); padding:11px 14px; color:var(--txt); font-family:'Nunito',sans-serif; font-size:14px; font-weight:600; outline:none; transition:all .2s; }
-.fi:focus { border-color:var(--ac); box-shadow:0 0 0 3px var(--acg); }
+.fl { display:block; font-size:11px; font-weight:700; color:var(--txt2); text-transform:uppercase; letter-spacing:.08em; margin-bottom:7px; }
+.fi { width:100%; background:var(--card2); border:1px solid var(--bdr); box-shadow:var(--in-sm); border-radius:var(--rs); padding:11px 14px; color:var(--txt); font-family:'DM Sans',sans-serif; font-size:14px; font-weight:600; outline:none; transition:all .22s ease; }
+.fi:focus { border-color:var(--ac); box-shadow:var(--in-sm), 0 0 0 3px var(--acg); background:var(--bright); }
 .fi::placeholder { color:var(--txt3); }
 .fgrid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
 .fgf { grid-column:1/-1; }
-.fta { width:100%; background:var(--card2); border:1px solid var(--bdr2); border-radius:var(--rs); padding:11px 14px; color:var(--txt); font-family:'Nunito',sans-serif; font-size:14px; outline:none; resize:vertical; min-height:80px; transition:all .2s; }
-.fta:focus { border-color:var(--ac); box-shadow:0 0 0 3px var(--acg); }
-.fsel { width:100%; background:var(--card2); border:1px solid var(--bdr2); border-radius:var(--rs); padding:11px 14px; color:var(--txt); font-family:'Nunito',sans-serif; font-size:14px; outline:none; cursor:pointer; font-weight:600; }
+.fta { width:100%; background:var(--card2); border:1px solid var(--bdr); box-shadow:var(--in-sm); border-radius:var(--rs); padding:11px 14px; color:var(--txt); font-family:'DM Sans',sans-serif; font-size:14px; outline:none; resize:vertical; min-height:80px; transition:all .22s ease; }
+.fta:focus { border-color:var(--ac); box-shadow:var(--in-sm), 0 0 0 3px var(--acg); background:var(--bright); }
+.fsel { width:100%; background:var(--card2); border:1px solid var(--bdr); box-shadow:var(--in-sm); border-radius:var(--rs); padding:11px 14px; color:var(--txt); font-family:'DM Sans',sans-serif; font-size:14px; outline:none; cursor:pointer; font-weight:600; }
 .pw-wrap { position:relative; }
 .pw-wrap .fi { padding-right:42px; }
-.pw-eye { position:absolute; right:12px; top:50%; transform:translateY(-50%); cursor:pointer; color:var(--txt3); }
-.pw-eye:hover { color:var(--txt2); }
+.pw-eye { position:absolute; right:12px; top:50%; transform:translateY(-50%); cursor:pointer; color:var(--txt3); transition:color .2s; }
+.pw-eye:hover { color:var(--ac); }
 
 /* ── ALERTS ── */
-.alert-ok  { background:var(--grd); border:1px solid var(--grb); color:var(--gr); padding:13px 16px; border-radius:var(--rs); margin-bottom:14px; font-size:13px; font-weight:700; display:flex; align-items:center; gap:8px; border-left:3px solid var(--gr); animation:fadeUp .3s ease; }
-.alert-err { background:var(--red); border:1px solid var(--reb); color:var(--re); padding:13px 16px; border-radius:var(--rs); margin-bottom:14px; font-size:13px; font-weight:700; display:flex; align-items:center; gap:8px; border-left:3px solid var(--re); animation:fadeUp .3s ease; }
+.alert-ok  { background:var(--grd); border:1px solid var(--grb); color:var(--gr); padding:13px 16px; border-radius:var(--rs); margin-bottom:14px; font-size:13px; font-weight:700; display:flex; align-items:center; gap:8px; border-left:3px solid var(--gr); animation:nmCardRise .3s ease; }
+.alert-err { background:var(--red); border:1px solid var(--reb); color:var(--re); padding:13px 16px; border-radius:var(--rs); margin-bottom:14px; font-size:13px; font-weight:700; display:flex; align-items:center; gap:8px; border-left:3px solid var(--re); animation:nmCardRise .3s ease; }
 
 /* ── MODAL ── */
-.m-bg { position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:500; display:flex; align-items:center; justify-content:center; padding:16px; backdrop-filter:blur(8px); }
-.m-box { background:var(--card); border:1px solid rgba(77,166,255,0.18); border-radius:24px; padding:28px; width:480px; max-width:100%; max-height:88vh; overflow-y:auto; box-shadow:0 24px 64px rgba(0,0,0,0.35),0 0 0 1px rgba(77,166,255,0.1); animation:fadeUp .25s cubic-bezier(.34,1.56,.64,1); }
+.m-bg { position:fixed; inset:0; background:rgba(20,18,16,0.56); z-index:500; display:flex; align-items:center; justify-content:center; padding:16px; backdrop-filter:blur(10px); }
+.m-box { background:var(--card); border:1px solid var(--bdr2); border-radius:26px; padding:28px; width:480px; max-width:100%; max-height:88vh; overflow-y:auto; box-shadow:0 28px 68px rgba(0,0,0,0.28); animation:nmModalPop .32s cubic-bezier(.34,1.56,.64,1); }
 
 /* ── BOTTOM SHEET — mobile pe ── */
 @media (max-width:600px) {
   .m-bg { align-items:flex-end; padding:0; }
   .m-box {
-    width:100%; max-width:100%; border-radius:24px 24px 0 0;
+    width:100%; max-width:100%; border-radius:26px 26px 0 0;
     padding:20px 18px 32px; max-height:92vh;
-    animation:slideUp .3s cubic-bezier(.34,1.56,.64,1);
+    animation:slideUp .32s cubic-bezier(.34,1.56,.64,1);
   }
   .m-box::before {
     content:''; display:block; width:40px; height:4px;
@@ -621,26 +893,27 @@ tr:hover td { background:var(--bg2); }
   }
 }
 @keyframes slideUp { from { transform:translateY(100%); opacity:0; } to { transform:translateY(0); opacity:1; } }
-.m-title { font-size:17px; font-weight:900; margin-bottom:18px; letter-spacing:-0.02em; }
+.m-title { font-size:18px; font-weight:700; margin-bottom:18px; letter-spacing:-0.025em; }
 .m-foot { display:flex; gap:8px; justify-content:flex-end; margin-top:18px; }
 
 /* ── SEARCH ── */
-.sbar { display:flex; align-items:center; gap:8px; background:var(--card2); border:1px solid var(--bdr2); border-radius:var(--rx); padding:8px 12px; }
-.sinp { background:none; border:none; color:var(--txt); font-family:'Nunito',sans-serif; font-size:13px; font-weight:600; outline:none; width:100%; min-width:0; }
+.sbar { display:flex; align-items:center; gap:8px; background:var(--card2); border:1px solid var(--bdr); box-shadow:var(--in-sm); border-radius:9999px; padding:8px 14px; transition:all .2s; }
+.sbar:focus-within { border-color:var(--ac); box-shadow:var(--in-sm), 0 0 0 3px var(--acg); }
+.sinp { background:none; border:none; color:var(--txt); font-family:'DM Sans',sans-serif; font-size:13px; font-weight:600; outline:none; width:100%; min-width:0; }
 .sinp::placeholder { color:var(--txt3); }
-.selbox { background:var(--card2); border:1px solid var(--bdr2); border-radius:var(--rx); padding:8px 11px; color:var(--txt); font-family:'Nunito',sans-serif; font-size:13px; outline:none; cursor:pointer; font-weight:600; }
+.selbox { background:var(--card2); border:1px solid var(--bdr); box-shadow:var(--in-sm); border-radius:9999px; padding:8px 14px; color:var(--txt); font-family:'DM Sans',sans-serif; font-size:13px; outline:none; cursor:pointer; font-weight:600; }
 .frow { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
 
-/* ── PAGE HEADER (COSMIC 3D BANNER FOR ALL PAGES) ── */
+/* ── PAGE HEADER (LIGHT WARM CERAMIC / GRAPHITE NEUMORPHIC BANNER) ── */
 .ph {
   margin-bottom: 22px;
-  border-radius: 24px;
+  border-radius: 26px;
   padding: 24px 26px 22px;
   background: ${dk
-    ? "linear-gradient(135deg, #0d0e1f 0%, #1a1638 40%, #2a1b54 70%, #3b1d75 100%)"
-    : "linear-gradient(135deg, #ffffff 0%, #f4f6ff 100%)"};
-  border: 1px solid ${dk ? "rgba(123, 97, 255, 0.25)" : "rgba(226,232,240,0.9)"};
-  box-shadow: ${dk ? "0 16px 40px rgba(107, 47, 189, 0.25)" : "0 6px 24px rgba(148,163,184,0.12)"};
+    ? "linear-gradient(135deg, #2d2a26 0%, #272622 55%, #23302c 100%)"
+    : "linear-gradient(135deg, #f5f2ec 0%, #ece7dd 55%, #e5ede9 100%)"};
+  border: 1px solid ${dk ? "rgba(245,242,235,0.09)" : "rgba(255,255,255,0.75)"};
+  box-shadow: var(--sh);
   position: relative;
   overflow: hidden;
   display: flex;
@@ -650,32 +923,29 @@ tr:hover td { background:var(--bg2); }
 .ph::before {
   content: '';
   position: absolute;
-  top: -40px; right: 20px;
-  width: 120px; height: 120px;
+  top: -42px; right: 24px;
+  width: 150px; height: 150px;
   border-radius: 50%;
-  background: radial-gradient(circle, #7B61FF 0%, #4DA6FF 50%, transparent 80%);
-  opacity: ${dk ? 0.6 : 0.2};
-  filter: blur(16px);
+  background: radial-gradient(circle, ${dk ? "rgba(229,131,98,0.22)" : "rgba(205,99,63,0.16)"} 0%, ${dk ? "rgba(100,198,173,0.14)" : "rgba(45,125,105,0.10)"} 52%, transparent 78%);
+  filter: blur(18px);
   pointer-events: none;
-  animation: heroPulse 6s ease-in-out infinite;
+  animation: heroPulse 7s ease-in-out infinite;
 }
 .ph::after {
   content: '';
   position: absolute;
-  bottom: -30px; right: 100px;
-  width: 80px; height: 80px;
+  top: -54px; right: -28px;
+  width: 168px; height: 168px;
   border-radius: 50%;
-  background: radial-gradient(circle, #00e5a8 0%, transparent 70%);
-  opacity: ${dk ? 0.5 : 0.15};
-  filter: blur(14px);
+  border: 1.5px dashed ${dk ? "rgba(229,131,98,0.24)" : "rgba(205,99,63,0.20)"};
   pointer-events: none;
-  animation: heroPulse 4s ease-in-out infinite;
+  animation: nmOrbitSpin 32s linear infinite;
 }
 .ph-t {
-  font-size: 24px;
-  font-weight: 900;
-  letter-spacing: -0.03em;
-  color: ${dk ? "#ffffff" : "#0f172a"};
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  color: var(--txt);
   position: relative;
   z-index: 2;
   display: flex;
@@ -683,10 +953,10 @@ tr:hover td { background:var(--bg2); }
   gap: 8px;
 }
 .ph-s {
-  color: ${dk ? "rgba(255,255,255,0.7)" : "#475569"};
+  color: var(--txt2);
   font-size: 13px;
   margin-top: 4px;
-  font-weight: 600;
+  font-weight: 500;
   position: relative;
   z-index: 2;
 }
@@ -696,15 +966,15 @@ tr:hover td { background:var(--bg2); }
 .sp { width:18px; height:18px; border:2px solid var(--bdr2); border-top-color:var(--ac); border-radius:50%; animation:spin .7s linear infinite; }
 .emp-msg { text-align:center; padding:40px 20px; color:var(--txt3); font-size:13px; }
 .empty-state { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:48px 20px; gap:12px; }
-.empty-ico { font-size:42px; line-height:1; }
-.empty-title { font-size:15px; font-weight:800; color:var(--txt2); }
+.empty-ico { font-size:42px; line-height:1; animation:nmFloatGentle 3.8s ease-in-out infinite; }
+.empty-title { font-size:16px; font-weight:700; color:var(--txt2); }
 .empty-sub { font-size:13px; color:var(--txt3); text-align:center; line-height:1.6; max-width:260px; }
 
 /* ── INFO ── */
-.infobox { background:var(--acg2); border:1px solid rgba(91,94,244,.16); border-radius:var(--rx); padding:11px 13px; font-size:12px; color:var(--txt2); line-height:1.6; }
+.infobox { background:var(--acg2); border:1px solid var(--acg); border-radius:var(--rs); padding:12px 14px; font-size:12px; color:var(--txt2); line-height:1.6; }
 .infobox strong { color:var(--ac); }
 
-/* ── LOGIN — FULLY CENTERED ── */
+/* ── LOGIN — WARM CERAMIC / GRAPHITE NEUMORPHIC ── */
 .login-wrap {
   min-height:100vh;
   width:100%;
@@ -713,91 +983,112 @@ tr:hover td { background:var(--bg2); }
   justify-content:center;
   position:relative;
   overflow:hidden;
-  background:${dk ? "linear-gradient(135deg,#060818 0%,#0d1030 50%,#0a0618 100%)" : "linear-gradient(135deg,#FFF8E7 0%,#FFF3D6 50%,#FFEEC2 100%)"};
+  background:${dk
+    ? "linear-gradient(135deg,#21201d 0%,#262420 50%,#1f2724 100%)"
+    : "linear-gradient(135deg,#ede9e2 0%,#e6e0d6 50%,#e2eae6 100%)"};
   padding:16px;
-  animation:bgShift 8s ease-in-out infinite alternate;
 }
-@keyframes bgShift {
-  0% { background-position: 0% 50%; }
-  100% { background-position: 100% 50%; }
-}
-.l-orb1 { position:absolute; width:600px; height:600px; border-radius:50%; filter:blur(100px); background:${dk ? "rgba(91,94,244,0.12)" : "rgba(77,166,255,0.08)"}; top:-200px; left:-200px; animation:orb 12s ease-in-out infinite; }
-.l-orb2 { position:absolute; width:500px; height:500px; border-radius:50%; filter:blur(100px); background:${dk ? "rgba(129,140,248,0.10)" : "rgba(167,139,250,0.08)"}; bottom:-150px; right:-150px; animation:orb 12s ease-in-out infinite; animation-delay:-6s; }
-.l-orb3 { position:absolute; width:300px; height:300px; border-radius:50%; filter:blur(80px); background:${dk ? "rgba(167,139,250,0.08)" : "rgba(77,166,255,0.06)"}; top:40%; left:40%; animation:orb 15s ease-in-out infinite; animation-delay:-3s; }
-.l-grid { position:absolute; inset:0; background-image:linear-gradient(var(--bdr) 1px,transparent 1px),linear-gradient(90deg,var(--bdr) 1px,transparent 1px); background-size:52px 52px; opacity:${dk ? "0.5" : "0.2"}; }
+.l-orb1 { position:absolute; width:560px; height:560px; border-radius:50%; filter:blur(100px); background:${dk ? "rgba(229,131,98,0.12)" : "rgba(205,99,63,0.12)"}; top:-190px; left:-180px; animation:orb 14s ease-in-out infinite; pointer-events:none; }
+.l-orb2 { position:absolute; width:480px; height:480px; border-radius:50%; filter:blur(100px); background:${dk ? "rgba(100,198,173,0.10)" : "rgba(45,125,105,0.10)"}; bottom:-140px; right:-140px; animation:orb 14s ease-in-out infinite; animation-delay:-7s; pointer-events:none; }
+.l-orb3 { position:absolute; width:280px; height:280px; border-radius:50%; filter:blur(80px); background:${dk ? "rgba(238,184,104,0.08)" : "rgba(181,115,34,0.08)"}; top:42%; left:42%; animation:orb 16s ease-in-out infinite; animation-delay:-4s; pointer-events:none; }
+.l-grid { position:absolute; inset:0; background-image:radial-gradient(${dk ? "rgba(245,242,235,0.12)" : "rgba(30,29,26,0.10)"} 1px,transparent 1px); background-size:28px 28px; opacity:0.45; pointer-events:none; }
 .l-particles { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
 .l-particle {
   position:absolute;
   border-radius:50%;
   background:transparent;
-  border:2px solid ${dk ? "rgba(129,140,248,0.5)" : "rgba(77,166,255,0.35)"};
-  box-shadow:${dk
-    ? "0 0 10px rgba(129,140,248,0.3),inset 0 0 8px rgba(129,140,248,0.1)"
-    : "0 0 10px rgba(77,166,255,0.2),inset 0 0 8px rgba(77,166,255,0.08)"};
+  border:1.5px solid ${dk ? "rgba(229,131,98,0.34)" : "rgba(205,99,63,0.28)"};
   opacity:0;
   animation:particleFloat linear infinite;
-  backdrop-filter:blur(2px);
 }
 .l-card {
-  background:${dk ? "rgba(22,25,40,0.95)" : "rgba(255,255,255,0.97)"};
-  border:1px solid ${dk ? "rgba(255,255,255,0.1)" : "rgba(91,94,244,0.15)"};
-  border-radius:28px;
+  background:var(--card);
+  border:1px solid ${dk ? "rgba(245,242,235,0.09)" : "rgba(255,255,255,0.8)"};
+  border-radius:30px;
   padding:44px 40px;
   width:100%;
   max-width:440px;
-  box-shadow:${dk ? "0 32px 80px rgba(0,0,0,0.6),0 0 0 1px rgba(255,255,255,0.05)" : "0 32px 80px rgba(91,94,244,0.15),0 0 0 1px rgba(91,94,244,0.08)"};
-  backdrop-filter:blur(32px);
-  -webkit-backdrop-filter:blur(32px);
+  box-shadow:var(--sh2);
   position:relative;
-  animation:fadeUp .55s cubic-bezier(.34,1.56,.64,1);
+  animation:nmModalPop .5s cubic-bezier(.34,1.56,.64,1);
   margin:auto;
+  overflow:hidden;
 }
 .l-card::before {
   content:'';
   position:absolute;
-  inset:0;
-  border-radius:28px;
-  background:linear-gradient(135deg,${dk ? "rgba(91,94,244,0.05)" : "rgba(91,94,244,0.03)"},transparent);
+  top:-70px; right:-70px;
+  width:170px; height:170px;
+  border-radius:50%;
+  border:1.5px dashed ${dk ? "rgba(229,131,98,0.20)" : "rgba(205,99,63,0.16)"};
+  animation:nmOrbitSpin 34s linear infinite;
   pointer-events:none;
 }
-.l-theme { position:absolute; top:16px; right:16px; }
-.l-logo { display:flex; align-items:center; gap:12px; margin-bottom:30px; }
-.l-logo-ic { width:48px; height:48px; border-radius:13px; background:linear-gradient(135deg,#5b5ef4,#818cf8); display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:900; color:#fff; box-shadow:0 8px 24px rgba(91,94,244,.38); }
-.l-logo-name { font-size:22px; font-weight:900; letter-spacing:-0.03em; }
-.l-logo-sub { font-size:11px; color:var(--txt3); font-family:'JetBrains Mono',monospace; margin-top:2px; }
-.l-title { font-size:24px; font-weight:900; letter-spacing:-0.03em; margin-bottom:5px; }
-.l-sub { color:var(--txt2); font-size:13px; margin-bottom:26px; line-height:1.5; }
+.l-theme { position:absolute; top:16px; right:16px; z-index:2; }
+.l-logo { display:flex; align-items:center; gap:12px; margin-bottom:30px; position:relative; z-index:1; }
+.l-logo-ic { width:48px; height:48px; border-radius:16px; background:linear-gradient(135deg,var(--ac),var(--acl)); display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:700; color:#fff; box-shadow:0 8px 22px var(--acg); font-family:var(--font-display); }
+.l-logo-name { font-size:23px; font-weight:700; letter-spacing:-0.035em; }
+.l-logo-sub { font-size:11px; color:var(--txt3); font-family:'IBM Plex Mono',monospace; margin-top:2px; }
+.l-title { font-size:26px; font-weight:700; letter-spacing:-0.035em; margin-bottom:5px; position:relative; z-index:1; }
+.l-sub { color:var(--txt2); font-size:13px; margin-bottom:26px; line-height:1.5; position:relative; z-index:1; }
 .l-switch { text-align:center; margin-top:16px; font-size:13px; color:var(--txt2); }
-.l-switch button { background:none; border:none; color:var(--ac); cursor:pointer; font-size:13px; font-weight:800; font-family:'Nunito',sans-serif; }
-.l-demo { background:var(--card2); border:1px solid var(--bdr); border-radius:var(--rx); padding:12px 14px; font-size:12px; color:var(--txt2); margin-top:14px; line-height:1.8; }
+.l-switch button { background:none; border:none; color:var(--ac); cursor:pointer; font-size:13px; font-weight:700; font-family:'DM Sans',sans-serif; }
+.l-demo { background:var(--card2); border:1px solid var(--bdr); box-shadow:var(--in-sm); border-radius:var(--rs); padding:12px 14px; font-size:12px; color:var(--txt2); margin-top:14px; line-height:1.8; }
 .l-demo strong { color:var(--txt); }
 
 /* ── FIRED ── */
 .fired-wrap { min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--bg); padding:20px; }
-.fired-card { background:var(--card); border:1px solid var(--reb); border-radius:24px; padding:48px 40px; max-width:460px; width:100%; text-align:center; box-shadow:0 0 80px rgba(248,113,113,0.12); animation:fadeUp .5s ease; }
+.fired-card { background:var(--card); border:1px solid var(--reb); border-radius:26px; padding:48px 40px; max-width:460px; width:100%; text-align:center; box-shadow:var(--sh2); animation:nmModalPop .45s cubic-bezier(.34,1.56,.64,1); }
 
 /* ── SETTINGS ── */
 .settings-2col { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
 .settings-3col { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; }
 
-/* ── ANIMS ── */
+/* ── ANIMS & PORTAL-WIDE GRAPHIC MOTIONS ── */
 @keyframes spin { to { transform:rotate(360deg); } }
-@keyframes fadeUp { from { opacity:0; transform:translateY(18px) scale(.97); } to { opacity:1; transform:none; } }
+@keyframes nmOrbitSpin { to { transform:rotate(360deg); } }
+@keyframes nmOrbitSpinRev { to { transform:rotate(-360deg); } }
+@keyframes nmCardRise { from { opacity:0; transform:translateY(16px) scale(.985); } to { opacity:1; transform:translateY(0) scale(1); } }
+@keyframes nmRowIn { from { opacity:0; transform:translateX(-6px); } to { opacity:1; transform:translateX(0); } }
+@keyframes nmModalPop { from { opacity:0; transform:scale(.92) translateY(14px); } to { opacity:1; transform:scale(1) translateY(0); } }
+@keyframes nmFloatGentle { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-6px); } }
+@keyframes fadeUp { from { opacity:0; transform:translateY(16px) scale(.98); } to { opacity:1; transform:none; } }
 @keyframes orb { 0%,100% { transform:translate(0,0); } 50% { transform:translate(28px,-18px); } }
-@keyframes welcomePop { from { opacity:0; transform:scale(.85) translateY(20px); } to { opacity:1; transform:none; } }
+@keyframes welcomePop { from { opacity:0; transform:scale(.88) translateY(20px); } to { opacity:1; transform:none; } }
 @keyframes welcomeBar { from { width:0%; } to { width:100%; } }
-@keyframes rippleAnim { to { transform:scale(4); opacity:0; } }
 @keyframes particleFloat {
   0% { transform:translateY(100vh) scale(0); opacity:0; }
-  10% { opacity:1; }
-  90% { opacity:0.6; }
+  10% { opacity:0.8; }
+  90% { opacity:0.4; }
   100% { transform:translateY(-100px) scale(1); opacity:0; }
 }
 @media (max-width:600px) {
   .l-particle { animation-duration:14s !important; }
   .l-orb1, .l-orb2, .l-orb3 { filter:blur(60px); }
 }
-.page { animation:fadeUp .3s ease; }
+.page > * { animation:nmCardRise .42s cubic-bezier(.22,1,.36,1) both; }
+.page > *:nth-child(2) { animation-delay:55ms; }
+.page > *:nth-child(3) { animation-delay:110ms; }
+.page > *:nth-child(4) { animation-delay:165ms; }
+.page > *:nth-child(5) { animation-delay:220ms; }
+.page > *:nth-child(6) { animation-delay:275ms; }
+.stats-row > * { animation:nmCardRise .42s cubic-bezier(.22,1,.36,1) both; }
+.stats-row > *:nth-child(2) { animation-delay:60ms; }
+.stats-row > *:nth-child(3) { animation-delay:120ms; }
+.stats-row > *:nth-child(4) { animation-delay:180ms; }
+.stats-row > *:nth-child(5) { animation-delay:240ms; }
+.hero-row > * { animation:nmCardRise .42s cubic-bezier(.22,1,.36,1) both; }
+.hero-row > *:nth-child(2) { animation-delay:60ms; }
+.hero-row > *:nth-child(3) { animation-delay:120ms; }
+.hero-row > *:nth-child(4) { animation-delay:180ms; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
 
 /* ── RESPONSIVE DESIGN SYSTEM ── */
 @media (min-width: 901px) {
@@ -919,7 +1210,7 @@ function WelcomeModal({ user, onClose }) {
         {/* Shine effect */}
         <div style={{ position: "absolute", top: 0, left: "-100%", width: "60%", height: "100%", background: "linear-gradient(90deg,transparent,rgba(255,255,255,0.06),transparent)", animation: "heroShine 2s ease-in-out infinite" }} />
         {/* Avatar */}
-        <div style={{ width: 80, height: 80, borderRadius: "50%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32, fontWeight: 900, color: "#fff", margin: "0 auto 20px", boxShadow: "0 8px 32px rgba(91,94,244,0.4)" }}>
+        <div style={{ width: 80, height: 80, borderRadius: "50%", background: "linear-gradient(135deg,#c2512d,#d46b3e)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32, fontWeight: 900, color: "#fff", margin: "0 auto 20px", boxShadow: "0 8px 32px rgba(194,81,45,0.4)" }}>
           {user.photo
             ? <img src={user.photo} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} />
             : user.avatar}
@@ -936,7 +1227,7 @@ function WelcomeModal({ user, onClose }) {
         </div>
         {/* Progress bar */}
         <div style={{ background: "var(--bdr)", borderRadius: 99, height: 4, overflow: "hidden", marginBottom: 16 }}>
-          <div style={{ height: "100%", background: "linear-gradient(90deg,#5b5ef4,#818cf8)", borderRadius: 99, animation: "welcomeBar 4s linear forwards" }} />
+          <div style={{ height: "100%", background: "linear-gradient(90deg,#c2512d,#d46b3e)", borderRadius: 99, animation: "welcomeBar 4s linear forwards" }} />
         </div>
         <button className="btn btn-p" style={{ width: "auto", padding: "10px 28px" }} onClick={onClose}>
           Let's Go 🚀
@@ -969,23 +1260,24 @@ function PwdIn({ value, onChange, placeholder = "••••••••", onKD
 function Clock() {
   const [t, setT] = useState(new Date());
   useEffect(() => { const i = setInterval(() => setT(new Date()), 1000); return () => clearInterval(i); }, []);
-  return <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 12, color: "var(--txt2)" }}>{t.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>;
+  return <span style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 12, color: "var(--txt2)" }}>{t.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>;
 }
 
 function ServerStatus() {
   const [online, setOnline] = useState(null);
   useEffect(() => {
-    const token = localStorage.getItem("ams_token");
-    const check = () => fetch(`${API}/auth/my-plan`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
-      .then(res => setOnline(res.status < 500)).catch(() => setOnline(false));
+    let active = true;
+    const check = () => fetch(`${API}/health`)
+      .then(res => { if (active) setOnline(res.status < 500); })
+      .catch(() => { if (active) setOnline(false); });
     check();
-    const iv = setInterval(check, 15000);
-    return () => clearInterval(iv);
+    const iv = setInterval(check, 20000);
+    return () => { active = false; clearInterval(iv); };
   }, []);
   if (online !== false) return null;
   return (
-    <div style={{ position: "fixed", top: 62, left: 0, right: 0, zIndex: 199, background: "#dc2626", color: "#fff", textAlign: "center", fontSize: 12, fontWeight: 700, padding: "7px 16px", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-      ⚠️ Backend server is offline — run <code style={{ background: "rgba(0,0,0,0.25)", padding: "1px 7px", borderRadius: 4 }}>node server.js</code> in your backend folder
+    <div style={{ position: "fixed", top: 66, left: 0, right: 0, zIndex: 199, background: "#bc433d", color: "#fff", textAlign: "center", fontSize: 12, fontWeight: 700, padding: "7px 16px", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+      ⚠️ Backend server is offline — run <code style={{ background: "rgba(0,0,0,0.25)", padding: "1px 7px", borderRadius: 4 }}>npm start</code> in your backend folder
       <button onClick={() => window.location.reload()} style={{ background: "rgba(255,255,255,0.2)", border: "1px solid rgba(255,255,255,0.4)", color: "#fff", borderRadius: 5, padding: "2px 10px", cursor: "pointer", fontSize: 11, fontWeight: 700, marginLeft: 6 }}>Retry</button>
     </div>
   );
@@ -1299,12 +1591,12 @@ function Topbar({
     <>
       <div className="topbar" style={{
         position: "fixed", top: 0, left: 0, right: 0, zIndex: 200, height: 66,
-        background: dark ? "rgba(10, 13, 24, 0.88)" : "rgba(255, 255, 255, 0.94)",
-        backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
-        borderBottom: `1px solid ${dark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.08)"}`,
+        background: dark ? "rgba(36, 35, 32, 0.88)" : "rgba(237, 233, 226, 0.86)",
+        backdropFilter: "saturate(1.35) blur(18px)", WebkitBackdropFilter: "saturate(1.35) blur(18px)",
+        borderBottom: `1px solid ${dark ? "rgba(245, 242, 235, 0.08)" : "rgba(30, 29, 26, 0.07)"}`,
         display: "flex", alignItems: "center", justifyContent: "space-between",
         padding: isMobile ? "0 12px" : "0 22px",
-        boxShadow: dark ? "0 8px 32px rgba(0,0,0,0.5)" : "0 8px 32px rgba(91,94,244,0.08)"
+        boxShadow: dark ? "0 8px 28px rgba(10,9,8,0.44)" : "0 8px 24px rgba(164,158,148,0.22)"
       }}>
         {/* MOBILE FULL-WIDTH ACTIVE SEARCH BAR */}
         {isMobile && mobileSearchOpen ? (
@@ -1324,7 +1616,7 @@ function Topbar({
             <div style={{
               flex: 1, display: "flex", alignItems: "center", gap: 8,
               background: dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.05)",
-              border: `1px solid ${dark ? "rgba(129,140,248,0.3)" : "rgba(91,94,244,0.25)"}`,
+              border: `1px solid ${dark ? "rgba(212,107,62,0.3)" : "rgba(194,81,45,0.25)"}`,
               borderRadius: 14, padding: "8px 12px"
             }}>
               <Ic n="search" s={16} c="var(--ac)" />
@@ -1340,7 +1632,7 @@ function Topbar({
                 }}
                 style={{
                   background: "transparent", border: "none", outline: "none", width: "100%",
-                  fontSize: 13, fontWeight: 700, color: "var(--txt)", fontFamily: "'Nunito', sans-serif"
+                  fontSize: 13, fontWeight: 700, color: "var(--txt)", fontFamily: "'DM Sans', sans-serif"
                 }}
               />
               {searchVal ? (
@@ -1357,8 +1649,8 @@ function Topbar({
             <div className="tb-brand" style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
               <div className={`tb-logo ${!user.companyLogo ? 'has-bg' : ''}`} style={{
                 width: isMobile ? 36 : 40, height: isMobile ? 36 : 40, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center",
-                overflow: "hidden", background: "linear-gradient(135deg,#5b5ef4,#818cf8)",
-                boxShadow: "0 4px 16px rgba(91,94,244,0.38)", border: "1px solid rgba(255,255,255,0.2)"
+                overflow: "hidden", background: "linear-gradient(135deg,#c2512d,#d46b3e)",
+                boxShadow: "0 4px 16px rgba(194,81,45,0.38)", border: "1px solid rgba(255,255,255,0.2)"
               }}>
                 {user.companyLogo
                   ? <img src={user.companyLogo} alt="Logo" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -1422,7 +1714,7 @@ function Topbar({
                     }}
                     style={{
                       background: "transparent", border: "none", outline: "none", width: "100%",
-                      fontSize: 12, fontWeight: 600, color: "var(--txt)", fontFamily: "'Nunito', sans-serif"
+                      fontSize: 12, fontWeight: 600, color: "var(--txt)", fontFamily: "'DM Sans', sans-serif"
                     }}
                   />
                   {searchVal ? (
@@ -1435,7 +1727,7 @@ function Topbar({
                       fontSize: 10, fontWeight: 800, color: "var(--txt3)",
                       background: dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)",
                       border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
-                      borderRadius: 6, padding: "2px 6px", fontFamily: "'JetBrains Mono', monospace", flexShrink: 0
+                      borderRadius: 6, padding: "2px 6px", fontFamily: "'IBM Plex Mono', monospace", flexShrink: 0
                     }}>⌘K</span>
                   )}
                 </div>
@@ -1444,12 +1736,12 @@ function Topbar({
                 {searchVal.trim() !== "" && (
                   <div style={{
                     position: "absolute", top: "calc(100% + 8px)", left: 0, right: 0,
-                    background: dark ? "rgba(15, 18, 33, 0.98)" : "#ffffff",
+                    background: dark ? "rgba(40, 39, 36, 0.98)" : "#f1ede6",
                     backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
-                    border: `1px solid ${dark ? "rgba(123, 97, 255, 0.3)" : "rgba(226, 232, 240, 0.9)"}`,
-                    borderRadius: 18, boxShadow: "0 20px 60px rgba(0,0,0,0.5)",
+                    border: `1px solid ${dark ? "rgba(229, 131, 98, 0.28)" : "rgba(30, 29, 26, 0.09)"}`,
+                    borderRadius: 20, boxShadow: "var(--sh2)",
                     padding: "12px", zIndex: 1000, overflow: "hidden",
-                    animation: "fadeUp 0.2s cubic-bezier(0.25, 1, 0.35, 1)"
+                    animation: "nmModalPop 0.24s cubic-bezier(0.34, 1.56, 0.64, 1)"
                   }}>
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8, padding: "0 4px" }}>
                       <span style={{ fontSize: 10, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".08em" }}>
@@ -1474,27 +1766,27 @@ function Topbar({
                               border: `1px solid ${dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)"}`
                             }}
                             onMouseEnter={e => {
-                              e.currentTarget.style.background = dark ? "rgba(123,97,255,0.15)" : "rgba(91,94,244,0.08)";
-                              e.currentTarget.style.borderColor = "rgba(123,97,255,0.3)";
+                              e.currentTarget.style.background = dark ? "rgba(229,131,98,0.14)" : "rgba(205,99,63,0.09)";
+                              e.currentTarget.style.borderColor = "var(--acg)";
                             }}
                             onMouseLeave={e => {
                               e.currentTarget.style.background = dark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)";
                               e.currentTarget.style.borderColor = dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)";
                             }}
                           >
-                            <div style={{ width: 34, height: 34, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(129,140,248,0.3)" }}>
+                            <div style={{ width: 34, height: 34, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(212,107,62,0.3)" }}>
                               {emp.photo
                                 ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                                : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900, color: "#fff" }}>{emp.avatar || emp.name?.slice(0, 2).toUpperCase()}</div>}
+                                : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#c2512d,#d46b3e)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900, color: "#fff" }}>{emp.avatar || emp.name?.slice(0, 2).toUpperCase()}</div>}
                             </div>
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontSize: 12, fontWeight: 800, color: "var(--txt)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{emp.name}</div>
-                              <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace" }}>{emp.id} · {emp.department || "General"}</div>
+                              <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'IBM Plex Mono',monospace" }}>{emp.id} · {emp.department || "General"}</div>
                             </div>
                             <span style={{
                               fontSize: 9, fontWeight: 800, padding: "2px 7px", borderRadius: 6,
                               background: emp.status === "active" ? "rgba(0,229,168,0.15)" : "rgba(248,113,113,0.15)",
-                              color: emp.status === "active" ? "#00e5a8" : "#f87171",
+                              color: emp.status === "active" ? "#246353" : "#f87171",
                               border: emp.status === "active" ? "1px solid rgba(0,229,168,0.3)" : "1px solid rgba(248,113,113,0.3)"
                             }}>
                               {emp.status || "active"}
@@ -1517,7 +1809,7 @@ function Topbar({
               {/* Live Clock & Date Pill (Desktop only) */}
               <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", lineHeight: 1.2 }} className="hide-mobile">
                 <Clock />
-                <span style={{ fontSize: 10, fontWeight: 700, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", marginTop: 2 }}>
+                <span style={{ fontSize: 10, fontWeight: 700, color: "var(--txt3)", fontFamily: "'IBM Plex Mono',monospace", marginTop: 2 }}>
                   {todayFormatted}
                 </span>
               </div>
@@ -1531,7 +1823,7 @@ function Topbar({
                   width: isMobile ? 34 : 38, height: isMobile ? 34 : 38, borderRadius: 12,
                   border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
                   background: dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)",
-                  color: dark ? "#fbbf24" : "#4f46e5", cursor: "pointer", transition: "all 0.2s ease"
+                  color: dark ? "#fbbf24" : "#c2512d", cursor: "pointer", transition: "all 0.2s ease"
                 }}
               >
                 <Ic n={dark ? "sun" : "moon"} s={15} />
@@ -1547,7 +1839,7 @@ function Topbar({
                     width: isMobile ? 34 : 38, height: isMobile ? 34 : 38, borderRadius: 12,
                     border: `1px solid ${dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.1)"}`,
                     background: notifOpen
-                      ? (dark ? "rgba(91,94,244,0.25)" : "rgba(91,94,244,0.15)")
+                      ? (dark ? "rgba(194,81,45,0.25)" : "rgba(194,81,45,0.15)")
                       : (dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.04)"),
                     color: notifOpen ? "var(--ac)" : "var(--txt2)", cursor: "pointer", transition: "all 0.2s ease",
                     display: "flex", alignItems: "center", justifyContent: "center"
@@ -1559,11 +1851,11 @@ function Topbar({
                   <span className="notif-badge-pulse" style={{
                     position: "absolute", top: -3, right: -3,
                     minWidth: 16, height: 16, borderRadius: 99,
-                    background: "linear-gradient(135deg, #ef4444, #dc2626)",
+                    background: "linear-gradient(135deg, #d86d4a, #b84d2d)",
                     color: "#fff", fontSize: 9, fontWeight: 900,
                     display: "flex", alignItems: "center", justifyContent: "center",
-                    padding: "0 4px", border: `2px solid ${dark ? "#0a0d18" : "#ffffff"}`,
-                    boxShadow: "0 0 10px rgba(239,68,68,0.7)", pointerEvents: "none"
+                    padding: "0 4px", border: `2px solid ${dark ? "#242320" : "#ede9e2"}`,
+                    boxShadow: "0 0 10px rgba(205,99,63,0.55)", pointerEvents: "none"
                   }}>
                     {unreadNotifsCount > 99 ? '99+' : unreadNotifsCount}
                   </span>
@@ -1610,7 +1902,7 @@ function Topbar({
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <div style={{
                           width: 28, height: 28, borderRadius: 8,
-                          background: "linear-gradient(135deg,rgba(91,94,244,0.2),rgba(129,140,248,0.15))",
+                          background: "linear-gradient(135deg,rgba(194,81,45,0.2),rgba(212,107,62,0.15))",
                           color: "var(--ac)", display: "flex", alignItems: "center", justifyContent: "center",
                           flexShrink: 0
                         }}>
@@ -1732,18 +2024,18 @@ function Topbar({
                           const iconConfig = {
                             absence_alert: { icon: "🚨", bg: "rgba(239,68,68,0.14)", color: "#ef4444", border: "rgba(239,68,68,0.3)" },
                             leave_overstay: { icon: "⚠️", bg: "rgba(245,158,11,0.14)", color: "#f59e0b", border: "rgba(245,158,11,0.3)" },
-                            leave: { icon: "📋", bg: "rgba(99,102,241,0.14)", color: "#6366f1", border: "rgba(99,102,241,0.3)" },
+                            leave: { icon: "📋", bg: "rgba(194,81,45,0.14)", color: "#c2512d", border: "rgba(194,81,45,0.3)" },
                             late_arrival: { icon: "⏰", bg: "rgba(251,191,36,0.14)", color: "#fbbf24", border: "rgba(251,191,36,0.3)" },
                             punch_in: { icon: "✅", bg: "rgba(34,197,94,0.14)", color: "#22c55e", border: "rgba(34,197,94,0.3)" },
-                            punch_out: { icon: "🏁", bg: "rgba(59,130,246,0.14)", color: "#3b82f6", border: "rgba(59,130,246,0.3)" },
+                            punch_out: { icon: "🏁", bg: "rgba(45,125,105,0.14)", color: "var(--gr)", border: "rgba(45,125,105,0.3)" },
                             punch_out_reminder: { icon: "⏳", bg: "rgba(245,158,11,0.14)", color: "#f59e0b", border: "rgba(245,158,11,0.3)" },
                             half_day: { icon: "⏱️", bg: "rgba(251,191,36,0.14)", color: "#fbbf24", border: "rgba(251,191,36,0.3)" },
                             lunch_overstay: { icon: "🍽️", bg: "rgba(249,115,22,0.14)", color: "#f97316", border: "rgba(249,115,22,0.3)" },
                             leave_approved: { icon: "🌴", bg: "rgba(34,197,94,0.14)", color: "#22c55e", border: "rgba(34,197,94,0.3)" },
                             leave_rejected: { icon: "❌", bg: "rgba(239,68,68,0.14)", color: "#ef4444", border: "rgba(239,68,68,0.3)" },
                             milestone: { icon: "🏆", bg: "rgba(234,179,8,0.14)", color: "#eab308", border: "rgba(234,179,8,0.3)" },
-                            vacation: { icon: "🏖️", bg: "rgba(168,85,247,0.14)", color: "#a855f7", border: "rgba(168,85,247,0.3)" }
-                          }[n.type] || { icon: "🔔", bg: "rgba(91,94,244,0.14)", color: "var(--ac)", border: "rgba(91,94,244,0.3)" };
+                            vacation: { icon: "🏖️", bg: "rgba(205,99,63,0.14)", color: "var(--ac)", border: "rgba(205,99,63,0.3)" }
+                          }[n.type] || { icon: "🔔", bg: "rgba(194,81,45,0.14)", color: "var(--ac)", border: "rgba(194,81,45,0.3)" };
 
                           return (
                             <div
@@ -1755,10 +2047,10 @@ function Topbar({
                                 borderRadius: 14,
                                 background: n.isRead
                                   ? (dark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.015)")
-                                  : (dark ? "linear-gradient(135deg,rgba(91,94,244,0.14),rgba(129,140,248,0.06))" : "linear-gradient(135deg,rgba(91,94,244,0.08),rgba(129,140,248,0.04))"),
+                                  : (dark ? "linear-gradient(135deg,rgba(194,81,45,0.14),rgba(212,107,62,0.06))" : "linear-gradient(135deg,rgba(194,81,45,0.08),rgba(212,107,62,0.04))"),
                                 border: n.isRead
                                   ? (dark ? "1px solid rgba(255,255,255,0.05)" : "1px solid rgba(0,0,0,0.05)")
-                                  : "1px solid rgba(91,94,244,0.25)",
+                                  : "1px solid rgba(194,81,45,0.25)",
                                 cursor: "pointer", position: "relative"
                               }}
                               onClick={() => {
@@ -1790,7 +2082,7 @@ function Topbar({
                                       <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#ef4444", flexShrink: 0, boxShadow: "0 0 6px #ef4444" }} />
                                     )}
                                   </div>
-                                  <span style={{ fontSize: 9, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", whiteSpace: "nowrap", flexShrink: 0 }}>
+                                  <span style={{ fontSize: 9, color: "var(--txt3)", fontFamily: "'IBM Plex Mono',monospace", whiteSpace: "nowrap", flexShrink: 0 }}>
                                     {fmtRelativeTime(n.time)}
                                   </span>
                                 </div>
@@ -1841,7 +2133,7 @@ function Topbar({
                 >
                   {user.photo
                     ? <img src={user.photo} alt="av" style={{ width: 28, height: 28, borderRadius: "50%", objectFit: "cover", border: "1.5px solid var(--ac)", flexShrink: 0 }} />
-                    : <div className="tb-av" style={{ width: 28, height: 28, borderRadius: "50%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 900, flexShrink: 0 }}>{user.avatar}</div>}
+                    : <div className="tb-av" style={{ width: 28, height: 28, borderRadius: "50%", background: "linear-gradient(135deg,#c2512d,#d46b3e)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 900, flexShrink: 0 }}>{user.avatar}</div>}
                   <div style={{ textAlign: "left", display: "flex", flexDirection: "column", justifyContent: "center" }}>
                     <div style={{
                       fontSize: isMobile ? 11 : 12,
@@ -1860,7 +2152,7 @@ function Topbar({
                       color: "var(--txt3)",
                       fontWeight: 700,
                       marginTop: 1,
-                      fontFamily: "'JetBrains Mono',monospace",
+                      fontFamily: "'IBM Plex Mono',monospace",
                       lineHeight: 1
                     }}>
                       {user.role === "admin" ? "Admin" : user.id}
@@ -1912,7 +2204,7 @@ function Topbar({
                           ) : (
                             <div style={{
                               width: 52, height: 52, borderRadius: "50%",
-                              background: "linear-gradient(135deg,#5b5ef4,#818cf8)",
+                              background: "linear-gradient(135deg,#c2512d,#d46b3e)",
                               display: "flex", alignItems: "center", justifyContent: "center",
                               fontSize: 18, fontWeight: 900, color: "#fff", flexShrink: 0
                             }}>
@@ -1943,7 +2235,7 @@ function Topbar({
                             {user.name}
                           </div>
                           <div style={{
-                            fontSize: 11, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace",
+                            fontSize: 11, color: "var(--txt3)", fontFamily: "'IBM Plex Mono',monospace",
                             overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
                             marginTop: 1
                           }} title={user.email}>
@@ -1953,7 +2245,7 @@ function Topbar({
                             <span className={`bdg ${user.role === "admin" ? "b-pn" : "b-ac"}`} style={{ fontSize: 9.5, padding: "1px 7px", borderRadius: 99 }}>
                               {user.role === "admin" ? "👑 Admin" : "👤 Employee"}
                             </span>
-                            <span style={{ fontSize: 9.5, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace" }}>
+                            <span style={{ fontSize: 9.5, color: "var(--txt3)", fontFamily: "'IBM Plex Mono',monospace" }}>
                               {user.id}
                             </span>
                           </div>
@@ -1967,8 +2259,8 @@ function Topbar({
                           disabled={photoUploading}
                           style={{
                             flex: 1, padding: "5px 8px", borderRadius: 8,
-                            background: dark ? "rgba(91,94,244,0.15)" : "rgba(91,94,244,0.08)",
-                            border: "1px solid rgba(91,94,244,0.25)", color: "var(--ac)",
+                            background: dark ? "rgba(194,81,45,0.15)" : "rgba(194,81,45,0.08)",
+                            border: "1px solid rgba(194,81,45,0.25)", color: "var(--ac)",
                             fontSize: 11, fontWeight: 800, cursor: photoUploading ? "wait" : "pointer",
                             display: "flex", alignItems: "center", justifyContent: "center", gap: 4
                           }}
@@ -2075,7 +2367,7 @@ function Topbar({
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <div style={{
                   width: 36, height: 36, borderRadius: 10,
-                  background: "linear-gradient(135deg,rgba(91,94,244,0.2),rgba(129,140,248,0.15))",
+                  background: "linear-gradient(135deg,rgba(194,81,45,0.2),rgba(212,107,62,0.15))",
                   display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18
                 }}>
                   🔐
@@ -2205,9 +2497,9 @@ function Topbar({
                   disabled={pwdLoading}
                   style={{
                     flex: 2, padding: "10px", borderRadius: 12, border: "none",
-                    background: "linear-gradient(135deg, #4f46e5, #6366f1)", color: "#fff",
+                    background: "linear-gradient(135deg, #c2512d, #c2512d)", color: "#fff",
                     fontSize: 13, fontWeight: 900, cursor: pwdLoading ? "wait" : "pointer",
-                    boxShadow: "0 4px 16px rgba(79,70,229,0.35)", display: "flex", alignItems: "center", justifyContent: "center", gap: 6
+                    boxShadow: "0 4px 16px rgba(194,81,45,0.35)", display: "flex", alignItems: "center", justifyContent: "center", gap: 6
                   }}
                 >
                   {pwdLoading ? "Updating..." : "Update Password"}
@@ -2222,7 +2514,7 @@ function Topbar({
       {isMobile && mobileSearchOpen && (
         <div style={{
           position: "fixed", top: 66, left: 0, right: 0, bottom: 0,
-          background: dark ? "rgba(10, 13, 24, 0.97)" : "rgba(255, 255, 255, 0.98)",
+          background: dark ? "rgba(36, 35, 32, 0.97)" : "rgba(237, 233, 226, 0.97)",
           backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
           zIndex: 99999, overflowY: "auto", padding: "16px 14px 80px",
           display: "flex", flexDirection: "column", gap: 8,
@@ -2252,17 +2544,17 @@ function Topbar({
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flex: 1 }}>
-                  <div style={{ width: 42, height: 42, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(129,140,248,0.3)" }}>
+                  <div style={{ width: 42, height: 42, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(212,107,62,0.3)" }}>
                     {emp.photo
                       ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                      : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 900, color: "#fff" }}>{emp.avatar || emp.name?.slice(0, 2).toUpperCase()}</div>}
+                      : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#c2512d,#d46b3e)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 900, color: "#fff" }}>{emp.avatar || emp.name?.slice(0, 2).toUpperCase()}</div>}
                   </div>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ fontSize: 14, fontWeight: 900, color: "var(--txt)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {emp.name}
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3, flexWrap: "wrap" }}>
-                      <span style={{ fontSize: 10, color: "var(--ac)", fontFamily: "'JetBrains Mono',monospace", fontWeight: 700, background: "rgba(91,94,244,0.1)", padding: "1px 6px", borderRadius: 4 }}>
+                      <span style={{ fontSize: 10, color: "var(--ac)", fontFamily: "'IBM Plex Mono',monospace", fontWeight: 700, background: "rgba(194,81,45,0.1)", padding: "1px 6px", borderRadius: 4 }}>
                         {emp.id}
                       </span>
                       <span style={{ fontSize: 11, color: "var(--txt3)", fontWeight: 600 }}>
@@ -2276,7 +2568,7 @@ function Topbar({
                   <span style={{
                     fontSize: 10, fontWeight: 800, padding: "3px 8px", borderRadius: 6,
                     background: emp.status === "active" ? "rgba(0,229,168,0.15)" : "rgba(248,113,113,0.15)",
-                    color: emp.status === "active" ? "#00e5a8" : "#f87171",
+                    color: emp.status === "active" ? "#246353" : "#f87171",
                     border: emp.status === "active" ? "1px solid rgba(0,229,168,0.3)" : "1px solid rgba(248,113,113,0.3)"
                   }}>
                     {emp.status || "active"}
@@ -2302,21 +2594,23 @@ function Topbar({
 function EmpSidebarStatus({ token }) {
   const [status, setStatus] = useState(null);
   useEffect(() => {
+    if (!token) { setStatus(null); return; }
     const today = getTodayStr();
     apiCall("/attendance/my", "GET", null, token)
       .then(att => {
-        const rec = att.find(r => r.date === today);
+        const list = Array.isArray(att) ? att : [];
+        const rec = list.find(r => r.date === today);
         setStatus(rec ? rec.status : "Not Marked");
       }).catch(() => setStatus(null));
   }, [token]);
   const cfg = {
-    "Present": { color: "#22d4a0", bg: "rgba(34,212,160,0.12)", border: "rgba(34,212,160,0.25)", icon: "✅" },
-    "Late": { color: "#fbbf24", bg: "rgba(251,191,36,0.12)", border: "rgba(251,191,36,0.25)", icon: "⏰" },
-    "Absent": { color: "#f87171", bg: "rgba(248,113,113,0.12)", border: "rgba(248,113,113,0.25)", icon: "❌" },
-    "Half Day": { color: "#f97316", bg: "rgba(249,115,22,0.12)", border: "rgba(249,115,22,0.25)", icon: "🕑" },
-    "On Leave": { color: "#818cf8", bg: "rgba(129,140,248,0.12)", border: "rgba(129,140,248,0.25)", icon: "🏖️" },
-    "Not Marked": { color: "var(--txt3)", bg: "rgba(255,255,255,0.04)", border: "var(--bdr)", icon: "⏳" },
-    "Vacation": { color: "#0ea5e9", bg: "rgba(56,189,248,0.12)", border: "rgba(56,189,248,0.25)", icon: "🌴" },
+    "Present": { color: "var(--gr)", bg: "var(--grd)", border: "var(--grb)", icon: "✅" },
+    "Late": { color: "var(--ye)", bg: "var(--yed)", border: "var(--yeb)", icon: "⏰" },
+    "Absent": { color: "var(--re)", bg: "var(--red)", border: "var(--reb)", icon: "❌" },
+    "Half Day": { color: "var(--ac)", bg: "var(--acg2)", border: "var(--acg)", icon: "🕑" },
+    "On Leave": { color: "var(--ac)", bg: "var(--acg2)", border: "var(--acg)", icon: "🏖️" },
+    "Not Marked": { color: "var(--txt3)", bg: "var(--card2)", border: "var(--bdr)", icon: "⏳" },
+    "Vacation": { color: "var(--gr)", bg: "var(--grd)", border: "var(--grb)", icon: "🌴" },
   };
   const c = cfg[status] || cfg["Not Marked"];
   return (
@@ -2424,7 +2718,7 @@ function SidebarWeather() {
   const code = data ? (data.weathercode ?? data.weather_code ?? 0) : 0;
 
   return (
-    <div style={{ background: "linear-gradient(135deg,rgba(14,165,233,0.1),rgba(56,189,248,0.06))", border: "1px solid rgba(56,189,248,0.2)", borderRadius: 12, padding: "10px 12px" }}>
+    <div style={{ background: "linear-gradient(135deg,var(--grd),var(--acg2))", border: "1px solid var(--grb)", borderRadius: 14, padding: "10px 12px", boxShadow: "var(--in-sm)" }}>
       <div style={{ fontSize: 9, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 5 }}>
         {isLocating ? "📡 Locating..." : `📍 ${city} Weather`}
       </div>
@@ -2432,7 +2726,7 @@ function SidebarWeather() {
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <span style={{ fontSize: 18 }}>{getWeatherIcon(code)}</span>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 900, color: "#0ea5e9", fontFamily: "'JetBrains Mono',monospace" }}>{Math.round(data.temperature)}°C</div>
+            <div style={{ fontSize: 14, fontWeight: 900, color: "var(--gr)", fontFamily: "'IBM Plex Mono',monospace" }}>{Math.round(data.temperature)}°C</div>
             <div style={{ fontSize: 9, color: "var(--txt3)", marginTop: 1 }}>{data.windspeed} km/h wind</div>
           </div>
         </div>
@@ -2463,7 +2757,7 @@ const QUOTES = [
 function SidebarQuote() {
   const quote = QUOTES[new Date().getDay() % QUOTES.length];
   return (
-    <div style={{ background: "linear-gradient(135deg,rgba(91,94,244,0.07),rgba(129,140,248,0.04))", border: "1px solid rgba(91,94,244,0.12)", borderRadius: 12, padding: "10px 12px" }}>
+    <div style={{ background: "linear-gradient(135deg,rgba(194,81,45,0.07),rgba(212,107,62,0.04))", border: "1px solid rgba(194,81,45,0.12)", borderRadius: 12, padding: "10px 12px" }}>
       <div style={{ fontSize: 9, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 5 }}>Daily Quote</div>
       <div style={{ fontSize: 10, color: "var(--txt2)", lineHeight: 1.5, fontStyle: "italic" }}>"{quote}"</div>
     </div>
@@ -2472,12 +2766,12 @@ function SidebarQuote() {
 
 // ─── BOTTOM NAV ───────────────────────────────────────────────────────────────
 const BNav = React.memo(function BNav({ active, setActive, role, pendingLeaves, seenLeaves, dark }) {
-  const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
+  const [isMobile, setIsMobile] = useState(window.innerWidth <= 900);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const lastScrollY = useRef(0);
 
   useEffect(() => {
-    const handler = () => setIsMobile(window.innerWidth <= 768);
+    const handler = () => setIsMobile(window.innerWidth <= 900);
     window.addEventListener("resize", handler);
     return () => window.removeEventListener("resize", handler);
   }, []);
@@ -2544,37 +2838,43 @@ const BNav = React.memo(function BNav({ active, setActive, role, pendingLeaves, 
   if (!isMobile) return null;
 
   return (
-    <div 
+    <div
       className={`portal-mobile-dock-wrapper ${isCollapsed ? "collapsed" : ""} ${dark ? "portal-mobile-dock-dark" : "portal-mobile-dock-light"}`}
       style={{
         position: "fixed",
-        bottom: isCollapsed ? "max(8px, env(safe-area-inset-bottom))" : "max(12px, env(safe-area-inset-bottom))",
-        left: "50%",
-        transform: "translateX(-50%) translateZ(0)",
-        WebkitTransform: "translateX(-50%) translateZ(0)",
-        width: "calc(100% - 16px)",
-        maxWidth: isCollapsed ? 320 : 440,
+        bottom: isCollapsed
+          ? "calc(12px + env(safe-area-inset-bottom, 0px) * 0.3)"
+          : "calc(21px + env(safe-area-inset-bottom, 0px) * 0.3)",
+        left: 0,
+        right: 0,
         zIndex: 200,
         display: "flex",
         justifyContent: "center",
         alignItems: "center",
         pointerEvents: "none",
-        transition: "max-width 0.44s cubic-bezier(0.25, 1, 0.35, 1), bottom 0.35s cubic-bezier(0.25, 1, 0.35, 1)",
+        transition: "bottom 0.35s cubic-bezier(0.25, 1, 0.35, 1)",
       }}
       onClick={() => {
         if (isCollapsed) setIsCollapsed(false);
       }}
     >
-      <div style={{ pointerEvents: "auto", width: "100%", touchAction: "none" }}>
+      <div
+        style={{
+          pointerEvents: "auto",
+          touchAction: "none",
+          width: isCollapsed ? "min(320px, calc(100vw - 32px))" : "min(398px, calc(100vw - 24px))",
+          flexShrink: 0,
+        }}
+      >
         <LiquidGlassNav
+          variant="dock"
           items={tabs}
           activeId={active}
           onSelect={handleSelectTab}
           id="portal-mobile-liquid-nav"
-          className={`w-full ${dark ? "dark-dock" : "light-dock"}`}
           collapsed={isCollapsed}
+          darkMode={dark}
           fadeGradient={true}
-          primaryColor={dark ? "#38bdf8" : "#4F46E5"}
         />
       </div>
     </div>
@@ -2726,38 +3026,41 @@ function EmpDash({ user, token, setActive, onUserUpdate, planInfo, dk }) {
     };
   });
 
-  const cardBg = dk ? "linear-gradient(135deg, rgba(20,24,42,0.85), rgba(15,18,33,0.95))" : "#ffffff";
-  const cardBorder = dk ? "rgba(255,255,255,0.08)" : "rgba(226,232,240,0.9)";
-  const cardShadow = dk ? "0 10px 32px rgba(0,0,0,0.4)" : "0 6px 20px rgba(148,163,184,0.1)";
+  const cardBg = dk ? "var(--card)" : "var(--card)";
+  const cardBorder = dk ? "rgba(245,242,235,0.08)" : "rgba(255,255,255,0.75)";
+  const cardShadow = "var(--sh)";
 
   return (
     <div className="page" style={{ width: "100%", maxWidth: 1200, margin: "0 auto" }}>
-      {/* ── 1. COSMIC HERO BANNER + QUICK ACTIONS CARD ── */}
+      {/* ── 1. WARM NEUMORPHIC HERO BANNER + QUICK ACTIONS CARD ── */}
       <div style={{
         display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 16, marginBottom: 20
       }} className="hero-grid-row">
-        {/* Welcome Planet Banner */}
+        {/* Welcome Banner */}
         <div style={{
-          borderRadius: 26, padding: "28px 24px 24px",
-          background: "linear-gradient(135deg, #0d0e1f 0%, #1a1638 35%, #2a1b54 65%, #3b1d75 100%)",
+          borderRadius: 28, padding: "28px 24px 24px",
+          background: dk
+            ? "linear-gradient(135deg, #3c2b25 0%, #2f2a26 48%, #213731 100%)"
+            : "linear-gradient(135deg, #df8a68 0%, #cd6944 48%, #3c8874 100%)",
           position: "relative", overflow: "hidden",
-          border: "1px solid rgba(123, 97, 255, 0.25)",
-          boxShadow: "0 20px 50px rgba(107, 47, 189, 0.35)"
+          border: dk ? "1px solid rgba(245, 242, 235, 0.09)" : "1px solid rgba(255, 255, 255, 0.35)",
+          boxShadow: dk ? "12px 12px 26px #141311, -8px -8px 20px #33312d" : "10px 10px 26px rgba(176,162,148,0.45), -6px -6px 18px rgba(255,255,255,0.72)"
         }}>
-          {/* Floating planet spheres */}
-          <div style={{ position: "absolute", top: -40, right: 30, width: 130, height: 130, borderRadius: "50%", background: "radial-gradient(circle, #7B61FF 0%, #4DA6FF 50%, transparent 80%)", opacity: 0.8, filter: "blur(20px)", animation: "heroPulse 6s ease-in-out infinite" }} />
-          <div style={{ position: "absolute", bottom: -30, right: -10, width: 150, height: 150, borderRadius: "50%", background: "radial-gradient(circle, #818cf8 0%, #2d1b69 70%)", opacity: 0.85, boxShadow: "0 0 40px rgba(129, 140, 248, 0.4)" }} />
+          {/* Floating orbital motion graphics */}
+          <div style={{ position: "absolute", top: -48, right: 24, width: 146, height: 146, borderRadius: "50%", background: "radial-gradient(circle, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.04) 55%, transparent 80%)", filter: "blur(14px)", animation: "heroPulse 6.5s ease-in-out infinite" }} />
+          <div style={{ position: "absolute", top: -38, right: -34, width: 184, height: 184, borderRadius: "50%", border: "1.5px dashed rgba(255,255,255,0.28)", animation: "nmOrbitSpin 28s linear infinite", pointerEvents: "none" }} />
+          <div style={{ position: "absolute", bottom: -40, right: 32, width: 112, height: 112, borderRadius: "50%", border: "1px solid rgba(255,255,255,0.22)", animation: "nmOrbitSpinRev 22s linear infinite", pointerEvents: "none" }} />
           <div className="hero-shine" />
 
           <div style={{ position: "relative", zIndex: 2 }}>
-            <div style={{ fontSize: 13, fontWeight: 800, color: "rgba(255,255,255,0.75)", letterSpacing: ".02em", marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "rgba(255,255,255,0.86)", letterSpacing: ".02em", marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
               <span>{hr < 12 ? "☀️" : hr < 17 ? "🌤️" : "🌙"}</span>
               {hr < 12 ? "Good Morning" : hr < 17 ? "Good Afternoon" : "Good Evening"}
             </div>
-            <div style={{ fontSize: 26, fontWeight: 900, color: "#fff", letterSpacing: "-0.03em", lineHeight: 1.2, marginBottom: 8 }}>
-              Welcome back, <span style={{ background: "linear-gradient(90deg,#e0c3fc,#ffffff)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>{(user?.name || "Employee").split(" ")[0]}! 👋</span>
+            <div style={{ fontFamily: "var(--font-display)", fontSize: 28, fontWeight: 700, color: "#fff", letterSpacing: "-0.035em", lineHeight: 1.2, marginBottom: 8 }}>
+              Welcome back, <span style={{ color: "#fff7ec" }}>{(user?.name || "Employee").split(" ")[0]}! 👋</span>
             </div>
-            <div style={{ fontSize: 12, color: "rgba(255,255,255,0.65)", fontWeight: 600, maxWidth: 360, lineHeight: 1.5 }}>
+            <div style={{ fontSize: 12, color: "rgba(255,255,255,0.80)", fontWeight: 500, maxWidth: 360, lineHeight: 1.5 }}>
               Here's your attendance overview and daily activity summary.
             </div>
           </div>
@@ -2799,8 +3102,8 @@ function EmpDash({ user, token, setActive, onUserUpdate, planInfo, dk }) {
             <button
               onClick={() => setActive("leave")}
               style={{
-                padding: "9px 10px", borderRadius: 12, border: "1px solid rgba(129,140,248,0.25)",
-                background: "rgba(129,140,248,0.08)", color: "var(--ac)",
+                padding: "9px 10px", borderRadius: 12, border: "1px solid rgba(212,107,62,0.25)",
+                background: "rgba(212,107,62,0.08)", color: "var(--ac)",
                 fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 6
               }}
             >
@@ -2809,8 +3112,8 @@ function EmpDash({ user, token, setActive, onUserUpdate, planInfo, dk }) {
             <button
               onClick={() => setActive("history")}
               style={{
-                padding: "9px 10px", borderRadius: 12, border: "1px solid rgba(56,189,248,0.25)",
-                background: "rgba(56,189,248,0.08)", color: "#38bdf8",
+                padding: "9px 10px", borderRadius: 12, border: "1px solid var(--grb)",
+                background: "var(--grd)", color: "var(--gr)",
                 fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 6
               }}
             >
@@ -2823,11 +3126,11 @@ function EmpDash({ user, token, setActive, onUserUpdate, planInfo, dk }) {
       {/* ── 2. KPI CARDS ROW (5 CARDS MATCHING REFERENCE IMAGE 2) ── */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(5,1fr)", gap: 12, marginBottom: 20 }} className="stats-row emp-stats-row">
         {[
-          { label: "Total Days", val: att.length, color: "#818cf8", bg: "rgba(129, 140, 248, 0.12)", border: "rgba(129, 140, 248, 0.3)", icon: "cal" },
-          { label: "Present", val: p, sub: `${att.length ? Math.round((p / att.length) * 100) : 0}%`, color: "#00e5a8", bg: "rgba(0, 229, 168, 0.12)", border: "rgba(0, 229, 168, 0.3)", icon: "ok" },
-          { label: "Late", val: l, sub: `${att.length ? Math.round((l / att.length) * 100) : 0}%`, color: "#ffbe00", bg: "rgba(255, 190, 0, 0.12)", border: "rgba(255, 190, 0, 0.3)", icon: "clock" },
-          { label: "Absent", val: ab, sub: `${att.length ? Math.round((ab / att.length) * 100) : 0}%`, color: "#ff6b6b", bg: "rgba(255, 107, 107, 0.12)", border: "rgba(255, 107, 107, 0.3)", icon: "x" },
-          { label: "Leaves Taken", val: approvedLeavesCount, sub: `${att.length ? Math.round((approvedLeavesCount / Math.max(att.length, 1)) * 100) : 0}%`, color: "#a78bfa", bg: "rgba(167, 139, 250, 0.12)", border: "rgba(167, 139, 250, 0.3)", icon: "doc" },
+          { label: "Total Days", val: att.length, color: "var(--ac)", bg: "var(--acg2)", border: "var(--acg)", icon: "cal" },
+          { label: "Present", val: p, sub: `${att.length ? Math.round((p / att.length) * 100) : 0}%`, color: "var(--gr)", bg: "var(--grd)", border: "var(--grb)", icon: "ok" },
+          { label: "Late", val: l, sub: `${att.length ? Math.round((l / att.length) * 100) : 0}%`, color: "var(--ye)", bg: "var(--yed)", border: "var(--yeb)", icon: "clock" },
+          { label: "Absent", val: ab, sub: `${att.length ? Math.round((ab / att.length) * 100) : 0}%`, color: "var(--re)", bg: "var(--red)", border: "var(--reb)", icon: "x" },
+          { label: "Leaves Taken", val: approvedLeavesCount, sub: `${att.length ? Math.round((approvedLeavesCount / Math.max(att.length, 1)) * 100) : 0}%`, color: "var(--ac)", bg: "var(--acg2)", border: "var(--acg)", icon: "doc" },
         ].map((card) => (
           <div key={card.label} style={{
             background: cardBg,
@@ -2841,7 +3144,7 @@ function EmpDash({ user, token, setActive, onUserUpdate, planInfo, dk }) {
               </div>
               {card.sub && <span style={{ fontSize: 10, fontWeight: 800, color: card.color, background: `${card.color}18`, padding: "2px 6px", borderRadius: 6 }}>{card.sub}</span>}
             </div>
-            <div style={{ fontSize: 24, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: "var(--txt)", lineHeight: 1, marginBottom: 4 }}>
+            <div style={{ fontSize: 24, fontWeight: 900, fontFamily: "'IBM Plex Mono',monospace", color: "var(--txt)", lineHeight: 1, marginBottom: 4 }}>
               {card.val}
             </div>
             <div style={{ fontSize: 10, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase", letterSpacing: ".04em" }}>
@@ -2870,7 +3173,7 @@ function EmpDash({ user, token, setActive, onUserUpdate, planInfo, dk }) {
                 <div style={{ width: "100%", height: 100, display: "flex", flexDirection: "column", justifyContent: "flex-end", borderRadius: 8, overflow: "hidden", background: dk ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.03)" }}>
                   <div style={{
                     width: "100%", height: `${d.val}%`,
-                    background: d.status === "Present" ? "linear-gradient(180deg,#00e5a8,#059669)" : d.status === "Late" ? "linear-gradient(180deg,#ffbe00,#d97706)" : "linear-gradient(180deg,#ff6b6b,#dc2626)",
+                    background: d.status === "Present" ? "linear-gradient(180deg,#246353,#059669)" : d.status === "Late" ? "linear-gradient(180deg,#ffbe00,#d97706)" : "linear-gradient(180deg,#ff6b6b,#dc2626)",
                     borderRadius: "6px 6px 0 0", transition: "all 0.4s ease"
                   }} />
                 </div>
@@ -2881,7 +3184,7 @@ function EmpDash({ user, token, setActive, onUserUpdate, planInfo, dk }) {
 
           <div style={{ display: "flex", gap: 12, marginTop: 14, flexWrap: "wrap", justifyContent: "center" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: "var(--txt2)", fontWeight: 700 }}>
-              <div style={{ width: 8, height: 8, borderRadius: 99, background: "#00e5a8" }} /> Present
+              <div style={{ width: 8, height: 8, borderRadius: 99, background: "#246353" }} /> Present
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: "var(--txt2)", fontWeight: 700 }}>
               <div style={{ width: 8, height: 8, borderRadius: 99, background: "#ffbe00" }} /> Late
@@ -2906,13 +3209,13 @@ function EmpDash({ user, token, setActive, onUserUpdate, planInfo, dk }) {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 14 }}>
             <div style={{ background: dk ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)", border: `1px solid ${cardBorder}`, borderRadius: 14, padding: "12px", textAlign: "center" }}>
               <div style={{ fontSize: 9, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", marginBottom: 4 }}>Check In</div>
-              <div style={{ fontSize: 18, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: today?.checkIn ? "#00e5a8" : "var(--txt3)" }}>
+              <div style={{ fontSize: 18, fontWeight: 900, fontFamily: "'IBM Plex Mono',monospace", color: today?.checkIn ? "#246353" : "var(--txt3)" }}>
                 {today?.checkIn ? fmtTime(today.checkIn) : "--:--"}
               </div>
             </div>
             <div style={{ background: dk ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)", border: `1px solid ${cardBorder}`, borderRadius: 14, padding: "12px", textAlign: "center" }}>
               <div style={{ fontSize: 9, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", marginBottom: 4 }}>Check Out</div>
-              <div style={{ fontSize: 18, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: today?.checkOut ? "#ff6b6b" : "var(--txt3)" }}>
+              <div style={{ fontSize: 18, fontWeight: 900, fontFamily: "'IBM Plex Mono',monospace", color: today?.checkOut ? "#ff6b6b" : "var(--txt3)" }}>
                 {today?.checkOut ? fmtTime(today.checkOut) : "--:--"}
               </div>
             </div>
@@ -2923,8 +3226,8 @@ function EmpDash({ user, token, setActive, onUserUpdate, planInfo, dk }) {
               onClick={() => setShowFaceScanModal(true)}
               style={{
                 width: "100%", padding: "12px", borderRadius: 14, border: "none", cursor: "pointer",
-                background: "linear-gradient(135deg, #5b5ef4, #818cf8)", color: "#fff",
-                fontSize: 12, fontWeight: 900, boxShadow: "0 6px 20px rgba(91,94,244,0.35)"
+                background: "linear-gradient(135deg, #c2512d, #d46b3e)", color: "#fff",
+                fontSize: 12, fontWeight: 900, boxShadow: "0 6px 20px rgba(194,81,45,0.35)"
               }}
             >
               📷 AI Face Check-in 🤖
@@ -2933,8 +3236,8 @@ function EmpDash({ user, token, setActive, onUserUpdate, planInfo, dk }) {
             <button
               onClick={() => setActive("attendance")}
               style={{
-                width: "100%", padding: "10px", borderRadius: 14, border: "1px solid rgba(77,166,255,0.3)",
-                background: "rgba(77,166,255,0.1)", color: "var(--ac)",
+                width: "100%", padding: "10px", borderRadius: 14, border: "1px solid rgba(36,99,83,0.3)",
+                background: "rgba(36,99,83,0.1)", color: "var(--ac)",
                 fontSize: 11, fontWeight: 800, cursor: "pointer"
               }}
             >
@@ -2957,7 +3260,7 @@ function EmpDash({ user, token, setActive, onUserUpdate, planInfo, dk }) {
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {att.slice(0, 3).map((r, i) => (
               <div key={r.id || i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", borderRadius: 12, background: dk ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)", border: `1px solid ${cardBorder}` }}>
-                <div style={{ width: 8, height: 8, borderRadius: 99, background: r.status === "Present" ? "#00e5a8" : r.status === "Late" ? "#ffbe00" : "#ff6b6b", flexShrink: 0 }} />
+                <div style={{ width: 8, height: 8, borderRadius: 99, background: r.status === "Present" ? "#246353" : r.status === "Late" ? "#ffbe00" : "#ff6b6b", flexShrink: 0 }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 11, fontWeight: 800, color: "var(--txt)" }}>{r.status} check-in</div>
                   <div style={{ fontSize: 10, color: "var(--txt3)" }}>{fmtDate(r.date)} {r.checkIn ? `• ${fmtTime(r.checkIn)}` : ""}</div>
@@ -2972,9 +3275,9 @@ function EmpDash({ user, token, setActive, onUserUpdate, planInfo, dk }) {
       {/* ── 4. BOTTOM SPARKLINE CARDS ── */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 14, marginBottom: 24 }} className="bottom-sparkline-row">
         {[
-          { label: "This Month", val: `${rate}%`, title: "Attendance Rate", color: "#818cf8", points: "0,20 15,14 30,18 45,8 60,12 75,5 90,10" },
-          { label: "Avg. Working Hours", val: avgHoursStr, title: "Daily Average", color: "#38bdf8", points: "0,18 15,10 30,14 45,6 60,16 75,8 90,4" },
-          { label: "Leaves Taken", val: `${approvedLeavesCount}`, title: "Approved Leaves", color: "#00e5a8", points: "0,22 15,20 30,22 45,22 60,18 75,20 90,22" },
+          { label: "This Month", val: `${rate}%`, title: "Attendance Rate", color: "#d46b3e", points: "0,20 15,14 30,18 45,8 60,12 75,5 90,10" },
+          { label: "Avg. Working Hours", val: avgHoursStr, title: "Daily Average", color: "#e0714d", points: "0,18 15,10 30,14 45,6 60,16 75,8 90,4" },
+          { label: "Leaves Taken", val: `${approvedLeavesCount}`, title: "Approved Leaves", color: "#246353", points: "0,22 15,20 30,22 45,22 60,18 75,20 90,22" },
           { label: "Overtime", val: "N/A", title: "Monthly OT", color: "#f97316", points: "0,18 15,14 30,16 45,8 60,12 75,4 90,8" },
         ].map((card, i) => (
           <div key={`emp_spark_${i}`} style={{
@@ -2987,7 +3290,7 @@ function EmpDash({ user, token, setActive, onUserUpdate, planInfo, dk }) {
               <span style={{ fontSize: 9, fontWeight: 700, color: card.color, background: `${card.color}15`, padding: "2px 6px", borderRadius: 6, whiteSpace: "nowrap", flexShrink: 0 }}>{card.title}</span>
             </div>
             <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between" }}>
-              <div style={{ fontSize: 22, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: "var(--txt)" }}>
+              <div style={{ fontSize: 22, fontWeight: 900, fontFamily: "'IBM Plex Mono',monospace", color: "var(--txt)" }}>
                 {card.val}
               </div>
               <svg width={70} height={26} viewBox="0 0 90 26" style={{ overflow: "visible" }}>
@@ -3070,7 +3373,13 @@ function MarkAttend({ user, token }) {
     finally { setLocLd(false); }
   };
 
-  useEffect(() => { apiCall("/attendance/my", "GET", null, token).then(d => { setRec(d.find(r => r.date === getTodayStr()) || null); }).finally(() => setLd(false)); }, [token]);
+  useEffect(() => {
+    if (!token) { setLd(false); return; }
+    apiCall("/attendance/my", "GET", null, token)
+      .then(d => { const list = Array.isArray(d) ? d : []; setRec(list.find(r => r.date === getTodayStr()) || null); })
+      .catch(() => setRec(null))
+      .finally(() => setLd(false));
+  }, [token]);
   const hIn = async () => {
     setErr(""); setLocLd(true);
     try {
@@ -3111,8 +3420,8 @@ function MarkAttend({ user, token }) {
           <div><div className="today-ttl">{fmtDate(getTodayStr())}</div><div className="today-sub">Office 10:00 AM · Grace 10 min</div></div>
           {rec ? <Bdg s={rec.status} /> : <span className="bdg b-a">Not Marked</span>}
         </div>
-        <div style={{ background: "linear-gradient(145deg,rgba(91,94,244,0.08),rgba(34,212,160,0.05))", border: "1px solid rgba(91,94,244,0.18)", borderRadius: 22, padding: "22px 18px 18px", position: "relative", overflow: "hidden" }}>
-          <div style={{ position: "absolute", top: -50, right: -40, width: 160, height: 160, borderRadius: "50%", background: "radial-gradient(circle,rgba(91,94,244,0.18) 0%,transparent 70%)", pointerEvents: "none" }} />
+        <div style={{ background: "linear-gradient(145deg,rgba(194,81,45,0.08),rgba(34,212,160,0.05))", border: "1px solid rgba(194,81,45,0.18)", borderRadius: 22, padding: "22px 18px 18px", position: "relative", overflow: "hidden" }}>
+          <div style={{ position: "absolute", top: -50, right: -40, width: 160, height: 160, borderRadius: "50%", background: "radial-gradient(circle,rgba(194,81,45,0.18) 0%,transparent 70%)", pointerEvents: "none" }} />
           <div style={{ position: "absolute", bottom: -40, left: 10, width: 120, height: 120, borderRadius: "50%", background: "radial-gradient(circle,rgba(34,212,160,0.12) 0%,transparent 70%)", pointerEvents: "none" }} />
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1px 1fr", marginBottom: 18, background: "rgba(255,255,255,0.04)", border: "1px solid var(--bdr)", borderRadius: 18, overflow: "hidden" }}>
             <div style={{ padding: "18px 14px", textAlign: "center" }}>
@@ -3120,7 +3429,7 @@ function MarkAttend({ user, token }) {
                 <Ic n="clock" s={15} c="var(--gr)" />
               </div>
               <div style={{ fontSize: 9, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".1em", marginBottom: 8 }}>Check In</div>
-              <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 22, fontWeight: 700, color: rec?.checkIn ? "var(--gr)" : "var(--txt3)", letterSpacing: "-0.02em", marginBottom: 5 }}>{rec?.checkIn ? fmtTime(rec.checkIn) : "--:--"}</div>
+              <div style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 22, fontWeight: 700, color: rec?.checkIn ? "var(--gr)" : "var(--txt3)", letterSpacing: "-0.02em", marginBottom: 5 }}>{rec?.checkIn ? fmtTime(rec.checkIn) : "--:--"}</div>
               <div style={{ fontSize: 10, color: "var(--txt3)", fontWeight: 600 }}>Before 10:10 = Present</div>
             </div>
             <div style={{ background: "var(--bdr)" }} />
@@ -3129,13 +3438,13 @@ function MarkAttend({ user, token }) {
                 <Ic n="out" s={15} c="var(--re)" />
               </div>
               <div style={{ fontSize: 9, fontWeight: 800, color: "var(--txt3)", textTransform: "uppercase", letterSpacing: ".1em", marginBottom: 8 }}>Check Out</div>
-              <div style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 22, fontWeight: 700, color: rec?.checkOut ? "var(--re)" : "var(--txt3)", letterSpacing: "-0.02em", marginBottom: 5 }}>{rec?.checkOut ? fmtTime(rec.checkOut) : "--:--"}</div>
+              <div style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 22, fontWeight: 700, color: rec?.checkOut ? "var(--re)" : "var(--txt3)", letterSpacing: "-0.02em", marginBottom: 5 }}>{rec?.checkOut ? fmtTime(rec.checkOut) : "--:--"}</div>
               <div style={{ fontSize: 10, color: "var(--txt3)", fontWeight: 600 }}>Mark when leaving</div>
             </div>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             <button
-              style={{ padding: "clamp(10px,3vw,15px) clamp(6px,2vw,10px)", borderRadius: 16, border: "none", cursor: !!rec?.checkIn ? "not-allowed" : "pointer", fontFamily: "'Nunito',sans-serif", fontSize: "clamp(11px,3vw,14px)", fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, transition: "all .22s", background: !!rec?.checkIn ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg,#0bcc8e,#06a06e)", color: !!rec?.checkIn ? "var(--txt3)" : "#fff", boxShadow: !!rec?.checkIn ? "none" : "0 8px 24px rgba(11,204,142,0.28)", opacity: !!rec?.checkIn ? 0.5 : 1, overflow: "hidden" }}
+              style={{ padding: "clamp(10px,3vw,15px) clamp(6px,2vw,10px)", borderRadius: 16, border: "none", cursor: !!rec?.checkIn ? "not-allowed" : "pointer", fontFamily: "'DM Sans',sans-serif", fontSize: "clamp(11px,3vw,14px)", fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, transition: "all .22s", background: !!rec?.checkIn ? "rgba(255,255,255,0.06)" : "linear-gradient(135deg,#0bcc8e,#06a06e)", color: !!rec?.checkIn ? "var(--txt3)" : "#fff", boxShadow: !!rec?.checkIn ? "none" : "0 8px 24px rgba(11,204,142,0.28)", opacity: !!rec?.checkIn ? 0.5 : 1, overflow: "hidden" }}
               onClick={(e) => { if (!rec?.checkIn) { addRipple(e); hIn(); } }}
               disabled={!!rec?.checkIn || locLd}
             >
@@ -3143,7 +3452,7 @@ function MarkAttend({ user, token }) {
               {rec?.checkIn ? "Checked In ✓" : "Mark Attendance"}
             </button>
             <button
-              style={{ padding: "15px 10px", borderRadius: 16, border: (!rec?.checkIn || !!rec?.checkOut) ? "1px solid var(--bdr)" : "1px solid rgba(248,113,113,0.35)", cursor: (!rec?.checkIn || !!rec?.checkOut) ? "not-allowed" : "pointer", fontFamily: "'Nunito',sans-serif", fontSize: 14, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, transition: "all .22s", background: rec?.checkIn && !rec?.checkOut ? "rgba(248,113,113,0.14)" : "rgba(255,255,255,0.04)", color: rec?.checkIn && !rec?.checkOut ? "var(--re)" : "var(--txt3)", opacity: (!rec?.checkIn || !!rec?.checkOut) ? 0.45 : 1, overflow: "hidden" }}
+              style={{ padding: "15px 10px", borderRadius: 16, border: (!rec?.checkIn || !!rec?.checkOut) ? "1px solid var(--bdr)" : "1px solid rgba(248,113,113,0.35)", cursor: (!rec?.checkIn || !!rec?.checkOut) ? "not-allowed" : "pointer", fontFamily: "'DM Sans',sans-serif", fontSize: 14, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, transition: "all .22s", background: rec?.checkIn && !rec?.checkOut ? "rgba(248,113,113,0.14)" : "rgba(255,255,255,0.04)", color: rec?.checkIn && !rec?.checkOut ? "var(--re)" : "var(--txt3)", opacity: (!rec?.checkIn || !!rec?.checkOut) ? 0.45 : 1, overflow: "hidden" }}
               onClick={(e) => { if (rec?.checkIn && !rec?.checkOut) { addRipple(e); hOut(); } }}
               disabled={!rec?.checkIn || !!rec?.checkOut || locLd}
             >
@@ -3200,7 +3509,13 @@ function LeavePg({ user, token }) {
   const [leaves, setLeaves] = useState([]); const [ld, setLd] = useState(true);
   const [form, setForm] = useState({ title: "", startDate: "", endDate: "", reason: "" });
   const [ok, setOk] = useState(false); const [err, setErr] = useState("");
-  useEffect(() => { apiCall("/leave/my", "GET", null, token).then(setLeaves).finally(() => setLd(false)); }, [token]);
+  useEffect(() => {
+    if (!token) { setLd(false); return; }
+    apiCall("/leave/my", "GET", null, token)
+      .then(d => setLeaves(Array.isArray(d) ? d : []))
+      .catch(() => setLeaves([]))
+      .finally(() => setLd(false));
+  }, [token]);
   const sub = async () => {
     setErr("");
     if (!form.title || !form.startDate || !form.reason) { setErr("Please fill all required fields."); return; }
@@ -3213,10 +3528,10 @@ function LeavePg({ user, token }) {
       <div className="ph"><div className="ph-t">Apply for Leave</div><div className="ph-s">Submit a request for admin approval.</div></div>
       {ok && <div className="alert-ok"><Ic n="ok" s={14} />Request submitted! Admin will review shortly.</div>}
       {err && <div className="alert-err"><Ic n="x" s={14} />{err}</div>}
-      <div style={{ background: "linear-gradient(135deg,rgba(91,94,244,0.07),rgba(129,140,248,0.03))", border: "1px solid rgba(91,94,244,0.18)", borderRadius: 22, padding: 26, marginBottom: 20, boxShadow: "var(--sh)", position: "relative", overflow: "hidden" }}>
-        <div style={{ position: "absolute", top: -40, right: -40, width: 130, height: 130, borderRadius: "50%", background: "radial-gradient(circle,rgba(91,94,244,0.12) 0%,transparent 70%)", pointerEvents: "none" }} />
+      <div style={{ background: "linear-gradient(135deg,rgba(194,81,45,0.07),rgba(212,107,62,0.03))", border: "1px solid rgba(194,81,45,0.18)", borderRadius: 22, padding: 26, marginBottom: 20, boxShadow: "var(--sh)", position: "relative", overflow: "hidden" }}>
+        <div style={{ position: "absolute", top: -40, right: -40, width: 130, height: 130, borderRadius: "50%", background: "radial-gradient(circle,rgba(194,81,45,0.12) 0%,transparent 70%)", pointerEvents: "none" }} />
         <div style={{ fontSize: 15, fontWeight: 900, marginBottom: 16, display: "flex", alignItems: "center", gap: 8, color: "var(--txt)" }}>
-          <span style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(91,94,244,0.15)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Ic n="doc" s={15} c="var(--ac)" /></span>
+          <span style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(194,81,45,0.15)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}><Ic n="doc" s={15} c="var(--ac)" /></span>
           New Leave Request
         </div>
         <div className="fgrid">
@@ -3227,8 +3542,8 @@ function LeavePg({ user, token }) {
         </div>
         <button className="btn btn-p" style={{ width: "auto" }} onClick={sub}><Ic n="plus" s={15} />Submit Request</button>
       </div>
-      <div style={{ background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)", borderRadius: 22, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)" }}>
-        <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--bdr)", background: "linear-gradient(135deg,rgba(91,94,244,0.06),transparent)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+      <div style={{ background: "var(--card)", border: "1px solid rgba(194,81,45,0.15)", borderRadius: 22, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)" }}>
+        <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--bdr)", background: "linear-gradient(135deg,rgba(194,81,45,0.06),transparent)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ fontSize: 14, fontWeight: 900 }}>My Leave History</div>
           <span style={{ fontSize: 11, fontWeight: 700, color: "var(--txt3)", background: "var(--card2)", border: "1px solid var(--bdr)", borderRadius: 99, padding: "3px 10px" }}>{leaves.length} requests</span>
         </div>
@@ -3252,7 +3567,13 @@ function HistPg({ token, user }) {
     const n = new Date();
     return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`;
   });
-  useEffect(() => { apiCall("/attendance/my", "GET", null, token).then(setAtt).finally(() => setLd(false)); }, [token]);
+  useEffect(() => {
+    if (!token) { setLd(false); return; }
+    apiCall("/attendance/my", "GET", null, token)
+      .then(d => setAtt(Array.isArray(d) ? d : []))
+      .catch(() => setAtt([]))
+      .finally(() => setLd(false));
+  }, [token]);
   const rows = att.filter(a => !q || a.date.includes(q) || a.status.toLowerCase().includes(q.toLowerCase()));
 
   const [yr, mo] = selMonth.split("-");
@@ -3295,15 +3616,15 @@ function HistPg({ token, user }) {
             <div className="ph-t">History</div>
             <div className="ph-s">{view === "history" ? "Your complete attendance record." : "Monthly attendance summary & report."}</div>
           </div>
-          <div style={{ display: "flex", gap: 6, background: "rgba(91,94,244,0.08)", border: "1px solid rgba(91,94,244,0.18)", borderRadius: 14, padding: 4 }}>
+          <div style={{ display: "flex", gap: 6, background: "rgba(194,81,45,0.08)", border: "1px solid rgba(194,81,45,0.18)", borderRadius: 14, padding: 4 }}>
             <button
               onClick={() => setView("history")}
-              style={{ padding: "8px 16px", borderRadius: 10, border: "none", cursor: "pointer", fontFamily: "'Nunito',sans-serif", fontSize: 13, fontWeight: 800, transition: "all .2s", background: view === "history" ? "linear-gradient(135deg,#5b5ef4,#818cf8)" : "transparent", color: view === "history" ? "#fff" : "var(--txt3)", boxShadow: view === "history" ? "0 4px 12px rgba(91,94,244,0.3)" : "none", display: "flex", alignItems: "center", gap: 6 }}>
+              style={{ padding: "8px 16px", borderRadius: 10, border: "none", cursor: "pointer", fontFamily: "'DM Sans',sans-serif", fontSize: 13, fontWeight: 800, transition: "all .2s", background: view === "history" ? "linear-gradient(135deg,#c2512d,#d46b3e)" : "transparent", color: view === "history" ? "#fff" : "var(--txt3)", boxShadow: view === "history" ? "0 4px 12px rgba(194,81,45,0.3)" : "none", display: "flex", alignItems: "center", gap: 6 }}>
               <Ic n="hist" s={13} c={view === "history" ? "#fff" : "var(--txt3)"} /> Records
             </button>
             <button
               onClick={() => setView("report")}
-              style={{ padding: "8px 16px", borderRadius: 10, border: "none", cursor: "pointer", fontFamily: "'Nunito',sans-serif", fontSize: 13, fontWeight: 800, transition: "all .2s", background: view === "report" ? "linear-gradient(135deg,#5b5ef4,#818cf8)" : "transparent", color: view === "report" ? "#fff" : "var(--txt3)", boxShadow: view === "report" ? "0 4px 12px rgba(91,94,244,0.3)" : "none", display: "flex", alignItems: "center", gap: 6 }}>
+              style={{ padding: "8px 16px", borderRadius: 10, border: "none", cursor: "pointer", fontFamily: "'DM Sans',sans-serif", fontSize: 13, fontWeight: 800, transition: "all .2s", background: view === "report" ? "linear-gradient(135deg,#c2512d,#d46b3e)" : "transparent", color: view === "report" ? "#fff" : "var(--txt3)", boxShadow: view === "report" ? "0 4px 12px rgba(194,81,45,0.3)" : "none", display: "flex", alignItems: "center", gap: 6 }}>
               <Ic n="cal" s={13} c={view === "report" ? "#fff" : "var(--txt3)"} /> Report
             </button>
           </div>
@@ -3314,53 +3635,53 @@ function HistPg({ token, user }) {
       {view === "report" && (
         <div>
           {/* Month Selector */}
-          <div style={{ background: "linear-gradient(135deg,rgba(91,94,244,0.08),rgba(129,140,248,0.04))", border: "1px solid rgba(91,94,244,0.18)", borderRadius: 18, padding: "16px 20px", marginBottom: 16, display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-            <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(91,94,244,0.15)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+          <div style={{ background: "linear-gradient(135deg,rgba(194,81,45,0.08),rgba(212,107,62,0.04))", border: "1px solid rgba(194,81,45,0.18)", borderRadius: 18, padding: "16px 20px", marginBottom: 16, display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+            <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(194,81,45,0.15)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
               <Ic n="cal" s={15} c="var(--ac)" />
             </div>
             <div style={{ flex: 1 }}>
               <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 2 }}>Select Month</div>
               <div style={{ fontSize: 11, color: "var(--txt3)" }}>View detailed attendance report for any month</div>
             </div>
-            <input type="month" className="fi" style={{ width: "auto", padding: "8px 14px", background: "var(--card)", border: "1px solid rgba(91,94,244,0.25)", borderRadius: 12, fontSize: 13, fontWeight: 700, color: "var(--txt)" }} value={selMonth} onChange={e => setSelMonth(e.target.value)} />
+            <input type="month" className="fi" style={{ width: "auto", padding: "8px 14px", background: "var(--card)", border: "1px solid rgba(194,81,45,0.25)", borderRadius: 12, fontSize: 13, fontWeight: 700, color: "var(--txt)" }} value={selMonth} onChange={e => setSelMonth(e.target.value)} />
           </div>
 
           {/* ── Stat Cards Row ── */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 10, marginBottom: 16 }}>
             {[
-              { l: "Present", v: present, c: "#22d4a0", bg: "rgba(34,212,160,0.12)", border: "rgba(34,212,160,0.25)", icon: "✅" },
-              { l: "Late", v: late, c: "#fbbf24", bg: "rgba(251,191,36,0.12)", border: "rgba(251,191,36,0.25)", icon: "⏰" },
-              { l: "Half Day", v: halfDay, c: "#f97316", bg: "rgba(249,115,22,0.12)", border: "rgba(249,115,22,0.25)", icon: "🕑" },
-              { l: "Absent", v: absent, c: "#f87171", bg: "rgba(248,113,113,0.12)", border: "rgba(248,113,113,0.25)", icon: "❌" },
-              { l: "On Leave", v: onLeave, c: "#818cf8", bg: "rgba(129,140,248,0.12)", border: "rgba(129,140,248,0.25)", icon: "🏖️" },
-              { l: "Total", v: total, c: "#5b5ef4", bg: "rgba(91,94,244,0.12)", border: "rgba(91,94,244,0.25)", icon: "📊" },
+              { l: "Present", v: present, c: "var(--gr)", bg: "var(--grd)", border: "var(--grb)", icon: "✅" },
+              { l: "Late", v: late, c: "var(--ye)", bg: "var(--yed)", border: "var(--yeb)", icon: "⏰" },
+              { l: "Half Day", v: halfDay, c: "var(--ac)", bg: "var(--acg2)", border: "var(--acg)", icon: "🕑" },
+              { l: "Absent", v: absent, c: "var(--re)", bg: "var(--red)", border: "var(--reb)", icon: "❌" },
+              { l: "On Leave", v: onLeave, c: "var(--ac)", bg: "var(--acg2)", border: "var(--acg)", icon: "🏖️" },
+              { l: "Total", v: total, c: "var(--txt)", bg: "var(--card2)", border: "var(--bdr)", icon: "📊" },
             ].map(s => (
               <div key={s.l} style={{ background: s.bg, border: `1px solid ${s.border}`, borderRadius: 18, padding: "18px 12px", textAlign: "center", position: "relative", overflow: "hidden", transition: "transform .2s,box-shadow .2s", cursor: "default" }}
                 onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = `0 8px 24px ${s.border}`; }}
                 onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "none"; }}>
                 <div style={{ position: "absolute", top: -20, right: -20, width: 70, height: 70, borderRadius: "50%", background: `radial-gradient(circle,${s.bg} 0%,transparent 70%)`, pointerEvents: "none" }} />
                 <div style={{ fontSize: 20, marginBottom: 8 }}>{s.icon}</div>
-                <div style={{ fontSize: 28, fontWeight: 900, color: s.c, fontFamily: "'JetBrains Mono',monospace", lineHeight: 1, textShadow: `0 0 20px ${s.c}44` }}>{s.v}</div>
+                <div style={{ fontSize: 28, fontWeight: 900, color: s.c, fontFamily: "'IBM Plex Mono',monospace", lineHeight: 1, textShadow: `0 0 20px ${s.c}44` }}>{s.v}</div>
                 <div style={{ fontSize: 10, fontWeight: 800, color: s.c, marginTop: 6, textTransform: "uppercase", letterSpacing: ".06em", opacity: 0.85 }}>{s.l}</div>
               </div>
             ))}
           </div>
 
           {/* ── Attendance Rate Card ── */}
-          <div style={{ background: "linear-gradient(145deg,rgba(91,94,244,0.08),rgba(34,212,160,0.05))", border: "1px solid rgba(91,94,244,0.2)", borderRadius: 22, padding: "22px 20px", marginBottom: 16, position: "relative", overflow: "hidden" }}>
-            <div style={{ position: "absolute", top: -40, right: -40, width: 140, height: 140, borderRadius: "50%", background: "radial-gradient(circle,rgba(91,94,244,0.15) 0%,transparent 70%)", pointerEvents: "none" }} />
+          <div style={{ background: "linear-gradient(145deg,rgba(194,81,45,0.08),rgba(34,212,160,0.05))", border: "1px solid rgba(194,81,45,0.2)", borderRadius: 22, padding: "22px 20px", marginBottom: 16, position: "relative", overflow: "hidden" }}>
+            <div style={{ position: "absolute", top: -40, right: -40, width: 140, height: 140, borderRadius: "50%", background: "radial-gradient(circle,rgba(194,81,45,0.15) 0%,transparent 70%)", pointerEvents: "none" }} />
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
               <div>
                 <div style={{ fontSize: 14, fontWeight: 900 }}>Attendance Rate</div>
                 <div style={{ fontSize: 11, color: "var(--txt3)", marginTop: 2 }}>{present} Present · {late} Late · {halfDay} Half Day</div>
               </div>
               <div style={{ textAlign: "center" }}>
-                <div style={{ fontSize: 32, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: rate >= 85 ? "#22d4a0" : rate >= 70 ? "#fbbf24" : "#f87171", lineHeight: 1, textShadow: rate >= 85 ? "0 0 20px rgba(34,212,160,0.4)" : rate >= 70 ? "0 0 20px rgba(251,191,36,0.4)" : "0 0 20px rgba(248,113,113,0.4)" }}>{rate}%</div>
+                <div style={{ fontSize: 32, fontWeight: 900, fontFamily: "'IBM Plex Mono',monospace", color: rate >= 85 ? "var(--gr)" : rate >= 70 ? "var(--ye)" : "var(--re)", lineHeight: 1 }}>{rate}%</div>
                 <div style={{ fontSize: 10, color: "var(--txt3)", fontWeight: 700, marginTop: 4 }}>{rate >= 85 ? "🟢 Excellent" : rate >= 70 ? "🟡 Good" : "🔴 Needs Improvement"}</div>
               </div>
             </div>
-            <div style={{ height: 10, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 99, overflow: "hidden", marginBottom: 14 }}>
-              <div style={{ height: "100%", borderRadius: 99, transition: "width .9s cubic-bezier(.34,1.56,.64,1)", width: `${rate}%`, background: rate >= 85 ? "linear-gradient(90deg,#22d4a0,#059669)" : rate >= 70 ? "linear-gradient(90deg,#fbbf24,#d97706)" : "linear-gradient(90deg,#f87171,#dc2626)" }} />
+            <div style={{ height: 10, background: "var(--card2)", boxShadow: "var(--in-sm)", borderRadius: 99, overflow: "hidden", marginBottom: 14 }}>
+              <div style={{ height: "100%", borderRadius: 99, transition: "width .9s cubic-bezier(.34,1.56,.64,1)", width: `${rate}%`, background: rate >= 85 ? "linear-gradient(90deg,#38957e,#266b59)" : rate >= 70 ? "linear-gradient(90deg,#e0a344,#b57322)" : "linear-gradient(90deg,#d9645c,#b43e37)" }} />
             </div>
             {/* Insight boxes */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 8 }}>
@@ -3370,10 +3691,10 @@ function HistPg({ token, user }) {
                 { l: "Best Streak", v: `${bestStreak} days`, ic: "ok" },
               ].map(s => (
                 <div key={s.l} style={{ textAlign: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 14, padding: "12px 8px" }}>
-                  <div style={{ width: 28, height: 28, borderRadius: 8, background: "rgba(91,94,244,0.15)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 8px" }}>
+                  <div style={{ width: 28, height: 28, borderRadius: 8, background: "rgba(194,81,45,0.15)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 8px" }}>
                     <Ic n={s.ic} s={13} c="var(--ac)" />
                   </div>
-                  <div style={{ fontSize: 12, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: "var(--ac)", marginBottom: 3 }}>{s.v}</div>
+                  <div style={{ fontSize: 12, fontWeight: 900, fontFamily: "'IBM Plex Mono',monospace", color: "var(--ac)", marginBottom: 3 }}>{s.v}</div>
                   <div style={{ fontSize: 9, color: "var(--txt3)", textTransform: "uppercase", fontWeight: 700, letterSpacing: ".04em" }}>{s.l}</div>
                 </div>
               ))}
@@ -3381,10 +3702,10 @@ function HistPg({ token, user }) {
           </div>
 
           {/* ── Monthly Records Table ── */}
-          <div style={{ background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)", borderRadius: 22, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)" }}>
-            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--bdr)", background: "linear-gradient(135deg,rgba(91,94,244,0.06),transparent)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+          <div style={{ background: "var(--card)", border: "1px solid rgba(194,81,45,0.15)", borderRadius: 22, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)" }}>
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--bdr)", background: "linear-gradient(135deg,rgba(194,81,45,0.06),transparent)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(91,94,244,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(194,81,45,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <Ic n="cal" s={15} c="var(--ac)" />
                 </div>
                 <div>
@@ -3397,7 +3718,7 @@ function HistPg({ token, user }) {
             <div className="table-wrap">
               <table>
                 <thead>
-                  <tr style={{ background: "linear-gradient(135deg,rgba(91,94,244,0.04),transparent)" }}>
+                  <tr style={{ background: "linear-gradient(135deg,rgba(194,81,45,0.04),transparent)" }}>
                     <th>Date</th><th>In</th><th>Out</th><th>Hours</th><th>Status</th>
                   </tr>
                 </thead>
@@ -3413,19 +3734,19 @@ function HistPg({ token, user }) {
                       <tr key={r.id}>
                         <td className="mono" style={{ fontWeight: 700 }}>{fmtDate(r.date)}</td>
                         <td>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: r.checkIn ? "rgba(34,212,160,0.1)" : "transparent", border: r.checkIn ? "1px solid rgba(34,212,160,0.2)" : "none", borderRadius: 8, padding: r.checkIn ? "3px 8px" : "0", fontFamily: "'JetBrains Mono',monospace", fontSize: 12, color: r.checkIn ? "var(--gr)" : "var(--txt3)" }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: r.checkIn ? "rgba(34,212,160,0.1)" : "transparent", border: r.checkIn ? "1px solid rgba(34,212,160,0.2)" : "none", borderRadius: 8, padding: r.checkIn ? "3px 8px" : "0", fontFamily: "'IBM Plex Mono',monospace", fontSize: 12, color: r.checkIn ? "var(--gr)" : "var(--txt3)" }}>
                             {r.checkIn && <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--gr)", flexShrink: 0 }} />}
                             {fmtTime(r.checkIn)}
                           </span>
                         </td>
                         <td>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: r.checkOut ? "rgba(248,113,113,0.1)" : "transparent", border: r.checkOut ? "1px solid rgba(248,113,113,0.2)" : "none", borderRadius: 8, padding: r.checkOut ? "3px 8px" : "0", fontFamily: "'JetBrains Mono',monospace", fontSize: 12, color: r.checkOut ? "var(--re)" : "var(--txt3)" }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: r.checkOut ? "rgba(248,113,113,0.1)" : "transparent", border: r.checkOut ? "1px solid rgba(248,113,113,0.2)" : "none", borderRadius: 8, padding: r.checkOut ? "3px 8px" : "0", fontFamily: "'IBM Plex Mono',monospace", fontSize: 12, color: r.checkOut ? "var(--re)" : "var(--txt3)" }}>
                             {r.checkOut && <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--re)", flexShrink: 0 }} />}
                             {fmtTime(r.checkOut)}
                           </span>
                         </td>
                         <td>
-                          <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 12, color: hrs !== "—" ? "var(--ac)" : "var(--txt3)", background: hrs !== "—" ? "rgba(91,94,244,0.08)" : "transparent", border: hrs !== "—" ? "1px solid rgba(91,94,244,0.15)" : "none", borderRadius: 8, padding: hrs !== "—" ? "3px 8px" : "0" }}>
+                          <span style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 12, color: hrs !== "—" ? "var(--ac)" : "var(--txt3)", background: hrs !== "—" ? "rgba(194,81,45,0.08)" : "transparent", border: hrs !== "—" ? "1px solid rgba(194,81,45,0.15)" : "none", borderRadius: 8, padding: hrs !== "—" ? "3px 8px" : "0" }}>
                             {hrs}
                           </span>
                         </td>
@@ -3447,25 +3768,25 @@ function HistPg({ token, user }) {
           {/* Quick Stats Strip */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 10, marginBottom: 16 }}>
             {[
-              { l: "Total", v: att.length, c: "#5b5ef4", bg: "rgba(91,94,244,0.1)", border: "rgba(91,94,244,0.2)" },
-              { l: "Present", v: att.filter(a => a.status === "Present").length, c: "#22d4a0", bg: "rgba(34,212,160,0.1)", border: "rgba(34,212,160,0.2)" },
-              { l: "Late", v: att.filter(a => a.status === "Late").length, c: "#fbbf24", bg: "rgba(251,191,36,0.1)", border: "rgba(251,191,36,0.2)" },
-              { l: "Absent", v: att.filter(a => ["Absent", "Half Day"].includes(a.status)).length, c: "#f87171", bg: "rgba(248,113,113,0.1)", border: "rgba(248,113,113,0.2)" },
+              { l: "Total", v: att.length, c: "var(--ac)", bg: "var(--acg2)", border: "var(--acg)" },
+              { l: "Present", v: att.filter(a => a.status === "Present").length, c: "var(--gr)", bg: "var(--grd)", border: "var(--grb)" },
+              { l: "Late", v: att.filter(a => a.status === "Late").length, c: "var(--ye)", bg: "var(--yed)", border: "var(--yeb)" },
+              { l: "Absent", v: att.filter(a => ["Absent", "Half Day"].includes(a.status)).length, c: "var(--re)", bg: "var(--red)", border: "var(--reb)" },
             ].map(s => (
               <div key={s.l} style={{ background: s.bg, border: `1px solid ${s.border}`, borderRadius: 16, padding: "14px 12px", textAlign: "center", transition: "transform .2s", cursor: "default" }}
                 onMouseEnter={e => e.currentTarget.style.transform = "translateY(-2px)"}
                 onMouseLeave={e => e.currentTarget.style.transform = "none"}>
-                <div style={{ fontSize: 24, fontWeight: 900, color: s.c, fontFamily: "'JetBrains Mono',monospace", lineHeight: 1 }}>{s.v}</div>
+                <div style={{ fontSize: 24, fontWeight: 900, color: s.c, fontFamily: "'IBM Plex Mono',monospace", lineHeight: 1 }}>{s.v}</div>
                 <div style={{ fontSize: 10, fontWeight: 800, color: s.c, marginTop: 5, textTransform: "uppercase", letterSpacing: ".06em", opacity: 0.8 }}>{s.l}</div>
               </div>
             ))}
           </div>
 
           {/* All Records Table */}
-          <div style={{ background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)", borderRadius: 22, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)" }}>
-            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--bdr)", background: "linear-gradient(135deg,rgba(91,94,244,0.06),transparent)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+          <div style={{ background: "var(--card)", border: "1px solid rgba(194,81,45,0.15)", borderRadius: 22, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)" }}>
+            <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--bdr)", background: "linear-gradient(135deg,rgba(194,81,45,0.06),transparent)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(91,94,244,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(194,81,45,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <Ic n="hist" s={15} c="var(--ac)" />
                 </div>
                 <div>
@@ -3474,16 +3795,16 @@ function HistPg({ token, user }) {
                 </div>
               </div>
               {/* Search bar */}
-              <div style={{ display: "flex", alignItems: "center", gap: 8, background: "rgba(91,94,244,0.06)", border: "1px solid rgba(91,94,244,0.18)", borderRadius: 12, padding: "8px 12px", minWidth: 200 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, background: "rgba(194,81,45,0.06)", border: "1px solid rgba(194,81,45,0.18)", borderRadius: 12, padding: "8px 12px", minWidth: 200 }}>
                 <Ic n="search" s={13} c="var(--txt3)" />
-                <input className="sinp" placeholder="Search date or status..." value={q} onChange={e => setQ(e.target.value)} style={{ background: "none", border: "none", outline: "none", color: "var(--txt)", fontFamily: "'Nunito',sans-serif", fontSize: 13, fontWeight: 600, width: "100%" }} />
+                <input className="sinp" placeholder="Search date or status..." value={q} onChange={e => setQ(e.target.value)} style={{ background: "none", border: "none", outline: "none", color: "var(--txt)", fontFamily: "'DM Sans',sans-serif", fontSize: 13, fontWeight: 600, width: "100%" }} />
               </div>
             </div>
 
             <div className="table-wrap">
               <table>
                 <thead>
-                  <tr style={{ background: "linear-gradient(135deg,rgba(91,94,244,0.04),transparent)" }}>
+                  <tr style={{ background: "linear-gradient(135deg,rgba(194,81,45,0.04),transparent)" }}>
                     <th>Date</th><th>In</th><th>Out</th><th>Lunch In</th><th>Hours</th><th>Status</th>
                   </tr>
                 </thead>
@@ -3499,13 +3820,13 @@ function HistPg({ token, user }) {
                       <tr key={r.id}>
                         <td style={{ fontWeight: 700 }} className="mono">{fmtDate(r.date)}</td>
                         <td>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: r.checkIn ? "rgba(34,212,160,0.1)" : "transparent", border: r.checkIn ? "1px solid rgba(34,212,160,0.2)" : "none", borderRadius: 8, padding: r.checkIn ? "3px 8px" : "0", fontFamily: "'JetBrains Mono',monospace", fontSize: 12, color: r.checkIn ? "var(--gr)" : "var(--txt3)" }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: r.checkIn ? "rgba(34,212,160,0.1)" : "transparent", border: r.checkIn ? "1px solid rgba(34,212,160,0.2)" : "none", borderRadius: 8, padding: r.checkIn ? "3px 8px" : "0", fontFamily: "'IBM Plex Mono',monospace", fontSize: 12, color: r.checkIn ? "var(--gr)" : "var(--txt3)" }}>
                             {r.checkIn && <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--gr)", flexShrink: 0 }} />}
                             {fmtTime(r.checkIn)}
                           </span>
                         </td>
                         <td>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: r.checkOut ? "rgba(248,113,113,0.1)" : "transparent", border: r.checkOut ? "1px solid rgba(248,113,113,0.2)" : "none", borderRadius: 8, padding: r.checkOut ? "3px 8px" : "0", fontFamily: "'JetBrains Mono',monospace", fontSize: 12, color: r.checkOut ? "var(--re)" : "var(--txt3)" }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: r.checkOut ? "rgba(248,113,113,0.1)" : "transparent", border: r.checkOut ? "1px solid rgba(248,113,113,0.2)" : "none", borderRadius: 8, padding: r.checkOut ? "3px 8px" : "0", fontFamily: "'IBM Plex Mono',monospace", fontSize: 12, color: r.checkOut ? "var(--re)" : "var(--txt3)" }}>
                             {r.checkOut && <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--re)", flexShrink: 0 }} />}
                             {fmtTime(r.checkOut)}
                           </span>
@@ -3513,13 +3834,13 @@ function HistPg({ token, user }) {
                         <td>
                           {r.lunchIn
                             ? <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                              <span style={{ background: r.lunchLate ? "rgba(251,191,36,0.1)" : "rgba(34,212,160,0.1)", border: r.lunchLate ? "1px solid rgba(251,191,36,0.2)" : "1px solid rgba(34,212,160,0.2)", borderRadius: 8, padding: "3px 8px", fontFamily: "'JetBrains Mono',monospace", fontSize: 12, color: r.lunchLate ? "var(--ye)" : "var(--gr)" }}>{fmtTime(r.lunchIn)}</span>
+                              <span style={{ background: r.lunchLate ? "rgba(251,191,36,0.1)" : "rgba(34,212,160,0.1)", border: r.lunchLate ? "1px solid rgba(251,191,36,0.2)" : "1px solid rgba(34,212,160,0.2)", borderRadius: 8, padding: "3px 8px", fontFamily: "'IBM Plex Mono',monospace", fontSize: 12, color: r.lunchLate ? "var(--ye)" : "var(--gr)" }}>{fmtTime(r.lunchIn)}</span>
                               {r.lunchLate && <span className="bdg b-l" style={{ fontSize: 9, padding: "1px 6px" }}>Late</span>}
                             </span>
                             : <span className="mono" style={{ color: "var(--txt3)", fontSize: 12 }}>—</span>}
                         </td>
                         <td>
-                          <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 12, color: h !== "—" ? "var(--ac)" : "var(--txt3)", background: h !== "—" ? "rgba(91,94,244,0.08)" : "transparent", border: h !== "—" ? "1px solid rgba(91,94,244,0.15)" : "none", borderRadius: 8, padding: h !== "—" ? "3px 8px" : "0" }}>
+                          <span style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 12, color: h !== "—" ? "var(--ac)" : "var(--txt3)", background: h !== "—" ? "rgba(194,81,45,0.08)" : "transparent", border: h !== "—" ? "1px solid rgba(194,81,45,0.15)" : "none", borderRadius: 8, padding: h !== "—" ? "3px 8px" : "0" }}>
                             {h}
                           </span>
                         </td>
@@ -3605,13 +3926,13 @@ function AboutPg({ user, token }) {
       {/* ── 1. ULTRA-MODERN HERO BANNER ── */}
       <div style={{
         borderRadius: 28, padding: "34px 28px", marginBottom: 24,
-        background: "linear-gradient(135deg, #0f172a 0%, #1e1b4b 35%, #312e81 70%, #4f46e5 100%)",
+        background: "linear-gradient(135deg, #3c2b25 0%, #2f2a26 45%, #213731 80%, #cd633f 100%)",
         position: "relative", overflow: "hidden",
-        boxShadow: "0 24px 60px rgba(15, 23, 42, 0.45), 0 2px 0 rgba(255,255,255,0.2) inset"
+        boxShadow: "var(--sh2)"
       }}>
         {/* Glowing Orbs */}
-        <div style={{ position: "absolute", top: -80, right: -50, width: 260, height: 260, borderRadius: "50%", background: "radial-gradient(circle,rgba(99,102,241,0.35),transparent 70%)", filter: "blur(10px)", pointerEvents: "none", animation: "heroPulse 8s ease-in-out infinite" }} />
-        <div style={{ position: "absolute", bottom: -60, left: "20%", width: 220, height: 220, borderRadius: "50%", background: "radial-gradient(circle,rgba(168,85,247,0.25),transparent 70%)", filter: "blur(12px)", pointerEvents: "none", animation: "heroPulse 9s ease-in-out infinite", animationDelay: "-4s" }} />
+        <div style={{ position: "absolute", top: -80, right: -50, width: 260, height: 260, borderRadius: "50%", background: "radial-gradient(circle,rgba(229,131,98,0.30),transparent 70%)", filter: "blur(10px)", pointerEvents: "none", animation: "heroPulse 8s ease-in-out infinite" }} />
+        <div style={{ position: "absolute", bottom: -60, left: "20%", width: 220, height: 220, borderRadius: "50%", background: "radial-gradient(circle,rgba(100,198,173,0.22),transparent 70%)", filter: "blur(12px)", pointerEvents: "none", animation: "heroPulse 9s ease-in-out infinite", animationDelay: "-4s" }} />
         <div className="hero-shine" />
 
         <div style={{ position: "relative", zIndex: 2 }}>
@@ -3627,7 +3948,7 @@ function AboutPg({ user, token }) {
               {companyLogo ? (
                 <img src={companyLogo} alt={companyName} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
               ) : (
-                <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#4f46e5,#6366f1)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30, color: "#fff", fontWeight: 900, borderRadius: 14 }}>
+                <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#c2512d,#c2512d)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30, color: "#fff", fontWeight: 900, borderRadius: 14 }}>
                   🏢
                 </div>
               )}
@@ -3713,7 +4034,7 @@ function AboutPg({ user, token }) {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 14 }}>
           {/* Website Card */}
           <div style={{
-            background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)",
+            background: "var(--card)", border: "1px solid rgba(194,81,45,0.15)",
             borderRadius: 18, padding: "16px 18px", boxShadow: "var(--sh)",
             display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12
           }}>
@@ -3742,7 +4063,7 @@ function AboutPg({ user, token }) {
 
           {/* Location Card */}
           <div style={{
-            background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)",
+            background: "var(--card)", border: "1px solid rgba(194,81,45,0.15)",
             borderRadius: 18, padding: "16px 18px", boxShadow: "var(--sh)",
             display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12
           }}>
@@ -3770,7 +4091,7 @@ function AboutPg({ user, token }) {
 
           {/* HR Email Card */}
           <div style={{
-            background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)",
+            background: "var(--card)", border: "1px solid rgba(194,81,45,0.15)",
             borderRadius: 18, padding: "16px 18px", boxShadow: "var(--sh)",
             display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12
           }}>
@@ -3798,7 +4119,7 @@ function AboutPg({ user, token }) {
 
           {/* Support Phone Card */}
           <div style={{
-            background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)",
+            background: "var(--card)", border: "1px solid rgba(194,81,45,0.15)",
             borderRadius: 18, padding: "16px 18px", boxShadow: "var(--sh)",
             display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12
           }}>
@@ -3828,15 +4149,15 @@ function AboutPg({ user, token }) {
 
       {/* ── 3. WORKPLACE GUIDELINES & POLICIES ── */}
       <div style={{
-        background: "var(--card)", border: "1px solid rgba(91,94,244,0.16)",
+        background: "var(--card)", border: "1px solid rgba(194,81,45,0.16)",
         borderRadius: 24, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)"
       }}>
         <div style={{
           padding: "18px 22px", borderBottom: "1px solid var(--bdr)",
-          background: "linear-gradient(135deg,rgba(91,94,244,0.06),transparent)",
+          background: "linear-gradient(135deg,rgba(194,81,45,0.06),transparent)",
           display: "flex", alignItems: "center", gap: 12
         }}>
-          <div style={{ width: 36, height: 36, borderRadius: 12, background: "rgba(91,94,244,0.12)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>
+          <div style={{ width: 36, height: 36, borderRadius: 12, background: "rgba(194,81,45,0.12)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>
             📋
           </div>
           <div>
@@ -3851,24 +4172,24 @@ function AboutPg({ user, token }) {
               key={i}
               style={{
                 display: "flex", gap: 14, padding: "14px 16px",
-                background: "linear-gradient(135deg,rgba(91,94,244,0.04),rgba(129,140,248,0.02))",
-                borderRadius: 16, border: "1px solid rgba(91,94,244,0.09)", alignItems: "flex-start",
+                background: "linear-gradient(135deg,rgba(194,81,45,0.04),rgba(212,107,62,0.02))",
+                borderRadius: 16, border: "1px solid rgba(194,81,45,0.09)", alignItems: "flex-start",
                 transition: "all .2s ease", cursor: "default"
               }}
               onMouseEnter={e => {
-                e.currentTarget.style.background = "linear-gradient(135deg,rgba(91,94,244,0.08),rgba(129,140,248,0.04))";
-                e.currentTarget.style.borderColor = "rgba(91,94,244,0.22)";
+                e.currentTarget.style.background = "linear-gradient(135deg,rgba(194,81,45,0.08),rgba(212,107,62,0.04))";
+                e.currentTarget.style.borderColor = "rgba(194,81,45,0.22)";
                 e.currentTarget.style.transform = "translateX(4px)";
               }}
               onMouseLeave={e => {
-                e.currentTarget.style.background = "linear-gradient(135deg,rgba(91,94,244,0.04),rgba(129,140,248,0.02))";
-                e.currentTarget.style.borderColor = "rgba(91,94,244,0.09)";
+                e.currentTarget.style.background = "linear-gradient(135deg,rgba(194,81,45,0.04),rgba(212,107,62,0.02))";
+                e.currentTarget.style.borderColor = "rgba(194,81,45,0.09)";
                 e.currentTarget.style.transform = "none";
               }}
             >
               <div style={{
-                width: 38, height: 38, borderRadius: 12, background: "rgba(91,94,244,0.1)",
-                border: "1px solid rgba(91,94,244,0.18)", display: "flex", alignItems: "center",
+                width: 38, height: 38, borderRadius: 12, background: "rgba(194,81,45,0.1)",
+                border: "1px solid rgba(194,81,45,0.18)", display: "flex", alignItems: "center",
                 justifyContent: "center", fontSize: 18, flexShrink: 0
               }}>
                 {item.emoji}
@@ -3895,14 +4216,14 @@ function AboutPg({ user, token }) {
 }
 
 // ─── ADMIN DASHBOARD ──────────────────────────────────────────────────────────
-function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = null }) {
+function AdminHome({ token, user, dk, onNavigate, searchQuery = "", highlightEmpId = null }) {
   const [att, setAtt] = useState([]);
   const [emps, setEmps] = useState([]);
   const [leaves, setLeaves] = useState([]);
   const [ld, setLd] = useState(true);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token) { setLd(false); return; }
     Promise.all([
       apiCall("/attendance", "GET", null, token).catch(() => []),
       apiCall("/auth/employees", "GET", null, token).catch(() => []),
@@ -3954,10 +4275,10 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
 
   // Donut chart data
   const pieData = [
-    { name: "Present", value: pT, color: "#00e5a8" },
+    { name: "Present", value: pT, color: "#246353" },
     { name: "Late", value: lT, color: "#ffbe00" },
     { name: "Absent", value: abT, color: "#ff6b6b" },
-    { name: "On Leave", value: olT, color: "#a78bfa" },
+    { name: "On Leave", value: olT, color: "#d46b3e" },
   ];
 
   // Real calculations for bottom analytics
@@ -3988,75 +4309,78 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
       title: `${a.employeeName || a.employeeId} marked attendance`,
       desc: `${a.status} check-in at ${fmtTime(a.checkIn)}`,
       time: fmtTime(a.checkIn),
-      color: a.status === "Present" ? "#00e5a8" : a.status === "Late" ? "#ffbe00" : "#ff6b6b"
+      color: a.status === "Present" ? "#246353" : a.status === "Late" ? "#ffbe00" : "#ff6b6b"
     })),
     ...leaves.slice(0, 4).map(l => ({
       title: `Leave: ${l.employeeName || l.employeeId}`,
       desc: `${l.reason || "Leave request"} (${l.status})`,
       time: l.startDate ? fmtDate(l.startDate) : "Recently",
-      color: l.status === "Approved" ? "#00e5a8" : l.status === "Pending" ? "#818cf8" : "#ff6b6b"
+      color: l.status === "Approved" ? "#246353" : l.status === "Pending" ? "#d46b3e" : "#ff6b6b"
     }))
   ].slice(0, 3);
 
-  const handleExportCSV = () => {
-    const header = ["Employee ID", "Employee Name", "Department", "Date", "Check In", "Check Out", "Status"];
-    const rows = tr.map(r => [
-      r.employeeId, r.employeeName, r.department || "", r.date, r.checkIn || "", r.checkOut || "", r.status
-    ]);
-    downloadCSV([header, ...rows], `attendance_${today}.csv`);
+  const handleDownloadTodayPDF = async () => {
+    const res = await downloadAttendancePDF({
+      empData: { name: "All Employees", id: "ALL", department: "" },
+      records: tr,
+      monthStr: today,
+      periodTitle: fmtDate(today),
+      companyName: user?.companyName || "AttendOS"
+    });
+    if (!res.ok) alert("PDF download karne mein dikkat aayi: " + res.error);
   };
 
-  const cardBg = dk ? "linear-gradient(135deg, rgba(20,24,42,0.85), rgba(15,18,33,0.95))" : "#ffffff";
-  const cardBorder = dk ? "rgba(255,255,255,0.08)" : "rgba(226,232,240,0.9)";
-  const cardShadow = dk ? "0 10px 32px rgba(0,0,0,0.4)" : "0 6px 20px rgba(148,163,184,0.1)";
+  const cardBg = "var(--card)";
+  const cardBorder = dk ? "rgba(245,242,235,0.08)" : "rgba(255,255,255,0.75)";
+  const cardShadow = "var(--sh)";
 
   return (
     <div className="page" style={{ width: "100%", maxWidth: 1200, margin: "0 auto" }}>
-      {/* ── 1. COSMIC HERO BANNER + DAILY QUOTE CARD ── */}
+      {/* ── 1. WARM NEUMORPHIC HERO BANNER + DAILY QUOTE CARD ── */}
       <div style={{
         display: "grid", gridTemplateColumns: "1.7fr 1fr", gap: 16, marginBottom: 20
       }} className="hero-grid-row">
-        {/* Left Welcome Planet Banner */}
+        {/* Left Welcome Banner */}
         <div style={{
-          borderRadius: 26, padding: "28px 24px 24px",
-          background: "linear-gradient(135deg, #0d0e1f 0%, #1a1638 35%, #2a1b54 65%, #3b1d75 100%)",
+          borderRadius: 28, padding: "28px 24px 24px",
+          background: dk
+            ? "linear-gradient(135deg, #3c2b25 0%, #2f2a26 48%, #213731 100%)"
+            : "linear-gradient(135deg, #df8a68 0%, #cd6944 48%, #3c8874 100%)",
           position: "relative", overflow: "hidden",
-          border: "1px solid rgba(123, 97, 255, 0.25)",
-          boxShadow: "0 20px 50px rgba(107, 47, 189, 0.35)"
+          border: dk ? "1px solid rgba(245, 242, 235, 0.09)" : "1px solid rgba(255, 255, 255, 0.35)",
+          boxShadow: dk ? "12px 12px 26px #141311, -8px -8px 20px #33312d" : "10px 10px 26px rgba(176,162,148,0.45), -6px -6px 18px rgba(255,255,255,0.72)"
         }}>
-          {/* Floating planet spheres */}
-          <div style={{ position: "absolute", top: -40, right: 30, width: 140, height: 140, borderRadius: "50%", background: "radial-gradient(circle, #7B61FF 0%, #4DA6FF 50%, transparent 80%)", opacity: 0.8, filter: "blur(20px)", animation: "heroPulse 6s ease-in-out infinite" }} />
-          <div style={{ position: "absolute", top: 15, right: 90, width: 70, height: 70, borderRadius: "50%", background: "radial-gradient(circle, #4DA6FF, #00e5a8)", opacity: 0.9, boxShadow: "0 0 30px #4DA6FF", animation: "heroPulse 4s ease-in-out infinite" }} />
-          <div style={{ position: "absolute", bottom: -30, right: -10, width: 160, height: 160, borderRadius: "50%", background: "radial-gradient(circle, #818cf8 0%, #2d1b69 70%)", opacity: 0.85, boxShadow: "0 0 40px rgba(129, 140, 248, 0.4)" }} />
+          {/* Floating orbital motion graphics */}
+          <div style={{ position: "absolute", top: -48, right: 24, width: 150, height: 150, borderRadius: "50%", background: "radial-gradient(circle, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.04) 55%, transparent 80%)", filter: "blur(16px)", animation: "heroPulse 6.5s ease-in-out infinite" }} />
+          <div style={{ position: "absolute", top: -38, right: -34, width: 192, height: 192, borderRadius: "50%", border: "1.5px dashed rgba(255,255,255,0.28)", animation: "nmOrbitSpin 28s linear infinite", pointerEvents: "none" }} />
+          <div style={{ position: "absolute", bottom: -44, right: 38, width: 120, height: 120, borderRadius: "50%", border: "1px solid rgba(255,255,255,0.22)", animation: "nmOrbitSpinRev 22s linear infinite", pointerEvents: "none" }} />
           <div className="hero-shine" />
 
           <div style={{ position: "relative", zIndex: 2 }}>
-            <div style={{ fontSize: 13, fontWeight: 800, color: "rgba(255,255,255,0.75)", letterSpacing: ".02em", marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "rgba(255,255,255,0.88)", letterSpacing: ".02em", marginBottom: 6, display: "flex", alignItems: "center", gap: 6 }}>
               Welcome back, Admin! 👋
             </div>
-            <div style={{ fontSize: 26, fontWeight: 900, color: "#fff", letterSpacing: "-0.03em", lineHeight: 1.2, marginBottom: 8 }}>
+            <div style={{ fontFamily: "var(--font-display)", fontSize: 28, fontWeight: 700, color: "#fff", letterSpacing: "-0.035em", lineHeight: 1.2, marginBottom: 8 }}>
               Here's what's happening today!
             </div>
-            <div style={{ fontSize: 12, color: "rgba(255,255,255,0.65)", fontWeight: 600, maxWidth: 380, lineHeight: 1.5 }}>
+            <div style={{ fontSize: 12, color: "rgba(255,255,255,0.80)", fontWeight: 500, maxWidth: 380, lineHeight: 1.5 }}>
               Stay on top of your team's attendance, performance, and daily check-in records in real-time.
             </div>
           </div>
         </div>
 
-        {/* Right Daily Quote Glass Card */}
+        {/* Right Daily Quote Card */}
         <div style={{
-          borderRadius: 26, padding: "22px 20px",
-          background: dk ? "linear-gradient(135deg, rgba(20, 24, 42, 0.8), rgba(15, 18, 33, 0.9))" : "#ffffff",
-          backdropFilter: "blur(20px)",
+          borderRadius: 28, padding: "22px 20px",
+          background: "var(--card)",
           border: `1px solid ${cardBorder}`,
           boxShadow: cardShadow,
           position: "relative", overflow: "hidden",
           display: "flex", flexDirection: "column", justifyContent: "space-between"
         }}>
-          {/* Subtle mountain sunset wallpaper background */}
           <div style={{
-            position: "absolute", inset: 0, opacity: dk ? 0.22 : 0.08,
-            background: "radial-gradient(circle at 80% 20%, #ff9500 0%, #e63946 40%, transparent 80%), linear-gradient(180deg, transparent 40%, #0a0d18 100%)",
+            position: "absolute", inset: 0, opacity: dk ? 0.14 : 0.10,
+            background: "radial-gradient(circle at 85% 15%, var(--ac) 0%, transparent 60%), radial-gradient(circle at 15% 85%, var(--gr) 0%, transparent 60%)",
             pointerEvents: "none"
           }} />
           <div style={{ position: "relative", zIndex: 2 }}>
@@ -4077,10 +4401,10 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
       {/* ── 2. KPI CARDS ROW (4 FLOATING 3D CARDS) ── */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 14, marginBottom: 20 }} className="stats-row">
         {[
-          { icon: "users", label: "Total Employees", val: ae.length, sub: "+0 this month", color: "#818cf8", bg: "rgba(129, 140, 248, 0.12)", border: "rgba(129, 140, 248, 0.3)" },
-          { icon: "ok", label: "Present Today", val: pT, sub: `${ae.length ? Math.round((pT / ae.length) * 100) : 0}% of total`, color: "#00e5a8", bg: "rgba(0, 229, 168, 0.12)", border: "rgba(0, 229, 168, 0.3)" },
-          { icon: "clock", label: "Late Today", val: lT, sub: `${pT ? Math.round((lT / pT) * 100) : 0}% of present`, color: "#ffbe00", bg: "rgba(255, 190, 0, 0.12)", border: "rgba(255, 190, 0, 0.3)" },
-          { icon: "cal", label: "On Leave", val: olT, sub: `${ae.length ? Math.round((olT / ae.length) * 100) : 0}% of total`, color: "#ff6b6b", bg: "rgba(255, 107, 107, 0.12)", border: "rgba(255, 107, 107, 0.3)" },
+          { icon: "users", label: "Total Employees", val: ae.length, sub: "+0 this month", color: "var(--ac)", bg: "var(--acg2)", border: "var(--acg)" },
+          { icon: "ok", label: "Present Today", val: pT, sub: `${ae.length ? Math.round((pT / ae.length) * 100) : 0}% of total`, color: "var(--gr)", bg: "var(--grd)", border: "var(--grb)" },
+          { icon: "clock", label: "Late Today", val: lT, sub: `${pT ? Math.round((lT / pT) * 100) : 0}% of present`, color: "var(--ye)", bg: "var(--yed)", border: "var(--yeb)" },
+          { icon: "cal", label: "On Leave", val: olT, sub: `${ae.length ? Math.round((olT / ae.length) * 100) : 0}% of total`, color: "var(--re)", bg: "var(--red)", border: "var(--reb)" },
         ].map((card) => (
           <div key={card.label} style={{
             background: cardBg,
@@ -4104,7 +4428,7 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
                 {card.sub}
               </span>
             </div>
-            <div style={{ fontSize: 28, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: "var(--txt)", lineHeight: 1, marginBottom: 6 }}>
+            <div style={{ fontSize: 28, fontWeight: 900, fontFamily: "'IBM Plex Mono',monospace", color: "var(--txt)", lineHeight: 1, marginBottom: 6 }}>
               {card.val}
             </div>
             <div style={{ fontSize: 11, fontWeight: 800, color: "var(--txt2)", textTransform: "uppercase", letterSpacing: ".04em" }}>
@@ -4152,7 +4476,7 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
                         {aH > 0 && <div style={{ width: "100%", height: aH, background: "linear-gradient(180deg,#ff6b6b,#dc2626)", borderRadius: aH === h ? "6px 6px 3px 3px" : "0" }} />}
                         {hdH > 0 && <div style={{ width: "100%", height: hdH, background: "linear-gradient(180deg,#f97316,#c2410c)" }} />}
                         {lH > 0 && <div style={{ width: "100%", height: lH, background: "linear-gradient(180deg,#ffbe00,#d97706)" }} />}
-                        {pH > 0 && <div style={{ width: "100%", height: pH, background: "linear-gradient(180deg,#00e5a8,#059669)", borderRadius: pH === h ? "6px 6px 3px 3px" : "3px 3px 0 0" }} />}
+                        {pH > 0 && <div style={{ width: "100%", height: pH, background: "linear-gradient(180deg,#246353,#059669)", borderRadius: pH === h ? "6px 6px 3px 3px" : "3px 3px 0 0" }} />}
                       </div>
                     }
                   </div>
@@ -4163,7 +4487,7 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
           </div>
 
           <div style={{ display: "flex", gap: 10, marginTop: 14, flexWrap: "wrap", justifyContent: "space-between" }}>
-            {[{ c: "#00e5a8", l: "Present" }, { c: "#ffbe00", l: "Late" }, { c: "#f97316", l: "Half Day" }, { c: "#ff6b6b", l: "Absent" }].map(x => (
+            {[{ c: "#246353", l: "Present" }, { c: "#ffbe00", l: "Late" }, { c: "#f97316", l: "Half Day" }, { c: "#ff6b6b", l: "Absent" }].map(x => (
               <div key={x.l} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, color: "var(--txt2)", fontWeight: 700 }}>
                 <div style={{ width: 8, height: 8, borderRadius: 99, background: x.c, boxShadow: `0 0 6px ${x.c}` }} />
                 {x.l}
@@ -4189,9 +4513,9 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
             let insight = {
               type: "nodata", title: "No Attendance Data",
               sub: "No attendance has been recorded today yet.", detail: null,
-              icon: "📋", color: "#818cf8",
-              bg: dk ? "rgba(129, 140, 248, 0.08)" : "rgba(129, 140, 248, 0.06)",
-              border: dk ? "rgba(129, 140, 248, 0.25)" : "rgba(129, 140, 248, 0.2)"
+              icon: "📋", color: "#d46b3e",
+              bg: dk ? "rgba(212, 107, 62, 0.08)" : "rgba(212, 107, 62, 0.06)",
+              border: dk ? "rgba(212, 107, 62, 0.25)" : "rgba(212, 107, 62, 0.2)"
             };
 
             const hasRecords = tr.length > 0 || pT > 0 || lT > 0 || abT > 0 || olT > 0 || hdT > 0;
@@ -4200,9 +4524,9 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
               insight = {
                 type: "nodata", title: "No Attendance Data",
                 sub: "No attendance has been recorded today yet.", detail: null,
-                icon: "📋", color: "#818cf8",
-                bg: dk ? "rgba(129, 140, 248, 0.08)" : "rgba(129, 140, 248, 0.06)",
-                border: dk ? "rgba(129, 140, 248, 0.25)" : "rgba(129, 140, 248, 0.2)"
+                icon: "📋", color: "#d46b3e",
+                bg: dk ? "rgba(212, 107, 62, 0.08)" : "rgba(212, 107, 62, 0.06)",
+                border: dk ? "rgba(212, 107, 62, 0.25)" : "rgba(212, 107, 62, 0.2)"
               };
             } else if (lT > 0) {
               const isSingle = lT === 1;
@@ -4230,16 +4554,16 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
                 type: "leave", title: "Leave Update",
                 sub: `${olT} employee${isSingle ? " is" : "s are"} on leave today.`,
                 detail: "Attendance is currently on track.",
-                icon: "🌴", color: "#a78bfa",
-                bg: dk ? "rgba(167, 139, 250, 0.12)" : "rgba(167, 139, 250, 0.08)",
-                border: dk ? "rgba(167, 139, 250, 0.3)" : "rgba(167, 139, 250, 0.25)"
+                icon: "🌴", color: "#d46b3e",
+                bg: dk ? "rgba(212, 107, 62, 0.12)" : "rgba(212, 107, 62, 0.08)",
+                border: dk ? "rgba(212, 107, 62, 0.3)" : "rgba(212, 107, 62, 0.25)"
               };
             } else if (pT > 0 || hdT > 0) {
               insight = {
                 type: "allclear", title: "All Clear",
                 sub: "Everyone is present and on time today.",
                 detail: null,
-                icon: "✅", color: "#00e5a8",
+                icon: "✅", color: "#246353",
                 bg: dk ? "rgba(0, 229, 168, 0.12)" : "rgba(0, 229, 168, 0.08)",
                 border: dk ? "rgba(0, 229, 168, 0.3)" : "rgba(0, 229, 168, 0.25)"
               };
@@ -4290,31 +4614,31 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
                     deg += pct; return s;
                   }).join(",")})`;
                 })(),
-                boxShadow: dk ? "0 0 25px rgba(123,97,255,0.2)" : "0 0 20px rgba(99,102,241,0.15)",
-                animation: "donutSpin .8s cubic-bezier(.34,1.56,.64,1)"
+                boxShadow: "var(--sh-sm)",
+                animation: "donutSpin .85s cubic-bezier(.34,1.56,.64,1)"
               }} />
               <div style={{
                 position: "absolute", inset: "18%", borderRadius: "50%",
-                background: dk ? "#0c0f1c" : "#ffffff",
+                background: "var(--card)",
                 display: "flex", alignItems: "center", justifyContent: "center", flexDirection: "column",
-                boxShadow: dk ? "inset 0 2px 10px rgba(0,0,0,0.6)" : "inset 0 2px 8px rgba(0,0,0,0.08)"
+                boxShadow: "var(--in-sm)"
               }}>
-                <div style={{ fontSize: 20, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: "var(--txt)", lineHeight: 1 }}>{ae.length}</div>
+                <div style={{ fontSize: 20, fontWeight: 900, fontFamily: "'IBM Plex Mono',monospace", color: "var(--txt)", lineHeight: 1 }}>{ae.length}</div>
                 <div style={{ fontSize: 8, color: "var(--txt3)", fontWeight: 800, letterSpacing: ".08em", marginTop: 2 }}>TOTAL</div>
               </div>
             </div>
 
             <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 8, minWidth: 100 }}>
               {[
-                { name: "Present", val: pT, color: "#00e5a8" },
+                { name: "Present", val: pT, color: "#246353" },
                 { name: "Late", val: lT, color: "#ffbe00" },
                 { name: "Absent", val: abT, color: "#ff6b6b" },
-                { name: "On Leave", val: olT, color: "#a78bfa" },
+                { name: "On Leave", val: olT, color: "#d46b3e" },
               ].map(d => (
                 <div key={d.name} style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <div style={{ width: 8, height: 8, borderRadius: 99, background: d.color, boxShadow: `0 0 6px ${d.color}` }} />
                   <div style={{ flex: 1, fontSize: 11, color: "var(--txt2)", fontWeight: 700 }}>{d.name}</div>
-                  <div style={{ fontSize: 13, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: d.color }}>{d.val}</div>
+                  <div style={{ fontSize: 13, fontWeight: 900, fontFamily: "'IBM Plex Mono',monospace", color: d.color }}>{d.val}</div>
                 </div>
               ))}
             </div>
@@ -4338,8 +4662,8 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
                 onClick={() => onNavigate("admin-employees")}
                 style={{
                   display: "flex", alignItems: "center", gap: 8, padding: "9px 10px", borderRadius: 12,
-                  background: dk ? "rgba(77,166,255,0.08)" : "rgba(77,166,255,0.06)",
-                  border: "1px solid rgba(77,166,255,0.2)", color: "var(--txt)",
+                  background: dk ? "rgba(36,99,83,0.08)" : "rgba(36,99,83,0.06)",
+                  border: "1px solid rgba(36,99,83,0.2)", color: "var(--txt)",
                   fontSize: 11, fontWeight: 800, cursor: "pointer", transition: "all 0.2s ease"
                 }}
                 onMouseEnter={e => e.currentTarget.style.transform = "translateY(-1px)"}
@@ -4374,11 +4698,11 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
                 <span style={{ fontSize: 14 }}>📅</span> Add Leave
               </button>
               <button
-                onClick={handleExportCSV}
+                onClick={handleDownloadTodayPDF}
                 style={{
                   display: "flex", alignItems: "center", gap: 8, padding: "9px 10px", borderRadius: 12,
-                  background: dk ? "rgba(129,140,248,0.08)" : "rgba(129,140,248,0.06)",
-                  border: "1px solid rgba(129,140,248,0.2)", color: "var(--txt)",
+                  background: dk ? "rgba(212,107,62,0.08)" : "rgba(212,107,62,0.06)",
+                  border: "1px solid rgba(212,107,62,0.2)", color: "var(--txt)",
                   fontSize: 11, fontWeight: 800, cursor: "pointer", transition: "all 0.2s ease"
                 }}
                 onMouseEnter={e => e.currentTarget.style.transform = "translateY(-1px)"}
@@ -4408,7 +4732,7 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
                     <div style={{ fontSize: 11, fontWeight: 800, color: "var(--txt)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{act.title}</div>
                     <div style={{ fontSize: 10, color: "var(--txt3)" }}>{act.desc}</div>
                   </div>
-                  <span style={{ fontSize: 9, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace" }}>{act.time}</span>
+                  <span style={{ fontSize: 9, color: "var(--txt3)", fontFamily: "'IBM Plex Mono',monospace" }}>{act.time}</span>
                 </div>
               ))}
               {realActivities.length === 0 && (
@@ -4433,7 +4757,7 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <div style={{ fontSize: 14, fontWeight: 900, color: "var(--txt)" }}>Today's Attendance</div>
             <span style={{ fontSize: 11, color: "var(--txt3)", fontWeight: 700 }}>• {fmtDate(today)}</span>
-            <span style={{ fontSize: 10, fontWeight: 800, color: "var(--ac)", background: "rgba(77,166,255,0.1)", border: "1px solid rgba(77,166,255,0.2)", borderRadius: 99, padding: "2px 8px" }}>{ae.length} employees</span>
+            <span style={{ fontSize: 10, fontWeight: 800, color: "var(--ac)", background: "rgba(36,99,83,0.1)", border: "1px solid rgba(36,99,83,0.2)", borderRadius: 99, padding: "2px 8px" }}>{ae.length} employees</span>
           </div>
           <button onClick={() => onNavigate("admin-attendance")} style={{ background: "none", border: "none", fontSize: 11, fontWeight: 800, color: "var(--ac)", cursor: "pointer" }}>
             View All Attendance →
@@ -4459,17 +4783,17 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
                 return (
                   <tr key={emp.id} style={{
                     borderTop: `1px solid ${cardBorder}`, transition: "all .15s",
-                    background: isHighlighted ? "linear-gradient(135deg,rgba(91,94,244,0.18),rgba(129,140,248,0.1))" : "transparent",
-                    boxShadow: isHighlighted ? "inset 0 0 0 2px var(--ac), 0 0 16px rgba(91,94,244,0.3)" : "none"
+                    background: isHighlighted ? "linear-gradient(135deg,rgba(194,81,45,0.18),rgba(212,107,62,0.1))" : "transparent",
+                    boxShadow: isHighlighted ? "inset 0 0 0 2px var(--ac), 0 0 16px rgba(194,81,45,0.3)" : "none"
                   }}
-                    onMouseEnter={e => e.currentTarget.style.background = isHighlighted ? "rgba(91,94,244,0.22)" : dk ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)"}
-                    onMouseLeave={e => e.currentTarget.style.background = isHighlighted ? "rgba(91,94,244,0.18)" : "transparent"}>
+                    onMouseEnter={e => e.currentTarget.style.background = isHighlighted ? "rgba(194,81,45,0.22)" : dk ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.02)"}
+                    onMouseLeave={e => e.currentTarget.style.background = isHighlighted ? "rgba(194,81,45,0.18)" : "transparent"}>
                     <td style={{ padding: "12px 18px" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        <div style={{ width: 36, height: 36, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: isHighlighted ? "2px solid var(--ac)" : "2px solid rgba(129,140,248,0.3)", boxShadow: isHighlighted ? "0 0 10px rgba(91,94,244,0.5)" : "none" }}>
+                        <div style={{ width: 36, height: 36, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: isHighlighted ? "2px solid var(--ac)" : "2px solid rgba(212,107,62,0.3)", boxShadow: isHighlighted ? "0 0 10px rgba(194,81,45,0.5)" : "none" }}>
                           {emp.photo
                             ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                            : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900, color: "#fff" }}>{emp.avatar}</div>}
+                            : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#c2512d,#d46b3e)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900, color: "#fff" }}>{emp.avatar}</div>}
                         </div>
                         <div>
                           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -4480,19 +4804,19 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
                               </span>
                             )}
                           </div>
-                          <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace" }}>{emp.id}</div>
+                          <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'IBM Plex Mono',monospace" }}>{emp.id}</div>
                         </div>
                       </div>
                     </td>
                     <td style={{ padding: "12px 18px" }} className="hide-mobile">
-                      <span style={{ background: "rgba(129,140,248,0.1)", border: "1px solid rgba(129,140,248,0.2)", borderRadius: 8, padding: "3px 9px", fontSize: 11, fontWeight: 700, color: "var(--ac)" }}>
+                      <span style={{ background: "rgba(212,107,62,0.1)", border: "1px solid rgba(212,107,62,0.2)", borderRadius: 8, padding: "3px 9px", fontSize: 11, fontWeight: 700, color: "var(--ac)" }}>
                         {emp.department || "General"}
                       </span>
                     </td>
-                    <td style={{ padding: "12px 18px", fontFamily: "'JetBrains Mono',monospace", fontSize: 12, fontWeight: 700, color: r?.checkIn ? "#00e5a8" : "var(--txt3)" }}>
+                    <td style={{ padding: "12px 18px", fontFamily: "'IBM Plex Mono',monospace", fontSize: 12, fontWeight: 700, color: r?.checkIn ? "#246353" : "var(--txt3)" }}>
                       {fmtTime(r?.checkIn || null)}
                     </td>
-                    <td style={{ padding: "12px 18px", fontFamily: "'JetBrains Mono',monospace", fontSize: 12, fontWeight: 700, color: r?.checkOut ? "#ff6b6b" : "var(--txt3)" }} className="hide-mobile">
+                    <td style={{ padding: "12px 18px", fontFamily: "'IBM Plex Mono',monospace", fontSize: 12, fontWeight: 700, color: r?.checkOut ? "#ff6b6b" : "var(--txt3)" }} className="hide-mobile">
                       {fmtTime(r?.checkOut || null)}
                     </td>
                     <td style={{ padding: "12px 18px" }}>
@@ -4523,9 +4847,9 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
       {/* ── 5. BOTTOM ANALYTICS CARDS (4 CARDS WITH SPARK LINES) ── */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 14, marginBottom: 24 }} className="bottom-sparkline-row">
         {[
-          { label: "This Month", val: `${overallRate}%`, title: "Attendance Rate", color: "#818cf8", points: "0,20 15,14 30,18 45,8 60,12 75,5 90,10" },
-          { label: "Avg. Working Hours", val: avgHoursStr, title: "Daily Average", color: "#38bdf8", points: "0,18 15,10 30,14 45,6 60,16 75,8 90,4" },
-          { label: "Leaves Taken", val: `${approvedLeaves}`, title: "Approved Leaves", color: "#00e5a8", points: "0,22 15,20 30,22 45,22 60,18 75,20 90,22" },
+          { label: "This Month", val: `${overallRate}%`, title: "Attendance Rate", color: "#d46b3e", points: "0,20 15,14 30,18 45,8 60,12 75,5 90,10" },
+          { label: "Avg. Working Hours", val: avgHoursStr, title: "Daily Average", color: "#e0714d", points: "0,18 15,10 30,14 45,6 60,16 75,8 90,4" },
+          { label: "Leaves Taken", val: `${approvedLeaves}`, title: "Approved Leaves", color: "#246353", points: "0,22 15,20 30,22 45,22 60,18 75,20 90,22" },
           { label: "Overtime", val: "N/A", title: "Monthly OT", color: "#f97316", points: "0,18 15,14 30,16 45,8 60,12 75,4 90,8" },
         ].map((card, i) => (
           <div key={`admin_spark_${i}`} style={{
@@ -4540,7 +4864,7 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
               <span style={{ fontSize: 9, fontWeight: 700, color: card.color, background: `${card.color}15`, padding: "2px 6px", borderRadius: 6, whiteSpace: "nowrap", flexShrink: 0 }}>{card.title}</span>
             </div>
             <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between" }}>
-              <div style={{ fontSize: 22, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: "var(--txt)" }}>
+              <div style={{ fontSize: 22, fontWeight: 900, fontFamily: "'IBM Plex Mono',monospace", color: "var(--txt)" }}>
                 {card.val}
               </div>
               {/* Sparkline SVG */}
@@ -4563,7 +4887,7 @@ function AdminHome({ token, dk, onNavigate, searchQuery = "", highlightEmpId = n
 }
 
 // ─── ADMIN EMPLOYEES ──────────────────────────────────────────────────────────
-function AdminEmps({ token, planInfo, highlightEmpId = null }) {
+function AdminEmps({ token, user, planInfo, highlightEmpId = null }) {
   const [emps, setEmps] = useState([]); const [att, setAtt] = useState([]); const [q, setQ] = useState(highlightEmpId || "");
   const [showAdd, setShowAdd] = useState(false); const [firePop, setFirePop] = useState(null);
   const [delPop, setDelPop] = useState(null);
@@ -4571,7 +4895,7 @@ function AdminEmps({ token, planInfo, highlightEmpId = null }) {
   const [ld, setLd] = useState(true); const [addErr, setAddErr] = useState(""); const [addOk, setAddOk] = useState("");
   const [form, setForm] = useState({ id: "", name: "", phone: "", password: "", department: "Engineering" });
   useEffect(() => { 
-    if (!token) return;
+    if (!token) { setLd(false); return; }
     Promise.all([
       apiCall("/auth/employees", "GET", null, token).catch(() => []), 
       apiCall("/attendance", "GET", null, token).catch(() => [])
@@ -4619,26 +4943,19 @@ function AdminEmps({ token, planInfo, highlightEmpId = null }) {
   const reinstate = async (id) => { try { await apiCall(`/auth/employees/${id}/reactivate`, "PUT", {}, token); setEmps(p => p.map(e => e.id === id ? { ...e, status: "active" } : e)); } catch (e) { alert(e.message); } };
   const permDelete = async (emp) => { try { await apiCall(`/auth/employees/${emp.id}`, "DELETE", {}, token); setEmps(p => p.filter(e => e.id !== emp.id)); setDelPop(null); setAddOk(`${emp.name} permanently deleted.`); setTimeout(() => setAddOk(""), 4000); } catch (e) { alert(e.message); } };
   const resetDevice = async (id) => { try { await apiCall(`/auth/employees/${id}/reset-device`, "PUT", {}, token); alert('Device reset successfully.'); } catch (e) { alert(e.message); } };
-  const downloadEmpReport = (emp) => {
+  const downloadEmpReport = async (emp) => {
     const now = new Date();
-    const yr = now.getFullYear(), mo = String(now.getMonth() + 1).padStart(2, "0");
-    const prefix = `${yr}-${mo}`;
-    const myAtt = att.filter(a => a.employeeId === emp.id && a.date.startsWith(prefix));
-    const header = ["Employee ID", "Employee Name", "Department", "Date", "Check In", "Check Out", "Hours Worked", "Status", "Marked By Admin"];
-    const dataRows = myAtt.map(r => [r.employeeId, r.employeeName, r.department || "", r.date, r.checkIn || "", r.checkOut || "", calcHours(r.checkIn, r.checkOut), r.status, r.markedByAdmin ? "Yes" : "No"]);
-    const present = myAtt.filter(r => r.status === "Present").length, late = myAtt.filter(r => r.status === "Late").length, absent = myAtt.filter(r => r.status === "Absent").length;
-    const rows = [
-      [`Attendance Report - ${emp.name} (${emp.id}) - ${MONTHS[now.getMonth()]} ${yr}`],
-      [`Department: ${emp.department || "N/A"} | Generated: ${now.toLocaleString("en-IN")}`],
-      [],
-      header,
-      ...(dataRows.length ? dataRows : [["No records for this month"]]),
-      [],
-      ["SUMMARY", "", "", "", "", "", "", "", ""],
-      ["Total Days", myAtt.length, "", "Present", present, "", "Late", late, ""],
-      ["Absent", absent, "", "Attendance Rate", myAtt.length ? `${Math.round(((present + late) / myAtt.length) * 100)}%` : "N/A", "", "", "", ""],
-    ];
-    downloadCSV(rows, `Attendance_${emp.name.replace(/\s+/g, "_")}_${MONTHS[now.getMonth()]}_${yr}.csv`);
+    const yr = now.getFullYear();
+    const mo = String(now.getMonth() + 1).padStart(2, "0");
+    const myAtt = att.filter(a => a.employeeId === emp.id);
+    const res = await downloadAttendancePDF({
+      empData: emp,
+      records: myAtt,
+      monthStr: `${yr}-${mo}`,
+      periodTitle: `${MONTHS[now.getMonth()]} ${yr}`,
+      companyName: user?.companyName || "AttendOS"
+    });
+    if (!res.ok) alert("PDF download karne mein dikkat aayi: " + res.error);
   };
   const rows = emps.filter(e => !q || e.name.toLowerCase().includes(q.toLowerCase()) || e.id.toLowerCase().includes(q.toLowerCase()));
   if (ld) return <Ld />;
@@ -4646,16 +4963,16 @@ function AdminEmps({ token, planInfo, highlightEmpId = null }) {
     <div className="page">
       <div className="ph"><div className="ph-t">Employees</div><div className="ph-s">Add, manage and remove employees.</div></div>
       {addOk && <div className="alert-ok"><Ic n="ok" s={14} />{addOk}</div>}
-      <div style={{ background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)", borderRadius: 22, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)" }}>
-        <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--bdr)", background: "linear-gradient(135deg,rgba(91,94,244,0.06),transparent)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+      <div style={{ background: "var(--card)", border: "1px solid rgba(194,81,45,0.15)", borderRadius: 22, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)" }}>
+        <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--bdr)", background: "linear-gradient(135deg,rgba(194,81,45,0.06),transparent)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(91,94,244,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic n="users" s={15} c="var(--ac)" /></div>
+            <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(194,81,45,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic n="users" s={15} c="var(--ac)" /></div>
             <div>
               <div style={{ fontSize: 14, fontWeight: 900 }}>All Employees</div>
               <div style={{ fontSize: 11, color: "var(--txt3)" }}>
                 {rows.length} total · {activeCount} active
                 {limit !== -1 && (
-                  <span style={{ marginLeft: 6, color: isLimitReached ? "#f87171" : "#5b5ef4", fontWeight: 800 }}>
+                  <span style={{ marginLeft: 6, color: isLimitReached ? "#f87171" : "#c2512d", fontWeight: 800 }}>
                     · {activeCount}/{limit} {planInfo?.planName || 'Plan'} Limit {isLimitReached ? "(Reached)" : ""}
                   </span>
                 )}
@@ -4676,7 +4993,7 @@ function AdminEmps({ token, planInfo, highlightEmpId = null }) {
         <div className="table-wrap">
           <table>
             <thead>
-              <tr style={{ background: "linear-gradient(135deg,rgba(91,94,244,0.08),rgba(129,140,248,0.04))" }}>
+              <tr style={{ background: "linear-gradient(135deg,rgba(194,81,45,0.08),rgba(212,107,62,0.04))" }}>
                 <th>Employee</th><th>ID</th><th className="hide-mobile">Phone</th><th className="hide-mobile">Dept</th><th>Status</th><th className="hide-mobile">Attendance</th><th style={{ textAlign: "right", paddingRight: 18 }}>Actions</th>
               </tr>
             </thead>
@@ -4693,18 +5010,18 @@ function AdminEmps({ token, planInfo, highlightEmpId = null }) {
                     style={{
                       borderTop: "1px solid var(--bdr)", transition: "all .15s",
                       opacity: isFired ? 0.6 : 1,
-                      background: isHighlighted ? "linear-gradient(135deg,rgba(91,94,244,0.18),rgba(129,140,248,0.1))" : isFired ? "rgba(248,113,113,0.03)" : "transparent",
-                      boxShadow: isHighlighted ? "inset 0 0 0 2px var(--ac), 0 0 16px rgba(91,94,244,0.3)" : "none"
+                      background: isHighlighted ? "linear-gradient(135deg,rgba(194,81,45,0.18),rgba(212,107,62,0.1))" : isFired ? "rgba(248,113,113,0.03)" : "transparent",
+                      boxShadow: isHighlighted ? "inset 0 0 0 2px var(--ac), 0 0 16px rgba(194,81,45,0.3)" : "none"
                     }}
-                    onMouseEnter={e => e.currentTarget.style.background = isHighlighted ? "rgba(91,94,244,0.22)" : "rgba(91,94,244,0.05)"}
-                    onMouseLeave={e => e.currentTarget.style.background = isHighlighted ? "rgba(91,94,244,0.18)" : isFired ? "rgba(248,113,113,0.03)" : "transparent"}>
+                    onMouseEnter={e => e.currentTarget.style.background = isHighlighted ? "rgba(194,81,45,0.22)" : "rgba(194,81,45,0.05)"}
+                    onMouseLeave={e => e.currentTarget.style.background = isHighlighted ? "rgba(194,81,45,0.18)" : isFired ? "rgba(248,113,113,0.03)" : "transparent"}>
 
                     <td style={{ padding: "10px 14px" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        <div style={{ width: 34, height: 34, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: isHighlighted ? "2px solid var(--ac)" : `2px solid ${isFired ? "rgba(248,113,113,0.35)" : "rgba(91,94,244,0.3)"}`, boxShadow: isHighlighted ? "0 0 10px rgba(91,94,244,0.5)" : `0 0 0 3px ${isFired ? "rgba(248,113,113,0.08)" : "rgba(91,94,244,0.08)"}` }}>
+                        <div style={{ width: 34, height: 34, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: isHighlighted ? "2px solid var(--ac)" : `2px solid ${isFired ? "rgba(248,113,113,0.35)" : "rgba(194,81,45,0.3)"}`, boxShadow: isHighlighted ? "0 0 10px rgba(194,81,45,0.5)" : `0 0 0 3px ${isFired ? "rgba(248,113,113,0.08)" : "rgba(194,81,45,0.08)"}` }}>
                           {emp.photo
                             ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover", filter: isFired ? "grayscale(50%)" : "" }} />
-                            : <div style={{ width: "100%", height: "100%", background: isFired ? "linear-gradient(135deg,#f87171,#dc2626)" : "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900, color: "#fff" }}>{emp.avatar}</div>}
+                            : <div style={{ width: "100%", height: "100%", background: isFired ? "linear-gradient(135deg,#f87171,#dc2626)" : "linear-gradient(135deg,#c2512d,#d46b3e)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900, color: "#fff" }}>{emp.avatar}</div>}
                         </div>
                         <div style={{ minWidth: 0 }}>
                           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -4721,7 +5038,7 @@ function AdminEmps({ token, planInfo, highlightEmpId = null }) {
                     </td>
 
                     <td style={{ padding: "10px 10px" }}>
-                      <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: "var(--ac)", background: "rgba(91,94,244,0.1)", border: "1px solid rgba(91,94,244,0.2)", borderRadius: 6, padding: "2px 6px", fontWeight: 700 }}>{emp.id}</span>
+                      <span style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: "var(--ac)", background: "rgba(194,81,45,0.1)", border: "1px solid rgba(194,81,45,0.2)", borderRadius: 6, padding: "2px 6px", fontWeight: 700 }}>{emp.id}</span>
                     </td>
 
                     <td className="hide-mobile" style={{ fontSize: 12, color: "var(--txt2)", padding: "10px 10px" }}>{emp.phone || "—"}</td>
@@ -4737,26 +5054,26 @@ function AdminEmps({ token, planInfo, highlightEmpId = null }) {
                         <div style={{ flex: 1, minWidth: 40, height: 6, background: "var(--card2)", border: "1px solid var(--bdr)", borderRadius: 99, overflow: "hidden" }}>
                           <div style={{ height: "100%", width: `${rate}%`, background: rateColor, borderRadius: 99 }} />
                         </div>
-                        <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 10, color: rateColor, minWidth: 28, fontWeight: 800 }}>{rate}%</span>
+                        <span style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 10, color: rateColor, minWidth: 28, fontWeight: 800 }}>{rate}%</span>
                       </div>
                     </td>
 
                     <td style={{ padding: "10px 14px", textAlign: "right" }}>
                       <div style={{ display: "inline-flex", gap: 4, alignItems: "center", justifyContent: "flex-end" }}>
-                        <button title="Download CSV Report" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(91,94,244,0.25)", background: "rgba(91,94,244,0.1)", color: "var(--ac)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
+                        <button title="Download PDF Report" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(194,81,45,0.25)", background: "rgba(194,81,45,0.1)", color: "var(--ac)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'DM Sans',sans-serif", flexShrink: 0 }}
                           onClick={() => downloadEmpReport(emp)}
-                          onMouseEnter={e => e.currentTarget.style.background = "rgba(91,94,244,0.22)"}
-                          onMouseLeave={e => e.currentTarget.style.background = "rgba(91,94,244,0.1)"}>
+                          onMouseEnter={e => e.currentTarget.style.background = "rgba(194,81,45,0.22)"}
+                          onMouseLeave={e => e.currentTarget.style.background = "rgba(194,81,45,0.1)"}>
                           <Ic n="doc" s={10} c="var(--ac)" />
                         </button>
                         {isFired ? <>
-                          <button title="Reinstate Employee" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(251,191,36,0.3)", background: "rgba(251,191,36,0.1)", color: "var(--ye)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
+                          <button title="Reinstate Employee" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(251,191,36,0.3)", background: "rgba(251,191,36,0.1)", color: "var(--ye)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'DM Sans',sans-serif", flexShrink: 0 }}
                             onClick={() => reinstate(emp.id)}
                             onMouseEnter={e => e.currentTarget.style.background = "rgba(251,191,36,0.22)"}
                             onMouseLeave={e => e.currentTarget.style.background = "rgba(251,191,36,0.1)"}>
                             <Ic n="spin2" s={10} c="var(--ye)" />Reinstate
                           </button>
-                          <button title="Delete Permanently" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.1)", color: "var(--re)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
+                          <button title="Delete Permanently" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.1)", color: "var(--re)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'DM Sans',sans-serif", flexShrink: 0 }}
                             onClick={() => setDelPop(emp)}
                             onMouseEnter={e => e.currentTarget.style.background = "rgba(248,113,113,0.22)"}
                             onMouseLeave={e => e.currentTarget.style.background = "rgba(248,113,113,0.1)"}>
@@ -4764,10 +5081,10 @@ function AdminEmps({ token, planInfo, highlightEmpId = null }) {
                           </button>
                         </> : <>
                           {hasFaceId ? (
-                            <button title="Enroll Face ID" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(56,189,248,0.3)", background: "rgba(56,189,248,0.1)", color: "#38bdf8", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
+                            <button title="Enroll Face ID" style={{ padding: "4px 9px", borderRadius: 99, border: "1px solid var(--acg)", background: "var(--acg2)", color: "var(--ac)", fontSize: 11, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'DM Sans',sans-serif", flexShrink: 0 }}
                               onClick={() => setEnrollEmpPop(emp)}
-                              onMouseEnter={e => e.currentTarget.style.background = "rgba(56,189,248,0.22)"}
-                              onMouseLeave={e => e.currentTarget.style.background = "rgba(56,189,248,0.1)"}>
+                              onMouseEnter={e => e.currentTarget.style.background = "var(--acg)"}
+                              onMouseLeave={e => e.currentTarget.style.background = "var(--acg2)"}>
                               📷 Face ID
                             </button>
                           ) : (
@@ -4781,7 +5098,7 @@ function AdminEmps({ token, planInfo, highlightEmpId = null }) {
                               🔒 Face ID (Pro)
                             </button>
                           )}
-                          <button title="Fire Employee" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.1)", color: "var(--re)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'Nunito',sans-serif", flexShrink: 0 }}
+                          <button title="Fire Employee" style={{ padding: "4px 8px", borderRadius: 7, border: "1px solid rgba(248,113,113,0.3)", background: "rgba(248,113,113,0.1)", color: "var(--re)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 3, transition: "all .15s", fontFamily: "'DM Sans',sans-serif", flexShrink: 0 }}
                             onClick={() => setFirePop(emp)}
                             onMouseEnter={e => e.currentTarget.style.background = "rgba(248,113,113,0.22)"}
                             onMouseLeave={e => e.currentTarget.style.background = "rgba(248,113,113,0.1)"}>
@@ -4867,7 +5184,7 @@ function AdminEmps({ token, planInfo, highlightEmpId = null }) {
 }
 
 // ─── ADMIN ATTENDANCE ─────────────────────────────────────────────────────────
-function AdminAtt({ token, initialEmpModal = null, highlightEmpId = null, onCloseEmpModal }) {
+function AdminAtt({ token, user, initialEmpModal = null, highlightEmpId = null, onCloseEmpModal }) {
   const [att, setAtt] = useState([]);
   const [emps, setEmps] = useState([]);
   const [q, setQ] = useState(highlightEmpId || "");
@@ -4879,11 +5196,13 @@ function AdminAtt({ token, initialEmpModal = null, highlightEmpId = null, onClos
   const [dlModal, setDlModal] = useState(false);
   const [dlEmp, setDlEmp] = useState("all");
   const [dlMonth, setDlMonth] = useState(() => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}`; });
+  const [dlLoading, setDlLoading] = useState(false);
+  const [dlError, setDlError] = useState("");
   const [empModal, setEmpModal] = useState(initialEmpModal);
   const [delPop, setDelPop] = useState(null);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token) { setLd(false); return; }
     Promise.all([
       apiCall("/attendance", "GET", null, token).catch(() => []),
       apiCall("/auth/employees", "GET", null, token).catch(() => [])
@@ -4911,31 +5230,7 @@ function AdminAtt({ token, initialEmpModal = null, highlightEmpId = null, onClos
     }
   }, [highlightEmpId]);
 
-  const doDownload = () => {
-    const [yr, mo] = dlMonth.split("-");
-    const prefix = `${yr}-${mo}`;
-    const filtered = att.filter(a => a.date.startsWith(prefix) && (dlEmp === "all" || a.employeeId === dlEmp));
-    const empLabel = dlEmp === "all" ? "All_Employees" : (emps.find(e => e.id === dlEmp)?.name || dlEmp).replace(/\s+/g, "_");
-    const header = ["Employee ID", "Employee Name", "Department", "Date", "Check In", "Check Out", "Hours Worked", "Status", "Marked By Admin"];
-    const dataRows = filtered.map(r => [r.employeeId, r.employeeName, r.department || "", `'${r.date}`, r.checkIn || "—", r.checkOut || "—", calcHours(r.checkIn, r.checkOut) || "—", r.status, r.markedByAdmin ? "Yes" : "No"]);
-    if (dataRows.length === 0) { alert("No records found for selected filters."); return; }
-    const present = filtered.filter(r => r.status === "Present").length;
-    const late = filtered.filter(r => r.status === "Late").length;
-    const absent = filtered.filter(r => r.status === "Absent").length;
-    const rows = [
-      [`Attendance Report - ${MONTHS[parseInt(mo) - 1]} ${yr} - ${empLabel}`],
-      [`Generated: ${new Date().toLocaleString("en-IN")}`],
-      [],
-      header,
-      ...dataRows,
-      [],
-      ["SUMMARY", "", "", "", "", "", "", "", ""],
-      ["Total Records", filtered.length, "", "Present", present, "", "Late", late, ""],
-      ["Absent", absent, "", "Attendance Rate", filtered.length ? `${Math.round(((present + late) / filtered.length) * 100)}%` : "N/A", "", "", "", ""],
-    ];
-    downloadCSV(rows, `Attendance_${empLabel}_${MONTHS[parseInt(mo) - 1]}_${yr}.csv`);
-    setDlModal(false);
-  };
+  const dlFiltered = att.filter(a => (!dlMonth || a.date?.startsWith(dlMonth)) && (dlEmp === "all" || a.employeeId === dlEmp));
 
   const rows = att.filter(a =>
     (!q || a.employeeId.toLowerCase().includes(q.toLowerCase()) || a.employeeName.toLowerCase().includes(q.toLowerCase())) &&
@@ -4958,113 +5253,22 @@ function AdminAtt({ token, initialEmpModal = null, highlightEmpId = null, onClos
   };
 
   const empRecords = empModal ? att.filter(a => a.employeeId === empModal.id).sort((a, b) => b.date.localeCompare(a.date)) : [];
-  const downloadEmpPDF = (empData, records, monthStr) => {
-    const [yr, mo] = monthStr ? monthStr.split("-") : [new Date().getFullYear(), String(new Date().getMonth() + 1).padStart(2, "0")];
-    const monthRecords = monthStr ? records.filter(r => r.date.startsWith(monthStr)) : records;
-    const present = monthRecords.filter(a => a.status === "Present").length;
-    const late = monthRecords.filter(a => a.status === "Late").length;
-    const halfDay = monthRecords.filter(a => a.status === "Half Day").length;
-    const absent = monthRecords.filter(a => a.status === "Absent").length;
-    const onLeave = monthRecords.filter(a => a.status === "On Leave").length;
-    const total = monthRecords.length;
-    const rate = total ? Math.round(((present + late + halfDay * 0.5) / total) * 100) : 0;
-    const fmtT = (t) => { if (!t) return "—"; const [h, m] = t.split(":"); const hr = parseInt(h); return `${hr > 12 ? hr - 12 : hr || 12}:${m} ${hr >= 12 ? "PM" : "AM"}`; };
-    const win = window.open("", "_blank");
-    const html = `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <title>Attendance Report — ${empData.name} — ${monthStr ? MONTHS[parseInt(mo) - 1] + " " + yr : "All Records"}</title>
-  <style>
-    * { margin:0; padding:0; box-sizing:border-box; }
-    body { font-family: Arial, sans-serif; padding: 40px; color: #111; }
-    .header { display:flex; align-items:center; gap:16px; margin-bottom:28px; border-bottom:3px solid #5b5ef4; padding-bottom:16px; }
-    .logo { width:50px; height:50px; border-radius:50%; object-fit:cover; }
-    .company { font-size:20px; font-weight:700; color:#5b5ef4; }
-    .subtitle { font-size:13px; color:#666; margin-top:3px; }
-    .emp-info { margin-bottom:24px; background:#f4f6ff; padding:14px 18px; border-radius:8px; }
-    .emp-name { font-size:18px; font-weight:700; }
-    .emp-meta { font-size:13px; color:#555; margin-top:4px; }
-    .section-title { font-size:15px; font-weight:700; color:#5b5ef4; margin-bottom:12px; margin-top:24px; border-left:4px solid #5b5ef4; padding-left:10px; }
-    .stats-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:20px; }
-    .stat-box { background:#f9f9ff; border:1px solid #e0e0ff; border-radius:8px; padding:14px; text-align:center; }
-    .stat-val { font-size:26px; font-weight:700; }
-    .stat-lbl { font-size:11px; color:#666; text-transform:uppercase; margin-top:4px; }
-    .rate-bar-bg { background:#e0e0ff; border-radius:99px; height:10px; margin:8px 0; }
-    .rate-bar-fill { background:#5b5ef4; border-radius:99px; height:10px; }
-    table { width:100%; border-collapse:collapse; margin-top:10px; font-size:12px; }
-    th { background:#5b5ef4; color:#fff; padding:8px 10px; text-align:left; }
-    td { padding:8px 10px; border-bottom:1px solid #eee; }
-    tr:nth-child(even) td { background:#f9f9ff; }
-    .badge { display:inline-block; padding:2px 8px; border-radius:99px; font-size:11px; font-weight:600; }
-    .b-p  { background:#d1fae5; color:#065f46; }
-    .b-l  { background:#fef3c7; color:#92400e; }
-    .b-hd { background:#fde68a; color:#92400e; }
-    .b-a  { background:#fee2e2; color:#991b1b; }
-    .b-ol { background:#e0e7ff; color:#3730a3; }
-    .footer { margin-top:40px; font-size:11px; color:#999; text-align:center; border-top:1px solid #eee; padding-top:16px; }
-    @media print { body { padding:20px; } }
-  </style>
-</head>
-<body>
-  <div class="header">
-    <img class="logo" src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQIIVDSFEyGPXGDpkPS6FLNNjZn284i27-4qw&s" />
-    <div>
-      <div class="company">${user.companyName || "AttendOS"}</div>
-      <div class="subtitle">Employee Attendance Report — ${monthStr ? MONTHS[parseInt(mo) - 1] + " " + yr : "All Records"}</div>
-    </div>
-  </div>
-  <div class="emp-info">
-    <div class="emp-name">${empData.name}</div>
-    <div class="emp-meta">ID: ${empData.id} &nbsp;|&nbsp; Department: ${empData.department || ""} &nbsp;|&nbsp; Generated: ${new Date().toLocaleString("en-IN")}</div>
-  </div>
-  <div class="section-title">Summary</div>
-  <div class="stats-grid">
-    <div class="stat-box"><div class="stat-val" style="color:#059669">${present}</div><div class="stat-lbl">Present</div></div>
-    <div class="stat-box"><div class="stat-val" style="color:#d97706">${late}</div><div class="stat-lbl">Late</div></div>
-    <div class="stat-box"><div class="stat-val" style="color:#b45309">${halfDay}</div><div class="stat-lbl">Half Day</div></div>
-    <div class="stat-box"><div class="stat-val" style="color:#dc2626">${absent}</div><div class="stat-lbl">Absent</div></div>
-    <div class="stat-box"><div class="stat-val" style="color:#6366f1">${onLeave}</div><div class="stat-lbl">On Leave</div></div>
-    <div class="stat-box"><div class="stat-val" style="color:#5b5ef4">${total}</div><div class="stat-lbl">Total Days</div></div>
-  </div>
-  <div style="background:#f4f6ff;padding:14px 18px;border-radius:8px;margin-bottom:8px;">
-    <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
-      <span style="font-weight:700">Attendance Rate</span>
-      <span style="font-weight:700;color:#5b5ef4">${rate}%</span>
-    </div>
-    <div class="rate-bar-bg"><div class="rate-bar-fill" style="width:${rate}%"></div></div>
-  </div>
-  <div class="section-title">Daily Records</div>
-  <table>
-    <thead><tr><th>Date</th><th>Check In</th><th>Check Out</th><th>Lunch In</th><th>Hours</th><th>Status</th></tr></thead>
-    <tbody>
-      ${[...monthRecords].sort((a, b) => a.date.localeCompare(b.date)).map(r => {
-      const hrs = r.checkIn && r.checkOut ? (() => {
-        const [ih, im] = r.checkIn.split(":").map(Number);
-        const [oh, om] = r.checkOut.split(":").map(Number);
-        const d = (oh * 60 + om) - (ih * 60 + im);
-        return d > 0 ? `${Math.floor(d / 60)}h ${d % 60}m` : "—";
-      })() : "—";
-      const badgeClass = r.status === "Present" ? "b-p" : r.status === "Late" ? "b-l" : r.status === "Half Day" ? "b-hd" : r.status === "On Leave" ? "b-ol" : "b-a";
-      return `<tr>
-          <td>${fmtDate(r.date)}</td>
-          <td>${fmtT(r.checkIn)}</td>
-          <td>${fmtT(r.checkOut)}</td>
-          <td>${fmtT(r.lunchIn)}</td>
-          <td>${hrs}</td>
-          <td><span class="badge ${badgeClass}">${r.status}</span></td>
-        </tr>`;
-    }).join("")}
-      ${monthRecords.length === 0 ? '<tr><td colspan="6" style="text-align:center;color:#999;padding:20px">No records found</td></tr>' : ""}
-    </tbody>
-  </table>
-  <div class="footer">${user.companyName || "AttendOS"} &nbsp;|&nbsp; Attendance Portal &nbsp;|&nbsp; Confidential</div>
-</body>
-</html>`;
-    win.document.write(html);
-    win.document.close();
-    setTimeout(() => { win.print(); }, 600);
+
+  const downloadEmpPDF = async (empData, records, monthStr) => {
+    setDlError("");
+    setDlLoading(true);
+    const res = await downloadAttendancePDF({
+      empData,
+      records,
+      monthStr,
+      companyName: user?.companyName || "AttendOS"
+    });
+    setDlLoading(false);
+    if (!res.ok) {
+      setDlError("PDF generate karne mein problem aayi: " + res.error);
+      return false;
+    }
+    return true;
   };
   if (ld) return <Ld />;
 
@@ -5072,10 +5276,10 @@ function AdminAtt({ token, initialEmpModal = null, highlightEmpId = null, onClos
     <div className="page">
       <div className="ph"><div className="ph-t">Attendance Records</div><div className="ph-s">View and manage all employee attendance.</div></div>
 
-      <div style={{ background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)", borderRadius: 22, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)" }}>
-        <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--bdr)", background: "linear-gradient(135deg,rgba(91,94,244,0.06),transparent)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+      <div style={{ background: "var(--card)", border: "1px solid rgba(194,81,45,0.15)", borderRadius: 22, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)" }}>
+        <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--bdr)", background: "linear-gradient(135deg,rgba(194,81,45,0.06),transparent)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(91,94,244,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic n="clock" s={15} c="var(--ac)" /></div>
+            <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(194,81,45,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic n="clock" s={15} c="var(--ac)" /></div>
             <div>
               <div style={{ fontSize: 14, fontWeight: 900 }}>Attendance Records</div>
               <div style={{ fontSize: 11, color: "var(--txt3)" }}>{rows.length} records found</div>
@@ -5085,7 +5289,7 @@ function AdminAtt({ token, initialEmpModal = null, highlightEmpId = null, onClos
             <div className="sbar"><Ic n="search" s={13} c="var(--txt3)" /><input className="sinp" placeholder="Search employee..." value={q} onChange={e => setQ(e.target.value)} /></div>
             <input type="date" className="selbox" value={df} onChange={e => setDf(e.target.value)} />
             <select className="selbox" value={sf} onChange={e => setSf(e.target.value)}><option value="">All Status</option><option>Present</option><option>Late</option><option>Half Day</option><option>Absent</option><option>On Leave</option></select>
-            <button className="btn btn-p btn-sm" style={{ width: "auto", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", boxShadow: "0 4px 12px rgba(91,94,244,0.3)" }} onClick={() => setDlModal(true)}><Ic n="doc" s={13} />Download CSV</button>
+            <button className="btn btn-p btn-sm" style={{ width: "auto", background: "linear-gradient(135deg,var(--ac),var(--acl))", boxShadow: "0 4px 12px var(--acg)" }} onClick={() => { setDlError(""); setDlModal(true); }}><Ic n="doc" s={13} />Download PDF</button>
           </div>
         </div>
         <div style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 6 }}>
@@ -5094,19 +5298,19 @@ function AdminAtt({ token, initialEmpModal = null, highlightEmpId = null, onClos
             return (
               <div key={r.id} style={{
                 display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 14,
-                background: isHighlighted ? "linear-gradient(135deg,rgba(91,94,244,0.18),rgba(129,140,248,0.1))" : "linear-gradient(135deg,rgba(91,94,244,0.04),rgba(129,140,248,0.02))",
-                border: isHighlighted ? "2px solid var(--ac)" : "1px solid rgba(91,94,244,0.08)",
-                boxShadow: isHighlighted ? "0 0 20px rgba(91,94,244,0.35)" : "none",
+                background: isHighlighted ? "linear-gradient(135deg,rgba(194,81,45,0.18),rgba(212,107,62,0.1))" : "linear-gradient(135deg,rgba(194,81,45,0.04),rgba(212,107,62,0.02))",
+                border: isHighlighted ? "2px solid var(--ac)" : "1px solid rgba(194,81,45,0.08)",
+                boxShadow: isHighlighted ? "0 0 20px rgba(194,81,45,0.35)" : "none",
                 transform: isHighlighted ? "scale(1.005)" : "none",
                 transition: "all .2s"
               }}
-                onMouseEnter={e => { e.currentTarget.style.background = isHighlighted ? "linear-gradient(135deg,rgba(91,94,244,0.24),rgba(129,140,248,0.15))" : "linear-gradient(135deg,rgba(91,94,244,0.09),rgba(129,140,248,0.05))"; e.currentTarget.style.borderColor = "rgba(91,94,244,0.3)"; e.currentTarget.style.transform = "translateX(3px)"; }}
-                onMouseLeave={e => { e.currentTarget.style.background = isHighlighted ? "linear-gradient(135deg,rgba(91,94,244,0.18),rgba(129,140,248,0.1))" : "linear-gradient(135deg,rgba(91,94,244,0.04),rgba(129,140,248,0.02))"; e.currentTarget.style.borderColor = isHighlighted ? "var(--ac)" : "rgba(91,94,244,0.08)"; e.currentTarget.style.transform = isHighlighted ? "scale(1.005)" : "none"; }}>
+                onMouseEnter={e => { e.currentTarget.style.background = isHighlighted ? "linear-gradient(135deg,rgba(194,81,45,0.24),rgba(212,107,62,0.15))" : "linear-gradient(135deg,rgba(194,81,45,0.09),rgba(212,107,62,0.05))"; e.currentTarget.style.borderColor = "rgba(194,81,45,0.3)"; e.currentTarget.style.transform = "translateX(3px)"; }}
+                onMouseLeave={e => { e.currentTarget.style.background = isHighlighted ? "linear-gradient(135deg,rgba(194,81,45,0.18),rgba(212,107,62,0.1))" : "linear-gradient(135deg,rgba(194,81,45,0.04),rgba(212,107,62,0.02))"; e.currentTarget.style.borderColor = isHighlighted ? "var(--ac)" : "rgba(194,81,45,0.08)"; e.currentTarget.style.transform = isHighlighted ? "scale(1.005)" : "none"; }}>
 
                 {/* Avatar */}
-                <div style={{ width: 40, height: 40, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: isHighlighted ? "2px solid var(--ac)" : "2px solid rgba(91,94,244,0.2)", boxShadow: isHighlighted ? "0 0 10px rgba(91,94,244,0.5)" : "0 2px 8px rgba(91,94,244,0.12)", cursor: "pointer" }}
+                <div style={{ width: 40, height: 40, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: isHighlighted ? "2px solid var(--ac)" : "2px solid rgba(194,81,45,0.2)", boxShadow: isHighlighted ? "0 0 10px rgba(194,81,45,0.5)" : "0 2px 8px rgba(194,81,45,0.12)", cursor: "pointer" }}
                   onClick={() => setEmpModal(emps.find(e => e.id === r.employeeId) || { id: r.employeeId, name: r.employeeName, avatar: r.employeeName?.slice(0, 2).toUpperCase(), department: r.department })}>
-                  {(() => { const emp = emps.find(e => e.id === r.employeeId); return emp?.photo ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 900, color: "#fff" }}>{emp?.avatar || "?"}</div>; })()}
+                  {(() => { const emp = emps.find(e => e.id === r.employeeId); return emp?.photo ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#c2512d,#d46b3e)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 900, color: "#fff" }}>{emp?.avatar || "?"}</div>; })()}
                 </div>
 
                 {/* 2-row layout for rest */}
@@ -5126,7 +5330,7 @@ function AdminAtt({ token, initialEmpModal = null, highlightEmpId = null, onClos
                           </span>
                         )}
                       </div>
-                      <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'IBM Plex Mono',monospace", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                         {r.employeeId} · {fmtDate(r.date)}
                       </div>
                     </div>
@@ -5138,16 +5342,16 @@ function AdminAtt({ token, initialEmpModal = null, highlightEmpId = null, onClos
 
                   {/* Row 2: Time pills + status */}
                   <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: r.checkIn ? "rgba(34,212,160,0.1)" : "rgba(255,255,255,0.03)", border: r.checkIn ? "1px solid rgba(34,212,160,0.22)" : "1px solid var(--bdr)", borderRadius: 8, padding: "4px 8px", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: r.checkIn ? "var(--gr)" : "var(--txt3)" }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: r.checkIn ? "rgba(34,212,160,0.1)" : "rgba(255,255,255,0.03)", border: r.checkIn ? "1px solid rgba(34,212,160,0.22)" : "1px solid var(--bdr)", borderRadius: 8, padding: "4px 8px", fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: r.checkIn ? "var(--gr)" : "var(--txt3)" }}>
                       {r.checkIn && <span style={{ width: 5, height: 5, borderRadius: "50%", background: "var(--gr)", flexShrink: 0 }} />}
                       {r.checkIn ? fmtTime(r.checkIn) : "—"}
                     </span>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: r.checkOut ? "rgba(248,113,113,0.1)" : "rgba(255,255,255,0.03)", border: r.checkOut ? "1px solid rgba(248,113,113,0.22)" : "1px solid var(--bdr)", borderRadius: 8, padding: "4px 8px", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: r.checkOut ? "var(--re)" : "var(--txt3)" }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: r.checkOut ? "rgba(248,113,113,0.1)" : "rgba(255,255,255,0.03)", border: r.checkOut ? "1px solid rgba(248,113,113,0.22)" : "1px solid var(--bdr)", borderRadius: 8, padding: "4px 8px", fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: r.checkOut ? "var(--re)" : "var(--txt3)" }}>
                       {r.checkOut && <span style={{ width: 5, height: 5, borderRadius: "50%", background: "var(--re)", flexShrink: 0 }} />}
                       {r.checkOut ? fmtTime(r.checkOut) : "—"}
                     </span>
                     {r.lunchIn && (
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: r.lunchLate ? "rgba(251,191,36,0.1)" : "rgba(34,212,160,0.08)", border: r.lunchLate ? "1px solid rgba(251,191,36,0.22)" : "1px solid rgba(34,212,160,0.18)", borderRadius: 8, padding: "4px 8px", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: r.lunchLate ? "var(--ye)" : "var(--gr)" }}>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: r.lunchLate ? "rgba(251,191,36,0.1)" : "rgba(34,212,160,0.08)", border: r.lunchLate ? "1px solid rgba(251,191,36,0.22)" : "1px solid rgba(34,212,160,0.18)", borderRadius: 8, padding: "4px 8px", fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: r.lunchLate ? "var(--ye)" : "var(--gr)" }}>
                         🍽️ {fmtTime(r.lunchIn)}
                         {r.lunchLate && <span className="bdg b-l" style={{ fontSize: 9, padding: "1px 5px", marginLeft: 2 }}>Late</span>}
                       </span>
@@ -5169,15 +5373,15 @@ function AdminAtt({ token, initialEmpModal = null, highlightEmpId = null, onClos
         <div className="m-bg" onClick={e => e.target === e.currentTarget && (setEmpModal(null), onCloseEmpModal && onCloseEmpModal())}>
           <div className="m-box" style={{ maxWidth: 600 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 20, flexWrap: "wrap" }}>
-              <div className="av" style={{ width: 52, height: 52, fontSize: 18, flexShrink: 0, overflow: "hidden", padding: 0, border: "2px solid var(--ac)", boxShadow: "0 0 16px rgba(91,94,244,0.3)" }}>
+              <div className="av" style={{ width: 52, height: 52, fontSize: 18, flexShrink: 0, overflow: "hidden", padding: 0, border: "2px solid var(--ac)", boxShadow: "0 0 16px rgba(194,81,45,0.3)" }}>
                 {empModal.photo
                   ? <img src={empModal.photo} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} />
-                  : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, color: "#fff" }}>{empModal.avatar || empModal.name?.slice(0, 2).toUpperCase()}</div>}
+                  : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#c2512d,#d46b3e)", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, color: "#fff" }}>{empModal.avatar || empModal.name?.slice(0, 2).toUpperCase()}</div>}
               </div>
               <div style={{ flex: 1, minWidth: 160 }}>
                 <div style={{ fontSize: 18, fontWeight: 900 }}>{empModal.name}</div>
                 <div style={{ fontSize: 12, color: "var(--txt3)", display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
-                  <span style={{ fontFamily: "'JetBrains Mono',monospace", background: "rgba(91,94,244,0.1)", padding: "1px 6px", borderRadius: 4, color: "var(--ac)", fontWeight: 700 }}>{empModal.id}</span>
+                  <span style={{ fontFamily: "'IBM Plex Mono',monospace", background: "rgba(194,81,45,0.1)", padding: "1px 6px", borderRadius: 4, color: "var(--ac)", fontWeight: 700 }}>{empModal.id}</span>
                   <span>·</span>
                   <span>{empModal.department || "General"}</span>
                 </div>
@@ -5189,7 +5393,7 @@ function AdminAtt({ token, initialEmpModal = null, highlightEmpId = null, onClos
                   { l: "Total", v: empRecords.length, c: "var(--ac)" },
                 ].map(s => (
                   <div key={s.l} style={{ textAlign: "center", background: "var(--card2)", border: "1px solid var(--bdr)", borderRadius: 10, padding: "8px 14px" }}>
-                    <div style={{ fontSize: 20, fontWeight: 900, color: s.c, fontFamily: "'JetBrains Mono',monospace" }}>{s.v}</div>
+                    <div style={{ fontSize: 20, fontWeight: 900, color: s.c, fontFamily: "'IBM Plex Mono',monospace" }}>{s.v}</div>
                     <div style={{ fontSize: 10, color: "var(--txt3)", fontWeight: 700, textTransform: "uppercase" }}>{s.l}</div>
                   </div>
                 ))}
@@ -5216,7 +5420,7 @@ function AdminAtt({ token, initialEmpModal = null, highlightEmpId = null, onClos
             <div className="m-foot" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 18 }}>
               <button
                 className="btn btn-p btn-sm"
-                style={{ width: "auto", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", gap: 6 }}
+                style={{ width: "auto", background: "linear-gradient(135deg,#c2512d,#d46b3e)", gap: 6 }}
                 onClick={() => downloadEmpPDF(empModal, empRecords, "")}
               >
                 <Ic n="doc" s={13} />Download PDF Report
@@ -5258,25 +5462,34 @@ function AdminAtt({ token, initialEmpModal = null, highlightEmpId = null, onClos
         </div>
       )}
 
-      {/* Download CSV Modal */}
+      {/* Download PDF Modal */}
       {dlModal && (
-        <div className="m-bg" onClick={e => e.target === e.currentTarget && setDlModal(false)}>
+        <div className="m-bg" onClick={e => e.target === e.currentTarget && !dlLoading && setDlModal(false)}>
           <div className="m-box" style={{ maxWidth: 420 }}>
-            <div className="m-title">📥 Download Attendance Report</div>
-            <p style={{ fontSize: 13, color: "var(--txt2)", marginBottom: 18, lineHeight: 1.6 }}>Downloads a <strong style={{ color: "var(--txt)" }}>CSV file</strong> that opens in <strong style={{ color: "var(--txt)" }}>Google Sheets</strong> or Excel.</p>
-            <div className="fg"><label className="fl">Select Employee</label><select className="fsel" value={dlEmp} onChange={e => setDlEmp(e.target.value)}><option value="all">📊 All Employees</option>{emps.map(e => <option key={e.id} value={e.id}>{e.name} ({e.id})</option>)}</select></div>
-            <div className="fg"><label className="fl">Month</label><input type="month" className="fi" value={dlMonth} onChange={e => setDlMonth(e.target.value)} /></div>
-            <div className="infobox" style={{ marginBottom: 16 }}>💡 Google Sheets: drive.google.com → upload → right-click → Open with Google Sheets</div>
+            <div className="m-title">📥 Download Attendance Report (PDF)</div>
+            <p style={{ fontSize: 13, color: "var(--txt2)", marginBottom: 18, lineHeight: 1.6 }}>Downloads a clean, print-ready <strong style={{ color: "var(--txt)" }}>PDF report</strong> with summary stats and daily records.</p>
+            <div className="fg"><label className="fl">Select Employee</label><select className="fsel" value={dlEmp} onChange={e => { setDlEmp(e.target.value); setDlError(""); }}><option value="all">📊 All Employees</option>{emps.map(e => <option key={e.id} value={e.id}>{e.name} ({e.id})</option>)}</select></div>
+            <div className="fg"><label className="fl">Month</label><input type="month" className="fi" value={dlMonth} onChange={e => { setDlMonth(e.target.value); setDlError(""); }} /></div>
+            {dlError && <div className="alert-err" style={{ marginBottom: 12 }}><Ic n="x" s={13} />{dlError}</div>}
+            <div className="infobox" style={{ marginBottom: 16 }}>
+              📄 <strong>{dlFiltered.length}</strong> record{dlFiltered.length === 1 ? "" : "s"} found for the selected filter.
+            </div>
             <div className="m-foot">
-              <button className="btn btn-s" onClick={() => setDlModal(false)}>Cancel</button>
-              <button className="btn btn-sm" style={{ width: "auto", background: "#dc2626", color: "#fff" }} onClick={() => {
-                const empData = dlEmp === "all"
-                  ? { name: "All Employees", id: "ALL", department: "" }
-                  : (emps.find(e => e.id === dlEmp) || { name: dlEmp, id: dlEmp, department: "" });
-                const filtered = att.filter(a => a.date.startsWith(dlMonth) && (dlEmp === "all" || a.employeeId === dlEmp));
-                downloadEmpPDF(empData, filtered, dlMonth);
-              }}><Ic n="doc" s={14} />Download PDF</button>
-              <button className="btn btn-p" style={{ width: "auto" }} onClick={doDownload}><Ic n="doc" s={14} />Download CSV</button>
+              <button className="btn btn-s" disabled={dlLoading} onClick={() => setDlModal(false)}>Cancel</button>
+              <button
+                className="btn btn-p"
+                style={{ width: "auto" }}
+                disabled={dlLoading}
+                onClick={async () => {
+                  const empData = dlEmp === "all"
+                    ? { name: "All Employees", id: "ALL", department: "" }
+                    : (emps.find(e => e.id === dlEmp) || { name: dlEmp, id: dlEmp, department: "" });
+                  const ok = await downloadEmpPDF(empData, dlFiltered, dlMonth);
+                  if (ok) setDlModal(false);
+                }}
+              >
+                {dlLoading ? <><Spin />Generating...</> : <><Ic n="doc" s={14} />Download PDF</>}
+              </button>
             </div>
           </div>
         </div>
@@ -5354,10 +5567,10 @@ function AdminLeaveCalendarView({ leaves, emps, curDate, setCurDate, today }) {
             const isSunday = new Date(year, month, day).getDay() === 0;
             return (
               <div key={day} style={{ minHeight: 64, borderRadius: "var(--rx)", border: `1px solid ${isToday ? "var(--ac)" : "var(--bdr)"}`, background: isToday ? "var(--acg2)" : isSunday ? "var(--red)" : "var(--card2)", padding: "5px 6px" }}>
-                <div style={{ fontSize: 11, fontWeight: 900, color: isToday ? "var(--ac)" : isSunday ? "var(--re)" : "var(--txt2)", marginBottom: 4, fontFamily: "'JetBrains Mono',monospace" }}>{day}</div>
+                <div style={{ fontSize: 11, fontWeight: 900, color: isToday ? "var(--ac)" : isSunday ? "var(--re)" : "var(--txt2)", marginBottom: 4, fontFamily: "'IBM Plex Mono',monospace" }}>{day}</div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
                   {dayLeaves.slice(0, 3).map(l => (
-                    <div key={l.id} title={`${l.employeeName} — ${l.title}`} style={{ width: 20, height: 20, borderRadius: "50%", overflow: "hidden", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 7, fontWeight: 900, color: "#fff", flexShrink: 0 }}>
+                    <div key={l.id} title={`${l.employeeName} — ${l.title}`} style={{ width: 20, height: 20, borderRadius: "50%", overflow: "hidden", background: "linear-gradient(135deg,#c2512d,#d46b3e)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 7, fontWeight: 900, color: "#fff", flexShrink: 0 }}>
                       {getEmpPhoto(l.employeeId) ? <img src={getEmpPhoto(l.employeeId)} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : getEmpAvatar(l.employeeId, l.employeeName)}
                     </div>
                   ))}
@@ -5370,7 +5583,7 @@ function AdminLeaveCalendarView({ leaves, emps, curDate, setCurDate, today }) {
         <div style={{ display: "flex", gap: 16, marginTop: 16, flexWrap: "wrap" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--txt2)" }}><div style={{ width: 12, height: 12, borderRadius: 3, background: "var(--acg2)", border: "1px solid var(--ac)" }} /> Today</div>
           <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--txt2)" }}><div style={{ width: 12, height: 12, borderRadius: 3, background: "var(--red)", border: "1px solid var(--reb)" }} /> Sunday</div>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--txt2)" }}><div style={{ width: 12, height: 12, borderRadius: "50%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)" }} /> On Leave</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: "var(--txt2)" }}><div style={{ width: 12, height: 12, borderRadius: "50%", background: "linear-gradient(135deg,#c2512d,#d46b3e)" }} /> On Leave</div>
         </div>
       </div>
 
@@ -5406,7 +5619,7 @@ function AdminLeaves({ token, onPendingUpdate }) {
   const [view, setView] = useState("list"); // "list" or "calendar"
   const [curDate, setCurDate] = useState(new Date());
   useEffect(() => {
-    if (!token) return;
+    if (!token) { setLd(false); return; }
     Promise.all([
       apiCall("/leave", "GET", null, token).catch(() => []),
       apiCall("/auth/employees", "GET", null, token).catch(() => [])
@@ -5458,17 +5671,17 @@ function AdminLeaves({ token, onPendingUpdate }) {
           {/* Stats Row */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 10, marginBottom: 16 }}>
             {[
-              { label: "Total", value: leaves.length, color: "#818cf8", bg: "rgba(129,140,248,0.12)", border: "rgba(129,140,248,0.25)", icon: "📋" },
-              { label: "Pending", value: leaves.filter(l => l.status === "Pending").length, color: "#fbbf24", bg: "rgba(251,191,36,0.12)", border: "rgba(251,191,36,0.25)", icon: "⏳" },
-              { label: "Approved", value: leaves.filter(l => l.status === "Approved").length, color: "#22d4a0", bg: "rgba(34,212,160,0.12)", border: "rgba(34,212,160,0.25)", icon: "✅" },
-              { label: "Rejected", value: leaves.filter(l => l.status === "Rejected").length, color: "#f87171", bg: "rgba(248,113,113,0.12)", border: "rgba(248,113,113,0.25)", icon: "❌" },
+              { label: "Total", value: leaves.length, color: "var(--ac)", bg: "var(--acg2)", border: "var(--acg)", icon: "📋" },
+              { label: "Pending", value: leaves.filter(l => l.status === "Pending").length, color: "var(--ye)", bg: "var(--yed)", border: "var(--yeb)", icon: "⏳" },
+              { label: "Approved", value: leaves.filter(l => l.status === "Approved").length, color: "var(--gr)", bg: "var(--grd)", border: "var(--grb)", icon: "✅" },
+              { label: "Rejected", value: leaves.filter(l => l.status === "Rejected").length, color: "var(--re)", bg: "var(--red)", border: "var(--reb)", icon: "❌" },
             ].map(s => (
               <div key={s.label} style={{ background: s.bg, border: `1px solid ${s.border}`, borderRadius: 18, padding: "16px 10px", textAlign: "center", transition: "transform .2s,box-shadow .2s", cursor: "default", position: "relative", overflow: "hidden" }}
                 onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = `0 8px 24px ${s.border}`; }}
                 onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "none"; }}>
                 <div style={{ position: "absolute", top: -15, right: -15, width: 55, height: 55, borderRadius: "50%", background: `radial-gradient(circle,${s.bg} 0%,transparent 70%)`, pointerEvents: "none" }} />
                 <div style={{ fontSize: 18, marginBottom: 6 }}>{s.icon}</div>
-                <div style={{ fontSize: 24, fontWeight: 900, color: s.color, fontFamily: "'JetBrains Mono',monospace", lineHeight: 1, textShadow: `0 0 20px ${s.color}55` }}>{s.value}</div>
+                <div style={{ fontSize: 24, fontWeight: 900, color: s.color, fontFamily: "'IBM Plex Mono',monospace", lineHeight: 1, textShadow: `0 0 20px ${s.color}55` }}>{s.value}</div>
                 <div style={{ fontSize: 9, fontWeight: 800, color: s.color, marginTop: 5, textTransform: "uppercase", letterSpacing: ".08em", opacity: 0.85 }}>{s.label}</div>
               </div>
             ))}
@@ -5481,13 +5694,13 @@ function AdminLeaves({ token, onPendingUpdate }) {
               const isPending = l.status === "Pending";
               const isApproved = l.status === "Approved";
               const isRejected = l.status === "Rejected";
-              const accentColor = isPending ? "#fbbf24" : isApproved ? "#22d4a0" : "#f87171";
-              const accentBg = isPending ? "rgba(251,191,36,0.08)" : isApproved ? "rgba(34,212,160,0.07)" : "rgba(248,113,113,0.07)";
-              const accentBdr = isPending ? "rgba(251,191,36,0.22)" : isApproved ? "rgba(34,212,160,0.22)" : "rgba(248,113,113,0.22)";
+              const accentColor = isPending ? "var(--ye)" : isApproved ? "var(--gr)" : "var(--re)";
+              const accentBg = isPending ? "var(--yed)" : isApproved ? "var(--grd)" : "var(--red)";
+              const accentBdr = isPending ? "var(--yeb)" : isApproved ? "var(--grb)" : "var(--reb)";
 
               return (
                 <div key={l.id} style={{
-                  background: `linear-gradient(135deg,${accentBg},rgba(91,94,244,0.04))`,
+                  background: `linear-gradient(135deg,${accentBg},rgba(194,81,45,0.04))`,
                   border: `1px solid ${accentBdr}`,
                   borderRadius: 20,
                   padding: "16px 18px",
@@ -5520,7 +5733,7 @@ function AdminLeaves({ token, onPendingUpdate }) {
                     {/* Name + ID */}
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontSize: 14, fontWeight: 900, color: "var(--txt)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.employeeName}</div>
-                      <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", marginTop: 1 }}>{l.employeeId}</div>
+                      <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'IBM Plex Mono',monospace", marginTop: 1 }}>{l.employeeId}</div>
                     </div>
 
                     {/* Status badge */}
@@ -5529,13 +5742,13 @@ function AdminLeaves({ token, onPendingUpdate }) {
                     {/* Action buttons — only for pending */}
                     {isPending && (
                       <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                        <button style={{ padding: "6px 12px", borderRadius: 10, border: "1px solid var(--grb)", background: "rgba(34,212,160,0.1)", color: "var(--gr)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 4, transition: "all .2s", fontFamily: "'Nunito',sans-serif" }}
+                        <button style={{ padding: "6px 12px", borderRadius: 10, border: "1px solid var(--grb)", background: "rgba(34,212,160,0.1)", color: "var(--gr)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 4, transition: "all .2s", fontFamily: "'DM Sans',sans-serif" }}
                           onMouseEnter={e => { e.currentTarget.style.background = "rgba(34,212,160,0.22)"; e.currentTarget.style.transform = "translateY(-1px)"; }}
                           onMouseLeave={e => { e.currentTarget.style.background = "rgba(34,212,160,0.1)"; e.currentTarget.style.transform = "none"; }}
                           onClick={() => upd(l.id, "Approved")}>
                           <Ic n="ok" s={11} c="var(--gr)" />✓
                         </button>
-                        <button style={{ padding: "6px 12px", borderRadius: 10, border: "1px solid var(--reb)", background: "rgba(248,113,113,0.1)", color: "var(--re)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 4, transition: "all .2s", fontFamily: "'Nunito',sans-serif" }}
+                        <button style={{ padding: "6px 12px", borderRadius: 10, border: "1px solid var(--reb)", background: "rgba(248,113,113,0.1)", color: "var(--re)", fontSize: 11, fontWeight: 800, cursor: "pointer", display: "flex", alignItems: "center", gap: 4, transition: "all .2s", fontFamily: "'DM Sans',sans-serif" }}
                           onMouseEnter={e => { e.currentTarget.style.background = "rgba(248,113,113,0.22)"; e.currentTarget.style.transform = "translateY(-1px)"; }}
                           onMouseLeave={e => { e.currentTarget.style.background = "rgba(248,113,113,0.1)"; e.currentTarget.style.transform = "none"; }}
                           onClick={() => upd(l.id, "Rejected")}>
@@ -5557,14 +5770,14 @@ function AdminLeaves({ token, onPendingUpdate }) {
                     </span>
 
                     {/* Date range */}
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "rgba(91,94,244,0.08)", border: "1px solid rgba(91,94,244,0.18)", borderRadius: 8, padding: "4px 10px", fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: "var(--ac)", fontWeight: 700 }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "rgba(194,81,45,0.08)", border: "1px solid rgba(194,81,45,0.18)", borderRadius: 8, padding: "4px 10px", fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: "var(--ac)", fontWeight: 700 }}>
                       📅 {l.startDate}{l.endDate && l.endDate !== l.startDate ? ` → ${l.endDate}` : ""}
                     </span>
 
                     {/* Reason — click to expand */}
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "rgba(255,255,255,0.04)", border: "1px solid var(--bdr)", borderRadius: 8, padding: "4px 10px", fontSize: 11, color: "var(--txt3)", cursor: "pointer", maxWidth: 180, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", transition: "all .2s" }}
                       onClick={() => setReasonPop(l)}
-                      onMouseEnter={e => { e.currentTarget.style.background = "rgba(91,94,244,0.1)"; e.currentTarget.style.color = "var(--ac)"; e.currentTarget.style.borderColor = "rgba(91,94,244,0.3)"; }}
+                      onMouseEnter={e => { e.currentTarget.style.background = "rgba(194,81,45,0.1)"; e.currentTarget.style.color = "var(--ac)"; e.currentTarget.style.borderColor = "rgba(194,81,45,0.3)"; }}
                       onMouseLeave={e => { e.currentTarget.style.background = "rgba(255,255,255,0.04)"; e.currentTarget.style.color = "var(--txt3)"; e.currentTarget.style.borderColor = "var(--bdr)"; }}>
                       💬 {l.reason || "No reason"}
                     </span>
@@ -5617,13 +5830,16 @@ function AdminAllEmployees({ token }) {
   const [pwLd, setPwLd] = useState(false);
 
   useEffect(() => {
+    if (!token) { setLd(false); return; }
     apiCall("/auth/employees", "GET", null, token)
       .then(data => {
-        setEmps(data);
+        const list = Array.isArray(data) ? data : [];
+        setEmps(list);
         const pwMap = {};
-        data.forEach(e => { if (e.plainPassword) pwMap[e.id] = e.plainPassword; });
+        list.forEach(e => { if (e.plainPassword) pwMap[e.id] = e.plainPassword; });
         setPasswords(pwMap);
       })
+      .catch(() => setEmps([]))
       .finally(() => setLd(false));
   }, [token]);
 
@@ -5664,10 +5880,10 @@ function AdminAllEmployees({ token }) {
   return (
     <div className="page">
       <div className="ph"><div className="ph-t">All Employees</div><div className="ph-s">Employee details and password management.</div></div>
-      <div style={{ background: "var(--card)", border: "1px solid rgba(91,94,244,0.15)", borderRadius: 22, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)" }}>
-        <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--bdr)", background: "linear-gradient(135deg,rgba(91,94,244,0.06),transparent)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
+      <div style={{ background: "var(--card)", border: "1px solid rgba(194,81,45,0.15)", borderRadius: 22, overflow: "hidden", marginBottom: 20, boxShadow: "var(--sh)" }}>
+        <div style={{ padding: "18px 22px", borderBottom: "1px solid var(--bdr)", background: "linear-gradient(135deg,rgba(194,81,45,0.06),transparent)", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(91,94,244,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic n="users" s={15} c="var(--ac)" /></div>
+            <div style={{ width: 32, height: 32, borderRadius: 10, background: "rgba(194,81,45,0.12)", display: "flex", alignItems: "center", justifyContent: "center" }}><Ic n="users" s={15} c="var(--ac)" /></div>
             <div>
               <div style={{ fontSize: 14, fontWeight: 900 }}>All Employees</div>
               <div style={{ fontSize: 11, color: "var(--txt3)" }}>{rows.length} total · {rows.filter(e => e.status === "active").length} active</div>
@@ -5680,20 +5896,20 @@ function AdminAllEmployees({ token }) {
         </div>
         <div style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 6 }}>
           {rows.map(emp => (
-            <div key={emp.id} style={{ padding: "14px", borderRadius: 14, background: "linear-gradient(135deg,rgba(91,94,244,0.04),rgba(129,140,248,0.02))", border: "1px solid rgba(91,94,244,0.08)", transition: "all .2s" }}
-              onMouseEnter={e => { e.currentTarget.style.background = "linear-gradient(135deg,rgba(91,94,244,0.09),rgba(129,140,248,0.05))"; e.currentTarget.style.borderColor = "rgba(91,94,244,0.18)"; }}
-              onMouseLeave={e => { e.currentTarget.style.background = "linear-gradient(135deg,rgba(91,94,244,0.04),rgba(129,140,248,0.02))"; e.currentTarget.style.borderColor = "rgba(91,94,244,0.08)"; }}>
+            <div key={emp.id} style={{ padding: "14px", borderRadius: 14, background: "linear-gradient(135deg,rgba(194,81,45,0.04),rgba(212,107,62,0.02))", border: "1px solid rgba(194,81,45,0.08)", transition: "all .2s" }}
+              onMouseEnter={e => { e.currentTarget.style.background = "linear-gradient(135deg,rgba(194,81,45,0.09),rgba(212,107,62,0.05))"; e.currentTarget.style.borderColor = "rgba(194,81,45,0.18)"; }}
+              onMouseLeave={e => { e.currentTarget.style.background = "linear-gradient(135deg,rgba(194,81,45,0.04),rgba(212,107,62,0.02))"; e.currentTarget.style.borderColor = "rgba(194,81,45,0.08)"; }}>
 
               {/* Row 1 — Avatar + Name + Status */}
               <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-                <div style={{ width: 40, height: 40, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(91,94,244,0.2)", boxShadow: "0 2px 8px rgba(91,94,244,0.12)" }}>
+                <div style={{ width: 40, height: 40, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(194,81,45,0.2)", boxShadow: "0 2px 8px rgba(194,81,45,0.12)" }}>
                   {emp.photo
                     ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover", opacity: emp.status === "fired" ? 0.5 : 1 }} />
-                    : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 900, color: "#fff", opacity: emp.status === "fired" ? 0.5 : 1 }}>{emp.avatar}</div>}
+                    : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#c2512d,#d46b3e)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 900, color: "#fff", opacity: emp.status === "fired" ? 0.5 : 1 }}>{emp.avatar}</div>}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 13, fontWeight: 800, color: "var(--txt)", opacity: emp.status === "fired" ? 0.5 : 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{emp.name}</div>
-                  <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", marginTop: 1 }}>{emp.id} · {emp.department}</div>
+                  <div style={{ fontSize: 10, color: "var(--txt3)", fontFamily: "'IBM Plex Mono',monospace", marginTop: 1 }}>{emp.id} · {emp.department}</div>
                   {emp.phone && <div style={{ fontSize: 10, color: "var(--txt3)", marginTop: 1 }}>{emp.phone}</div>}
                 </div>
                 <Bdg s={emp.status} />
@@ -5702,7 +5918,7 @@ function AdminAllEmployees({ token }) {
               {/* Row 2 — Password + Actions */}
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }}>
-                  <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: "var(--txt2)", background: "rgba(91,94,244,0.07)", border: "1px solid rgba(91,94,244,0.15)", borderRadius: 8, padding: "4px 10px", letterSpacing: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span style={{ fontFamily: "'IBM Plex Mono',monospace", fontSize: 11, color: "var(--txt2)", background: "rgba(194,81,45,0.07)", border: "1px solid rgba(194,81,45,0.15)", borderRadius: 8, padding: "4px 10px", letterSpacing: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {showPwId === emp.id ? (passwords[emp.id] || "—") : (passwords[emp.id] ? "••••••••" : "—")}
                   </span>
                   {passwords[emp.id] && (
@@ -5748,7 +5964,7 @@ function AdminAllEmployees({ token }) {
               <div className="fg">
                 <label className="fl">Current Password</label>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, background: "var(--card2)", border: "1px solid var(--bdr2)", borderRadius: "var(--rs)", padding: "10px 14px" }}>
-                  <span style={{ flex: 1, fontFamily: "'JetBrains Mono',monospace", fontSize: 14 }}>
+                  <span style={{ flex: 1, fontFamily: "'IBM Plex Mono',monospace", fontSize: 14 }}>
                     {showPwId === changePop.id ? passwords[changePop.id] : "••••••••"}
                   </span>
                   <button className="icon-btn" style={{ width: 28, height: 28 }}
@@ -5933,14 +6149,14 @@ function CompanySettings({ token, user, onUpdate }) {
         }}>
           {/* ── 1. Company Branding Card ── */}
           <div className="l-card" style={{
-            background: "var(--card)", border: "1px solid rgba(91,94,244,0.16)",
+            background: "var(--card)", border: "1px solid rgba(194,81,45,0.16)",
             borderRadius: 20, padding: "22px 20px", boxShadow: "var(--sh)"
           }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 18, flexWrap: "wrap", gap: 8 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <div style={{
                   width: 36, height: 36, borderRadius: 10,
-                  background: "linear-gradient(135deg,rgba(91,94,244,0.2),rgba(129,140,248,0.12))",
+                  background: "linear-gradient(135deg,rgba(194,81,45,0.2),rgba(212,107,62,0.12))",
                   display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18
                 }}>
                   🏢
@@ -6026,9 +6242,9 @@ function CompanySettings({ token, user, onUpdate }) {
               className="btn btn-p"
               style={{
                 width: "100%", padding: "12px", borderRadius: 12,
-                background: "linear-gradient(135deg, #4f46e5, #6366f1)", color: "#fff",
+                background: "linear-gradient(135deg, #c2512d, #c2512d)", color: "#fff",
                 fontSize: 13.5, fontWeight: 900, cursor: loading ? "wait" : "pointer",
-                boxShadow: "0 4px 16px rgba(79,70,229,0.35)", border: "none"
+                boxShadow: "0 4px 16px rgba(194,81,45,0.35)", border: "none"
               }}
               onClick={saveBranding}
               disabled={loading}
@@ -6104,11 +6320,11 @@ function CompanySettings({ token, user, onUpdate }) {
             <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
               {/* Card 1: Overview & Bio */}
               <div className="l-card" style={{
-                background: "var(--card)", border: "1px solid rgba(91,94,244,0.16)",
+                background: "var(--card)", border: "1px solid rgba(194,81,45,0.16)",
                 borderRadius: 22, padding: "24px 22px", boxShadow: "var(--sh)"
               }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
-                  <div style={{ width: 38, height: 38, borderRadius: 12, background: "rgba(91,94,244,0.14)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>
+                  <div style={{ width: 38, height: 38, borderRadius: 12, background: "rgba(194,81,45,0.14)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>
                     🏢
                   </div>
                   <div>
@@ -6197,11 +6413,11 @@ function CompanySettings({ token, user, onUpdate }) {
 
               {/* Card 2: Workplace Guidelines & Policies */}
               <div className="l-card" style={{
-                background: "var(--card)", border: "1px solid rgba(91,94,244,0.16)",
+                background: "var(--card)", border: "1px solid rgba(194,81,45,0.16)",
                 borderRadius: 22, padding: "24px 22px", boxShadow: "var(--sh)"
               }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
-                  <div style={{ width: 38, height: 38, borderRadius: 12, background: "rgba(91,94,244,0.14)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>
+                  <div style={{ width: 38, height: 38, borderRadius: 12, background: "rgba(194,81,45,0.14)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>
                     📋
                   </div>
                   <div>
@@ -6230,11 +6446,11 @@ function CompanySettings({ token, user, onUpdate }) {
                       }}
                       style={{
                         fontSize: 11, fontWeight: 800, padding: "4px 10px", borderRadius: 10,
-                        border: "1px solid rgba(91,94,244,0.2)", background: "rgba(91,94,244,0.06)",
+                        border: "1px solid rgba(194,81,45,0.2)", background: "rgba(194,81,45,0.06)",
                         color: "var(--ac)", cursor: "pointer", transition: "all .15s ease"
                       }}
-                      onMouseEnter={e => { e.currentTarget.style.background = "rgba(91,94,244,0.14)"; }}
-                      onMouseLeave={e => { e.currentTarget.style.background = "rgba(91,94,244,0.06)"; }}
+                      onMouseEnter={e => { e.currentTarget.style.background = "rgba(194,81,45,0.14)"; }}
+                      onMouseLeave={e => { e.currentTarget.style.background = "rgba(194,81,45,0.06)"; }}
                     >
                       + {preset.label}
                     </button>
@@ -6265,11 +6481,11 @@ function CompanySettings({ token, user, onUpdate }) {
             <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
               {/* Card 3: Contact & Location Info */}
               <div className="l-card" style={{
-                background: "var(--card)", border: "1px solid rgba(91,94,244,0.16)",
+                background: "var(--card)", border: "1px solid rgba(194,81,45,0.16)",
                 borderRadius: 22, padding: "24px 22px", boxShadow: "var(--sh)"
               }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18 }}>
-                  <div style={{ width: 38, height: 38, borderRadius: 12, background: "rgba(91,94,244,0.14)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>
+                  <div style={{ width: 38, height: 38, borderRadius: 12, background: "rgba(194,81,45,0.14)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>
                     📍
                   </div>
                   <div>
@@ -6349,7 +6565,7 @@ function CompanySettings({ token, user, onUpdate }) {
 
               {/* Card 4: Real-time Live Employee Preview */}
               <div className="l-card" style={{
-                background: "var(--card)", border: "1px solid rgba(91,94,244,0.16)",
+                background: "var(--card)", border: "1px solid rgba(194,81,45,0.16)",
                 borderRadius: 22, padding: "20px 20px", boxShadow: "var(--sh)"
               }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
@@ -6365,8 +6581,8 @@ function CompanySettings({ token, user, onUpdate }) {
                 {/* Mini Preview Box */}
                 <div style={{
                   borderRadius: 18, padding: "18px 16px",
-                  background: "linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #4338ca 100%)",
-                  boxShadow: "0 10px 30px rgba(0,0,0,0.35)", overflow: "hidden", position: "relative"
+                  background: "linear-gradient(135deg, #3c2b25 0%, #2f2a26 52%, #2b5a4d 100%)",
+                  boxShadow: "var(--sh)", overflow: "hidden", position: "relative"
                 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10 }}>
                     <div style={{
@@ -6410,17 +6626,17 @@ function CompanySettings({ token, user, onUpdate }) {
 
               {/* Card 5: Sticky Save Action Bar */}
               <div style={{
-                background: "var(--card)", border: "1px solid rgba(91,94,244,0.2)",
-                borderRadius: 22, padding: "20px", boxShadow: "0 8px 32px rgba(91,94,244,0.15)",
+                background: "var(--card)", border: "1px solid rgba(194,81,45,0.2)",
+                borderRadius: 22, padding: "20px", boxShadow: "0 8px 32px rgba(194,81,45,0.15)",
                 display: "flex", flexDirection: "column", gap: 12
               }}>
                 <button
                   className="btn btn-p"
                   style={{
                     width: "100%", padding: "14px 20px", borderRadius: 14,
-                    background: "linear-gradient(135deg, #4f46e5, #6366f1)", color: "#fff",
+                    background: "linear-gradient(135deg, #c2512d, #c2512d)", color: "#fff",
                     fontSize: 14, fontWeight: 900, cursor: aboutLoading ? "wait" : "pointer",
-                    boxShadow: "0 4px 20px rgba(79,70,229,0.35)", border: "none",
+                    boxShadow: "0 4px 20px rgba(194,81,45,0.35)", border: "none",
                     display: "flex", alignItems: "center", justifyContent: "center", gap: 8
                   }}
                   onClick={saveAboutDetails}
@@ -6617,16 +6833,16 @@ function AdminSettings({ token, user, onUpdate }) {
         position: "relative", overflow: "hidden",
         borderRadius: 32, marginBottom: 20,
         padding: "32px 28px 26px",
-        background: "linear-gradient(135deg,rgba(255,255,255,0.08) 0%,rgba(129,140,248,0.05) 45%,rgba(91,94,244,0.1) 100%)",
+        background: "linear-gradient(135deg,rgba(255,255,255,0.08) 0%,rgba(212,107,62,0.05) 45%,rgba(194,81,45,0.1) 100%)",
         backdropFilter: "blur(40px) saturate(2)",
         WebkitBackdropFilter: "blur(40px) saturate(2)",
         border: "1px solid rgba(255,255,255,0.2)", bossShadow: "none",
-        boxShadow: "0 12px 64px rgba(91,94,244,0.2),0 2px 0 rgba(255,255,255,0.32) inset,0 -1px 0 rgba(91,94,244,0.14) inset",
+        boxShadow: "0 12px 64px rgba(194,81,45,0.2),0 2px 0 rgba(255,255,255,0.32) inset,0 -1px 0 rgba(194,81,45,0.14) inset",
       }}>
         {/* Orb TL */}
-        <div style={{ position: "absolute", top: -70, left: -50, width: 220, height: 220, borderRadius: "50%", background: "radial-gradient(circle,rgba(129,140,248,0.28),transparent 70%)", filter: "blur(2px)", pointerEvents: "none", animation: "heroPulse 9s ease-in-out infinite" }} />
+        <div style={{ position: "absolute", top: -70, left: -50, width: 220, height: 220, borderRadius: "50%", background: "radial-gradient(circle,rgba(212,107,62,0.28),transparent 70%)", filter: "blur(2px)", pointerEvents: "none", animation: "heroPulse 9s ease-in-out infinite" }} />
         {/* Orb BR */}
-        <div style={{ position: "absolute", bottom: -60, right: -40, width: 180, height: 180, borderRadius: "50%", background: "radial-gradient(circle,rgba(91,94,244,0.2),transparent 70%)", filter: "blur(4px)", pointerEvents: "none", animation: "heroPulse 11s ease-in-out infinite", animationDelay: "-5s" }} />
+        <div style={{ position: "absolute", bottom: -60, right: -40, width: 180, height: 180, borderRadius: "50%", background: "radial-gradient(circle,rgba(194,81,45,0.2),transparent 70%)", filter: "blur(4px)", pointerEvents: "none", animation: "heroPulse 11s ease-in-out infinite", animationDelay: "-5s" }} />
         {/* Orb Center */}
         <div style={{ position: "absolute", top: "30%", left: "50%", width: 100, height: 100, borderRadius: "50%", background: "radial-gradient(circle,rgba(196,181,253,0.15),transparent 70%)", filter: "blur(8px)", pointerEvents: "none", animation: "heroPulse 7s ease-in-out infinite", animationDelay: "-2s" }} />
         {/* Prismatic shimmer */}
@@ -6642,28 +6858,28 @@ function AdminSettings({ token, user, onUpdate }) {
             {/* Spinning conic ring */}
             <div style={{
               position: "absolute", inset: -6, borderRadius: "50%",
-              background: "conic-gradient(from 0deg,#5b5ef4,#818cf8,#a78bfa,#c4b5fd,#38bdf8,#818cf8,#5b5ef4)",
+              background: "conic-gradient(from 0deg,#c2512d,#d46b3e,#d46b3e,#c4b5fd,#e0714d,#d46b3e,#c2512d)",
               animation: "spin 5s linear infinite", opacity: 0.8, filter: "blur(1px)",
             }} />
             {/* White gap */}
             <div style={{ position: "absolute", inset: -2, borderRadius: "50%", background: "var(--card)", opacity: 0.95 }} />
             {/* Avatar */}
             {photoPreview
-              ? <img src={photoPreview} alt="avatar" style={{ position: "relative", zIndex: 1, width: 88, height: 88, borderRadius: "50%", objectFit: "cover", display: "block", boxShadow: "0 10px 36px rgba(91,94,244,0.42)" }} />
-              : <div style={{ position: "relative", zIndex: 1, width: 88, height: 88, borderRadius: "50%", background: "linear-gradient(135deg,#5b5ef4,#818cf8,#a78bfa)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32, fontWeight: 900, color: "#fff", boxShadow: "0 10px 36px rgba(91,94,244,0.42),inset 0 2px 0 rgba(255,255,255,0.3)" }}>{user.avatar}</div>}
+              ? <img src={photoPreview} alt="avatar" style={{ position: "relative", zIndex: 1, width: 88, height: 88, borderRadius: "50%", objectFit: "cover", display: "block", boxShadow: "0 10px 36px rgba(194,81,45,0.42)" }} />
+              : <div style={{ position: "relative", zIndex: 1, width: 88, height: 88, borderRadius: "50%", background: "linear-gradient(135deg,#c2512d,#d46b3e,#d46b3e)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32, fontWeight: 900, color: "#fff", boxShadow: "0 10px 36px rgba(194,81,45,0.42),inset 0 2px 0 rgba(255,255,255,0.3)" }}>{user.avatar}</div>}
             {/* Camera button */}
             <button
               onClick={() => fileRef.current.click()}
               style={{
                 position: "absolute", bottom: -2, right: -2, zIndex: 2,
                 width: 30, height: 30, borderRadius: "50%", border: "none", cursor: "pointer",
-                background: "linear-gradient(135deg,#5b5ef4,#818cf8)",
+                background: "linear-gradient(135deg,#c2512d,#d46b3e)",
                 display: "flex", alignItems: "center", justifyContent: "center",
-                boxShadow: "0 4px 14px rgba(91,94,244,0.58),0 1px 0 rgba(255,255,255,0.3) inset",
+                boxShadow: "0 4px 14px rgba(194,81,45,0.58),0 1px 0 rgba(255,255,255,0.3) inset",
                 transition: "transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .2s",
               }}
-              onMouseEnter={e => { e.currentTarget.style.transform = "scale(1.22)"; e.currentTarget.style.boxShadow = "0 6px 22px rgba(91,94,244,0.75),0 1px 0 rgba(255,255,255,0.3) inset"; }}
-              onMouseLeave={e => { e.currentTarget.style.transform = "scale(1)"; e.currentTarget.style.boxShadow = "0 4px 14px rgba(91,94,244,0.58),0 1px 0 rgba(255,255,255,0.3) inset"; }}
+              onMouseEnter={e => { e.currentTarget.style.transform = "scale(1.22)"; e.currentTarget.style.boxShadow = "0 6px 22px rgba(194,81,45,0.75),0 1px 0 rgba(255,255,255,0.3) inset"; }}
+              onMouseLeave={e => { e.currentTarget.style.transform = "scale(1)"; e.currentTarget.style.boxShadow = "0 4px 14px rgba(194,81,45,0.58),0 1px 0 rgba(255,255,255,0.3) inset"; }}
             ><Ic n="edit" s={13} c="#fff" /></button>
           </div>
 
@@ -6675,7 +6891,7 @@ function AdminSettings({ token, user, onUpdate }) {
               {user.email}
             </div>
             <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "linear-gradient(135deg,rgba(91,94,244,0.2),rgba(129,140,248,0.12))", border: "1px solid rgba(91,94,244,0.3)", borderRadius: 99, padding: "4px 12px", fontSize: 10, fontWeight: 900, color: "var(--ac)", backdropFilter: "blur(8px)", letterSpacing: ".08em" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "linear-gradient(135deg,rgba(194,81,45,0.2),rgba(212,107,62,0.12))", border: "1px solid rgba(194,81,45,0.3)", borderRadius: 99, padding: "4px 12px", fontSize: 10, fontWeight: 900, color: "var(--ac)", backdropFilter: "blur(8px)", letterSpacing: ".08em" }}>
                 <Ic n="gear" s={9} c="var(--ac)" />ADMINISTRATOR
               </span>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.18)", borderRadius: 99, padding: "4px 12px", fontSize: 10, fontWeight: 800, color: "var(--txt2)", backdropFilter: "blur(4px)" }}>
@@ -6692,7 +6908,7 @@ function AdminSettings({ token, user, onUpdate }) {
               style={{
                 display: "inline-flex", alignItems: "center", gap: 7,
                 padding: "9px 18px", borderRadius: 14, border: "1px solid rgba(34,212,160,0.3)", cursor: "pointer",
-                fontFamily: "'Nunito',sans-serif", fontSize: 13, fontWeight: 800,
+                fontFamily: "'DM Sans',sans-serif", fontSize: 13, fontWeight: 800,
                 background: "linear-gradient(135deg,rgba(34,212,160,0.18),rgba(5,150,105,0.1))",
                 color: "var(--gr)", backdropFilter: "blur(8px)",
                 boxShadow: "0 4px 14px rgba(34,212,160,0.14),inset 0 1px 0 rgba(255,255,255,0.2)",
@@ -6707,7 +6923,7 @@ function AdminSettings({ token, user, onUpdate }) {
                 style={{
                   display: "inline-flex", alignItems: "center", gap: 7,
                   padding: "9px 16px", borderRadius: 14, border: "1px solid rgba(248,113,113,0.28)", cursor: "pointer",
-                  fontFamily: "'Nunito',sans-serif", fontSize: 13, fontWeight: 800,
+                  fontFamily: "'DM Sans',sans-serif", fontSize: 13, fontWeight: 800,
                   background: "linear-gradient(135deg,rgba(248,113,113,0.15),rgba(220,38,38,0.08))",
                   color: "var(--re)", backdropFilter: "blur(8px)",
                   boxShadow: "0 4px 12px rgba(248,113,113,0.1),inset 0 1px 0 rgba(255,255,255,0.15)",
@@ -6724,25 +6940,25 @@ function AdminSettings({ token, user, onUpdate }) {
         {photoFile && (
           <div style={{
             marginTop: 20, display: "flex", alignItems: "center", gap: 12,
-            background: "linear-gradient(135deg,rgba(91,94,244,0.15),rgba(129,140,248,0.08))",
-            border: "1px solid rgba(91,94,244,0.28)", borderRadius: 18, padding: "12px 18px",
+            background: "linear-gradient(135deg,rgba(194,81,45,0.15),rgba(212,107,62,0.08))",
+            border: "1px solid rgba(194,81,45,0.28)", borderRadius: 18, padding: "12px 18px",
             backdropFilter: "blur(20px)",
-            boxShadow: "0 4px 24px rgba(91,94,244,0.15),inset 0 1px 0 rgba(255,255,255,0.22)",
+            boxShadow: "0 4px 24px rgba(194,81,45,0.15),inset 0 1px 0 rgba(255,255,255,0.22)",
             position: "relative",
           }}>
-            <div style={{ width: 34, height: 34, borderRadius: 11, background: "rgba(91,94,244,0.15)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+            <div style={{ width: 34, height: 34, borderRadius: 11, background: "rgba(194,81,45,0.15)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
               <Ic n="info" s={15} c="var(--ac)" />
             </div>
             <span style={{ fontSize: 13, color: "var(--txt2)", flex: 1, fontWeight: 600 }}>New photo selected — save to apply.</span>
             <button onClick={() => { setPhotoPreview(user.photo || null); setPhotoFile(null); }}
-              style={{ padding: "8px 15px", borderRadius: 11, border: "1px solid rgba(255,255,255,0.18)", cursor: "pointer", background: "rgba(255,255,255,0.06)", backdropFilter: "blur(8px)", color: "var(--txt2)", fontFamily: "'Nunito',sans-serif", fontSize: 12, fontWeight: 800, transition: "all .2s" }}
+              style={{ padding: "8px 15px", borderRadius: 11, border: "1px solid rgba(255,255,255,0.18)", cursor: "pointer", background: "rgba(255,255,255,0.06)", backdropFilter: "blur(8px)", color: "var(--txt2)", fontFamily: "'DM Sans',sans-serif", fontSize: 12, fontWeight: 800, transition: "all .2s" }}
               onMouseEnter={e => e.currentTarget.style.background = "rgba(255,255,255,0.14)"}
               onMouseLeave={e => e.currentTarget.style.background = "rgba(255,255,255,0.06)"}
             >Cancel</button>
             <button onClick={savePhoto} disabled={phLd}
-              style={{ display: "flex", alignItems: "center", gap: 7, padding: "8px 20px", borderRadius: 11, border: "none", cursor: "pointer", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", color: "#fff", fontFamily: "'Nunito',sans-serif", fontSize: 12, fontWeight: 900, boxShadow: "0 4px 16px rgba(91,94,244,0.42),inset 0 1px 0 rgba(255,255,255,0.3)", transition: "all .2s cubic-bezier(.34,1.56,.64,1)", opacity: phLd ? 0.6 : 1 }}
-              onMouseEnter={e => { if (!phLd) { e.currentTarget.style.transform = "translateY(-1px) scale(1.05)"; e.currentTarget.style.boxShadow = "0 8px 26px rgba(91,94,244,0.6),inset 0 1px 0 rgba(255,255,255,0.3)"; } }}
-              onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 4px 16px rgba(91,94,244,0.42),inset 0 1px 0 rgba(255,255,255,0.3)"; }}
+              style={{ display: "flex", alignItems: "center", gap: 7, padding: "8px 20px", borderRadius: 11, border: "none", cursor: "pointer", background: "linear-gradient(135deg,#c2512d,#d46b3e)", color: "#fff", fontFamily: "'DM Sans',sans-serif", fontSize: 12, fontWeight: 900, boxShadow: "0 4px 16px rgba(194,81,45,0.42),inset 0 1px 0 rgba(255,255,255,0.3)", transition: "all .2s cubic-bezier(.34,1.56,.64,1)", opacity: phLd ? 0.6 : 1 }}
+              onMouseEnter={e => { if (!phLd) { e.currentTarget.style.transform = "translateY(-1px) scale(1.05)"; e.currentTarget.style.boxShadow = "0 8px 26px rgba(194,81,45,0.6),inset 0 1px 0 rgba(255,255,255,0.3)"; } }}
+              onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 4px 16px rgba(194,81,45,0.42),inset 0 1px 0 rgba(255,255,255,0.3)"; }}
             >{phLd ? <><Spin />Saving...</> : <><Ic n="ok" s={13} c="#fff" />Save Photo</>}</button>
           </div>
         )}
@@ -6756,14 +6972,14 @@ function AdminSettings({ token, user, onUpdate }) {
         {/* ── Change Name Card ── */}
         <div style={{
           position: "relative", overflow: "hidden", borderRadius: 24, padding: "24px 22px",
-          background: "linear-gradient(135deg,rgba(255,255,255,0.06),rgba(91,94,244,0.07))",
+          background: "linear-gradient(135deg,rgba(255,255,255,0.06),rgba(194,81,45,0.07))",
           backdropFilter: "blur(28px) saturate(1.6)", WebkitBackdropFilter: "blur(28px) saturate(1.6)",
           border: "1px solid rgba(255,255,255,0.16)",
-          boxShadow: "0 6px 32px rgba(91,94,244,0.12),0 1px 0 rgba(255,255,255,0.24) inset",
+          boxShadow: "0 6px 32px rgba(194,81,45,0.12),0 1px 0 rgba(255,255,255,0.24) inset",
           transition: "transform .25s cubic-bezier(.34,1.56,.64,1),box-shadow .25s",
         }}
-          onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = "0 14px 48px rgba(91,94,244,0.2),0 1px 0 rgba(255,255,255,0.24) inset"; }}
-          onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 6px 32px rgba(91,94,244,0.12),0 1px 0 rgba(255,255,255,0.24) inset"; }}
+          onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = "0 14px 48px rgba(194,81,45,0.2),0 1px 0 rgba(255,255,255,0.24) inset"; }}
+          onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 6px 32px rgba(194,81,45,0.12),0 1px 0 rgba(255,255,255,0.24) inset"; }}
         >
           {/* Shimmer */}
           <div style={{ position: "absolute", inset: 0, borderRadius: 24, background: "linear-gradient(110deg,transparent 38%,rgba(255,255,255,0.06) 50%,transparent 62%)", animation: "heroShine 7s ease-in-out infinite", pointerEvents: "none" }} />
@@ -6771,7 +6987,7 @@ function AdminSettings({ token, user, onUpdate }) {
           <div style={{ position: "absolute", top: 0, left: "10%", right: "10%", height: 1, background: "linear-gradient(90deg,transparent,rgba(255,255,255,0.55),transparent)", pointerEvents: "none" }} />
           {/* Header */}
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20, position: "relative" }}>
-            <div style={{ width: 38, height: 38, borderRadius: 12, background: "linear-gradient(135deg,rgba(91,94,244,0.22),rgba(129,140,248,0.14))", border: "1px solid rgba(91,94,244,0.25)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(91,94,244,0.18),inset 0 1px 0 rgba(255,255,255,0.25)" }}>
+            <div style={{ width: 38, height: 38, borderRadius: 12, background: "linear-gradient(135deg,rgba(194,81,45,0.22),rgba(212,107,62,0.14))", border: "1px solid rgba(194,81,45,0.25)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(194,81,45,0.18),inset 0 1px 0 rgba(255,255,255,0.25)" }}>
               <Ic n="edit" s={17} c="var(--ac)" />
             </div>
             <div>
@@ -6790,33 +7006,31 @@ function AdminSettings({ token, user, onUpdate }) {
             />
           </div>
           <button onClick={saveName} disabled={nmLd}
-            style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "12px", borderRadius: 14, border: "none", cursor: "pointer", fontFamily: "'Nunito',sans-serif", fontSize: 14, fontWeight: 900, background: "linear-gradient(135deg,#5b5ef4,#818cf8)", color: "#fff", boxShadow: "0 6px 20px rgba(91,94,244,0.38),inset 0 1px 0 rgba(255,255,255,0.28)", transition: "all .2s cubic-bezier(.34,1.56,.64,1)", opacity: nmLd ? 0.6 : 1, position: "relative" }}
-            onMouseEnter={e => { if (!nmLd) { e.currentTarget.style.transform = "translateY(-2px) scale(1.02)"; e.currentTarget.style.boxShadow = "0 10px 30px rgba(91,94,244,0.52),inset 0 1px 0 rgba(255,255,255,0.28)"; } }}
-            onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 6px 20px rgba(91,94,244,0.38),inset 0 1px 0 rgba(255,255,255,0.28)"; }}
+            style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "12px", borderRadius: 14, border: "none", cursor: "pointer", fontFamily: "'DM Sans',sans-serif", fontSize: 14, fontWeight: 900, background: "linear-gradient(135deg,#c2512d,#d46b3e)", color: "#fff", boxShadow: "0 6px 20px rgba(194,81,45,0.38),inset 0 1px 0 rgba(255,255,255,0.28)", transition: "all .2s cubic-bezier(.34,1.56,.64,1)", opacity: nmLd ? 0.6 : 1, position: "relative" }}
+            onMouseEnter={e => { if (!nmLd) { e.currentTarget.style.transform = "translateY(-2px) scale(1.02)"; e.currentTarget.style.boxShadow = "0 10px 30px rgba(194,81,45,0.52),inset 0 1px 0 rgba(255,255,255,0.28)"; } }}
+            onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 6px 20px rgba(194,81,45,0.38),inset 0 1px 0 rgba(255,255,255,0.28)"; }}
           >{nmLd ? <><Spin />Saving...</> : <><Ic n="ok" s={15} c="#fff" />Save Name</>}</button>
         </div>
 
         {/* ── Change Email Card ── */}
         <div style={{
           position: "relative", overflow: "hidden", borderRadius: 24, padding: "24px 22px",
-          background: "linear-gradient(135deg,rgba(255,255,255,0.06),rgba(56,189,248,0.06))",
-          backdropFilter: "blur(28px) saturate(1.6)", WebkitBackdropFilter: "blur(28px) saturate(1.6)",
-          border: "1px solid rgba(255,255,255,0.16)",
-          boxShadow: "0 6px 32px rgba(56,189,248,0.1),0 1px 0 rgba(255,255,255,0.24) inset",
-          transition: "transform .25s cubic-bezier(.34,1.56,.64,1),box-shadow .25s",
+          background: "var(--card)",
+          border: "1px solid var(--bdr)",
+          boxShadow: "var(--sh)",
+          transition: "transform .26s cubic-bezier(.34,1.56,.64,1),box-shadow .26s",
         }}
-          onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = "0 14px 48px rgba(56,189,248,0.18),0 1px 0 rgba(255,255,255,0.24) inset"; }}
-          onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 6px 32px rgba(56,189,248,0.1),0 1px 0 rgba(255,255,255,0.24) inset"; }}
+          onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = "var(--sh2)"; }}
+          onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "var(--sh)"; }}
         >
           <div style={{ position: "absolute", inset: 0, borderRadius: 24, background: "linear-gradient(110deg,transparent 38%,rgba(255,255,255,0.06) 50%,transparent 62%)", animation: "heroShine 8s ease-in-out infinite 1.5s", pointerEvents: "none" }} />
-          <div style={{ position: "absolute", top: 0, left: "10%", right: "10%", height: 1, background: "linear-gradient(90deg,transparent,rgba(255,255,255,0.55),transparent)", pointerEvents: "none" }} />
           {/* Header */}
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20, position: "relative" }}>
-            <div style={{ width: 38, height: 38, borderRadius: 12, background: "linear-gradient(135deg,rgba(56,189,248,0.22),rgba(14,165,233,0.14))", border: "1px solid rgba(56,189,248,0.28)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(56,189,248,0.2),inset 0 1px 0 rgba(255,255,255,0.25)" }}>
-              <Ic n="bell" s={17} c="#38bdf8" />
+            <div style={{ width: 38, height: 38, borderRadius: 12, background: "var(--grd)", border: "1px solid var(--grb)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "var(--in-sm)" }}>
+              <Ic n="bell" s={17} c="var(--gr)" />
             </div>
             <div>
-              <div style={{ fontSize: 15, fontWeight: 900, letterSpacing: "-0.01em" }}>Change Email</div>
+              <div style={{ fontSize: 15, fontWeight: 700, fontFamily: "var(--font-display)", letterSpacing: "-0.01em" }}>Change Email</div>
               <div style={{ fontSize: 11, color: "var(--txt3)", marginTop: 1 }}>Update login email address</div>
             </div>
           </div>
@@ -6824,15 +7038,14 @@ function AdminSettings({ token, user, onUpdate }) {
           {emOk && <div className="alert-ok" style={{ marginBottom: 12 }}><Ic n="ok" s={13} />{emOk}</div>}
           <div className="fg">
             <label className="fl">New Email Address</label>
-            <input className="fi" type="email" placeholder="new@example.com" value={emForm.newEmail} onChange={e => setEmForm(f => ({ ...f, newEmail: e.target.value }))}
-              style={{ background: "rgba(255,255,255,0.06)", backdropFilter: "blur(8px)", border: "1px solid rgba(255,255,255,0.16)" }} />
+            <input className="fi" type="email" placeholder="new@example.com" value={emForm.newEmail} onChange={e => setEmForm(f => ({ ...f, newEmail: e.target.value }))} />
           </div>
           <div className="fg">
             <label className="fl">Confirm with Password</label>
             <PwdIn value={emForm.password} onChange={e => setEmForm(f => ({ ...f, password: e.target.value }))} placeholder="Current password" onKD={e => e.key === "Enter" && saveEmail()} />
           </div>
           <button onClick={saveEmail} disabled={emLd}
-            style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "12px", borderRadius: 14, border: "none", cursor: "pointer", fontFamily: "'Nunito',sans-serif", fontSize: 14, fontWeight: 900, background: "linear-gradient(135deg,#0ea5e9,#38bdf8)", color: "#fff", boxShadow: "0 6px 20px rgba(14,165,233,0.36),inset 0 1px 0 rgba(255,255,255,0.28)", transition: "all .2s cubic-bezier(.34,1.56,.64,1)", opacity: emLd ? 0.6 : 1 }}
+            style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "12px", borderRadius: 9999, border: "none", cursor: "pointer", fontFamily: "'DM Sans',sans-serif", fontSize: 14, fontWeight: 700, background: "linear-gradient(135deg,#38957e,#266b59)", color: "#fff", boxShadow: "0 6px 20px rgba(45,125,105,0.28)", transition: "all .22s cubic-bezier(.34,1.56,.64,1)", opacity: emLd ? 0.6 : 1 }}
             onMouseEnter={e => { if (!emLd) { e.currentTarget.style.transform = "translateY(-2px) scale(1.02)"; e.currentTarget.style.boxShadow = "0 10px 28px rgba(14,165,233,0.5),inset 0 1px 0 rgba(255,255,255,0.28)"; } }}
             onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 6px 20px rgba(14,165,233,0.36),inset 0 1px 0 rgba(255,255,255,0.28)"; }}
           >{emLd ? <><Spin />Saving...</> : <><Ic n="ok" s={15} c="#fff" />Save Email</>}</button>
@@ -6841,24 +7054,22 @@ function AdminSettings({ token, user, onUpdate }) {
         {/* ── Change Password Card ── */}
         <div style={{
           position: "relative", overflow: "hidden", borderRadius: 24, padding: "24px 22px",
-          background: "linear-gradient(135deg,rgba(255,255,255,0.06),rgba(168,85,247,0.07))",
-          backdropFilter: "blur(28px) saturate(1.6)", WebkitBackdropFilter: "blur(28px) saturate(1.6)",
-          border: "1px solid rgba(255,255,255,0.16)",
-          boxShadow: "0 6px 32px rgba(168,85,247,0.12),0 1px 0 rgba(255,255,255,0.24) inset",
-          transition: "transform .25s cubic-bezier(.34,1.56,.64,1),box-shadow .25s",
+          background: "var(--card)",
+          border: "1px solid var(--bdr)",
+          boxShadow: "var(--sh)",
+          transition: "transform .26s cubic-bezier(.34,1.56,.64,1),box-shadow .26s",
         }}
-          onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = "0 14px 48px rgba(168,85,247,0.2),0 1px 0 rgba(255,255,255,0.24) inset"; }}
-          onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 6px 32px rgba(168,85,247,0.12),0 1px 0 rgba(255,255,255,0.24) inset"; }}
+          onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = "var(--sh2)"; }}
+          onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "var(--sh)"; }}
         >
           <div style={{ position: "absolute", inset: 0, borderRadius: 24, background: "linear-gradient(110deg,transparent 38%,rgba(255,255,255,0.06) 50%,transparent 62%)", animation: "heroShine 9s ease-in-out infinite 3s", pointerEvents: "none" }} />
-          <div style={{ position: "absolute", top: 0, left: "10%", right: "10%", height: 1, background: "linear-gradient(90deg,transparent,rgba(255,255,255,0.55),transparent)", pointerEvents: "none" }} />
           {/* Header */}
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20, position: "relative" }}>
-            <div style={{ width: 38, height: 38, borderRadius: 12, background: "linear-gradient(135deg,rgba(168,85,247,0.22),rgba(139,92,246,0.14))", border: "1px solid rgba(168,85,247,0.28)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(168,85,247,0.2),inset 0 1px 0 rgba(255,255,255,0.25)" }}>
-              <Ic n="lock" s={17} c="#a855f7" />
+            <div style={{ width: 38, height: 38, borderRadius: 12, background: "var(--yed)", border: "1px solid var(--yeb)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "var(--in-sm)" }}>
+              <Ic n="lock" s={17} c="var(--ye)" />
             </div>
             <div>
-              <div style={{ fontSize: 15, fontWeight: 900, letterSpacing: "-0.01em" }}>Change Password</div>
+              <div style={{ fontSize: 15, fontWeight: 700, fontFamily: "var(--font-display)", letterSpacing: "-0.01em" }}>Change Password</div>
               <div style={{ fontSize: 11, color: "var(--txt3)", marginTop: 1 }}>Keep your account secure</div>
             </div>
           </div>
@@ -6868,9 +7079,9 @@ function AdminSettings({ token, user, onUpdate }) {
           <div className="fg"><label className="fl">New Password</label><PwdIn value={pwForm.nw} onChange={e => setPwForm(f => ({ ...f, nw: e.target.value }))} placeholder="Min 6 characters" /></div>
           <div className="fg"><label className="fl">Confirm New Password</label><PwdIn value={pwForm.cn} onChange={e => setPwForm(f => ({ ...f, cn: e.target.value }))} placeholder="Repeat new password" /></div>
           <button onClick={savePw} disabled={pwLd}
-            style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "12px", borderRadius: 14, border: "none", cursor: "pointer", fontFamily: "'Nunito',sans-serif", fontSize: 14, fontWeight: 900, background: "linear-gradient(135deg,#a855f7,#818cf8)", color: "#fff", boxShadow: "0 6px 20px rgba(168,85,247,0.36),inset 0 1px 0 rgba(255,255,255,0.28)", transition: "all .2s cubic-bezier(.34,1.56,.64,1)", opacity: pwLd ? 0.6 : 1 }}
-            onMouseEnter={e => { if (!pwLd) { e.currentTarget.style.transform = "translateY(-2px) scale(1.02)"; e.currentTarget.style.boxShadow = "0 10px 28px rgba(168,85,247,0.5),inset 0 1px 0 rgba(255,255,255,0.28)"; } }}
-            onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 6px 20px rgba(168,85,247,0.36),inset 0 1px 0 rgba(255,255,255,0.28)"; }}
+            style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, padding: "12px", borderRadius: 9999, border: "none", cursor: "pointer", fontFamily: "'DM Sans',sans-serif", fontSize: 14, fontWeight: 700, background: "linear-gradient(135deg,var(--ac),var(--ye))", color: "#fff", boxShadow: "0 6px 20px var(--acg)", transition: "all .22s cubic-bezier(.34,1.56,.64,1)", opacity: pwLd ? 0.6 : 1 }}
+            onMouseEnter={e => { if (!pwLd) { e.currentTarget.style.transform = "translateY(-2px) scale(1.015)"; e.currentTarget.style.boxShadow = "0 10px 28px var(--acg)"; } }}
+            onMouseLeave={e => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 6px 20px var(--acg)"; }}
           >{pwLd ? <><Spin />Saving...</> : <><Ic n="key" s={15} c="#fff" />Change Password</>}</button>
         </div>
 
@@ -6890,6 +7101,7 @@ function AnalyticsPg({ token, dark, planInfo }) {
   const [err, setErr] = useState("");
 
   useEffect(() => {
+    if (!token) { setLd(false); return; }
     setLd(true); setErr("");
     Promise.all([
       apiCall("/analytics/overview", "GET", null, token),
@@ -6905,10 +7117,10 @@ function AnalyticsPg({ token, dark, planInfo }) {
       .finally(() => setLd(false));
   }, [token, days]);
 
-  const COLORS = { Present: "#22d4a0", Late: "#fbbf24", HalfDay: "#f97316", Absent: "#f87171" };
-  const CHART_COLORS = ["#5b5ef4", "#22d4a0", "#f97316", "#f87171", "#fbbf24", "#38bdf8"];
-  const gridColor = dark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.07)";
-  const textColor = dark ? "#7585a8" : "#8890b8";
+  const COLORS = { Present: dark ? "#64c6ad" : "#2d7d69", Late: dark ? "#eeb868" : "#b57322", HalfDay: dark ? "#e58362" : "#cd633f", Absent: dark ? "#f28e88" : "#bc433d" };
+  const CHART_COLORS = [dark ? "#e58362" : "#cd633f", dark ? "#64c6ad" : "#2d7d69", dark ? "#eeb868" : "#b57322", dark ? "#f28e88" : "#bc433d", "#a68a64", "#5c7d76"];
+  const gridColor = dark ? "rgba(245,242,235,0.08)" : "rgba(30,29,26,0.08)";
+  const textColor = dark ? "#b0aa9f" : "#666057";
 
   const todayPie = overview ? [
     { name: "Present", value: overview.today.Present },
@@ -6920,8 +7132,8 @@ function AnalyticsPg({ token, dark, planInfo }) {
   const CustomTooltip = ({ active, payload, label }) => {
     if (!active || !payload?.length) return null;
     return (
-      <div style={{ background: dark ? "rgba(22,25,40,0.95)" : "rgba(255,255,255,0.97)", border: "1px solid rgba(91,94,244,0.25)", borderRadius: 12, padding: "10px 14px", boxShadow: "0 8px 32px rgba(0,0,0,0.2)", fontSize: 12 }}>
-        <div style={{ fontWeight: 800, marginBottom: 6, color: dark ? "#e8ecf8" : "#1a1a2e" }}>{label}</div>
+      <div style={{ background: "var(--card)", border: "1px solid var(--bdr2)", borderRadius: 14, padding: "10px 14px", boxShadow: "var(--sh2)", fontSize: 12 }}>
+        <div style={{ fontWeight: 800, marginBottom: 6, color: "var(--txt)" }}>{label}</div>
         {payload.map(p => (
           <div key={p.name} style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 3 }}>
             <div style={{ width: 8, height: 8, borderRadius: "50%", background: p.color }} />
@@ -6934,10 +7146,10 @@ function AnalyticsPg({ token, dark, planInfo }) {
   };
 
   const cardStyle = {
-    background: dark ? "#1c2030" : "#fffbec",
-    border: dark ? "1px solid rgba(255,255,255,0.07)" : "1px solid rgba(0,0,0,0.06)",
-    borderRadius: 20, padding: "20px 22px",
-    boxShadow: dark ? "0 4px 32px rgba(0,0,0,0.45)" : "0 4px 32px rgba(0,0,0,0.03)",
+    background: "var(--card)",
+    border: "1px solid var(--bdr)",
+    borderRadius: 24, padding: "20px 22px",
+    boxShadow: "var(--sh)",
   };
 
   if (ld) return <Ld />;
@@ -6986,12 +7198,12 @@ function AnalyticsPg({ token, dark, planInfo }) {
       {overview && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 14, marginBottom: 22 }}>
           {[
-            { label: "Total Employees", value: overview.totalEmployees, icon: "👥", color: "#5b5ef4", bg: "rgba(91,94,244,0.12)" },
-            { label: "Present Today", value: overview.today.Present, icon: "✅", color: "#22d4a0", bg: "rgba(34,212,160,0.12)" },
-            { label: "Late Today", value: overview.today.Late, icon: "⏰", color: "#fbbf24", bg: "rgba(251,191,36,0.12)" },
-            { label: "Absent Today", value: overview.today.Absent, icon: "❌", color: "#f87171", bg: "rgba(248,113,113,0.12)" },
-            { label: "On Leave", value: overview.today.onLeave, icon: "🏖️", color: "#818cf8", bg: "rgba(129,140,248,0.12)" },
-            { label: "Attendance Rate", value: `${overview.attendanceRate}%`, icon: "📈", color: "#38bdf8", bg: "rgba(56,189,248,0.12)" },
+            { label: "Total Employees", value: overview.totalEmployees, icon: "👥", color: "var(--ac)", bg: "var(--acg2)" },
+            { label: "Present Today", value: overview.today.Present, icon: "✅", color: "var(--gr)", bg: "var(--grd)" },
+            { label: "Late Today", value: overview.today.Late, icon: "⏰", color: "var(--ye)", bg: "var(--yed)" },
+            { label: "Absent Today", value: overview.today.Absent, icon: "❌", color: "var(--re)", bg: "var(--red)" },
+            { label: "On Leave", value: overview.today.onLeave, icon: "🏖️", color: "var(--ac)", bg: "var(--acg2)" },
+            { label: "Attendance Rate", value: `${overview.attendanceRate}%`, icon: "📈", color: "var(--gr)", bg: "var(--grd)" },
           ].map(kpi => (
             <div key={kpi.label} style={{
               ...cardStyle, display: "flex", alignItems: "center", gap: 12, padding: "16px 18px",
@@ -7002,7 +7214,7 @@ function AnalyticsPg({ token, dark, planInfo }) {
             >
               <div style={{ width: 44, height: 44, borderRadius: 13, background: kpi.bg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, flexShrink: 0 }}>{kpi.icon}</div>
               <div>
-                <div style={{ fontSize: 22, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: kpi.color, lineHeight: 1 }}>{kpi.value}</div>
+                <div style={{ fontSize: 22, fontWeight: 900, fontFamily: "'IBM Plex Mono',monospace", color: kpi.color, lineHeight: 1 }}>{kpi.value}</div>
                 <div style={{ fontSize: 10, color: "var(--txt3)", marginTop: 3, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".05em" }}>{kpi.label}</div>
               </div>
             </div>
@@ -7024,9 +7236,9 @@ function AnalyticsPg({ token, dark, planInfo }) {
               {[7, 14, 30].map(d => (
                 <button key={d} onClick={() => setDays(d)}
                   style={{
-                    padding: "5px 12px", borderRadius: 8, border: "1px solid", cursor: "pointer", fontSize: 11, fontWeight: 800, fontFamily: "'Nunito',sans-serif", transition: "all .2s",
+                    padding: "5px 12px", borderRadius: 8, border: "1px solid", cursor: "pointer", fontSize: 11, fontWeight: 800, fontFamily: "'DM Sans',sans-serif", transition: "all .2s",
                     background: days === d ? "var(--ac)" : "transparent",
-                    borderColor: days === d ? "var(--ac)" : "rgba(91,94,244,0.25)",
+                    borderColor: days === d ? "var(--ac)" : "rgba(194,81,45,0.25)",
                     color: days === d ? "#fff" : "var(--txt2)",
                   }}>{d}D</button>
               ))}
@@ -7036,12 +7248,12 @@ function AnalyticsPg({ token, dark, planInfo }) {
             <AreaChart data={daily} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
               <defs>
                 <linearGradient id="rateGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#5b5ef4" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="#5b5ef4" stopOpacity={0} />
+                  <stop offset="5%" stopColor={dark ? "#e58362" : "#cd633f"} stopOpacity={0.28} />
+                  <stop offset="95%" stopColor={dark ? "#e58362" : "#cd633f"} stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="presentGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#22d4a0" stopOpacity={0.25} />
-                  <stop offset="95%" stopColor="#22d4a0" stopOpacity={0} />
+                  <stop offset="5%" stopColor={dark ? "#64c6ad" : "#2d7d69"} stopOpacity={0.26} />
+                  <stop offset="95%" stopColor={dark ? "#64c6ad" : "#2d7d69"} stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
@@ -7050,8 +7262,8 @@ function AnalyticsPg({ token, dark, planInfo }) {
               <YAxis tick={{ fill: textColor, fontSize: 10 }} tickLine={false} axisLine={false} domain={[0, 100]} unit="%" />
               <Tooltip content={<CustomTooltip />} />
               <Legend wrapperStyle={{ fontSize: 11, color: textColor, paddingTop: 8 }} />
-              <Area type="monotone" dataKey="rate" name="Rate" stroke="#5b5ef4" strokeWidth={2.5} fill="url(#rateGrad)" dot={false} activeDot={{ r: 5, fill: "#5b5ef4" }} />
-              <Area type="monotone" dataKey="Present" name="Present" stroke="#22d4a0" strokeWidth={1.5} fill="url(#presentGrad)" dot={false} activeDot={{ r: 4, fill: "#22d4a0" }} />
+              <Area type="monotone" dataKey="rate" name="Rate" stroke={dark ? "#e58362" : "#cd633f"} strokeWidth={2.5} fill="url(#rateGrad)" dot={false} activeDot={{ r: 5, fill: dark ? "#e58362" : "#cd633f" }} />
+              <Area type="monotone" dataKey="Present" name="Present" stroke={dark ? "#64c6ad" : "#2d7d69"} strokeWidth={1.8} fill="url(#presentGrad)" dot={false} activeDot={{ r: 4, fill: dark ? "#64c6ad" : "#2d7d69" }} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -7079,7 +7291,7 @@ function AnalyticsPg({ token, dark, planInfo }) {
                   <div key={d.name} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 11 }}>
                     <div style={{ width: 8, height: 8, borderRadius: "50%", background: COLORS[d.name], flexShrink: 0 }} />
                     <span style={{ color: "var(--txt3)" }}>{d.name}</span>
-                    <span style={{ fontWeight: 900, color: COLORS[d.name], fontFamily: "'JetBrains Mono',monospace" }}>{d.value}</span>
+                    <span style={{ fontWeight: 900, color: COLORS[d.name], fontFamily: "'IBM Plex Mono',monospace" }}>{d.value}</span>
                   </div>
                 ))}
               </div>
@@ -7104,9 +7316,9 @@ function AnalyticsPg({ token, dark, planInfo }) {
               <YAxis tick={{ fill: textColor, fontSize: 10 }} tickLine={false} axisLine={false} />
               <Tooltip content={<CustomTooltip />} />
               <Legend wrapperStyle={{ fontSize: 11, color: textColor, paddingTop: 8 }} />
-              <Bar dataKey="Present" name="Present" stackId="a" fill="#22d4a0" radius={[0, 0, 0, 0]} />
-              <Bar dataKey="Late" name="Late" stackId="a" fill="#fbbf24" />
-              <Bar dataKey="Absent" name="Absent" stackId="a" fill="rgba(248,113,113,0.45)" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Present" name="Present" stackId="a" fill={dark ? "#64c6ad" : "#2d7d69"} radius={[0, 0, 0, 0]} />
+              <Bar dataKey="Late" name="Late" stackId="a" fill={dark ? "#eeb868" : "#b57322"} />
+              <Bar dataKey="Absent" name="Absent" stackId="a" fill={dark ? "rgba(242,142,136,0.55)" : "rgba(188,67,61,0.48)"} radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -7125,7 +7337,7 @@ function AnalyticsPg({ token, dark, planInfo }) {
                       <span style={{ fontSize: 12, fontWeight: 800 }}>{d.department}</span>
                       <span style={{ fontSize: 10, color: "var(--txt3)" }}>{d.total} emps</span>
                     </div>
-                    <span style={{ fontSize: 13, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace", color: CHART_COLORS[i % CHART_COLORS.length] }}>{d.rate}%</span>
+                    <span style={{ fontSize: 13, fontWeight: 900, fontFamily: "'IBM Plex Mono',monospace", color: CHART_COLORS[i % CHART_COLORS.length] }}>{d.rate}%</span>
                   </div>
                   <div style={{ height: 7, background: "var(--card2)", borderRadius: 99, overflow: "hidden" }}>
                     <div style={{ height: "100%", width: `${d.rate}%`, background: `linear-gradient(90deg,${CHART_COLORS[i % CHART_COLORS.length]},${CHART_COLORS[(i + 1) % CHART_COLORS.length]})`, borderRadius: 99, transition: "width 1s cubic-bezier(.34,1.56,.64,1)" }} />
@@ -7157,17 +7369,17 @@ function AnalyticsPg({ token, dark, planInfo }) {
               >
                 {/* Rank */}
                 <div style={{
-                  width: 28, height: 28, borderRadius: 9, background: i === 0 ? "rgba(251,191,36,0.2)" : i === 1 ? "rgba(167,139,250,0.15)" : i === 2 ? "rgba(56,189,248,0.15)" : "rgba(255,255,255,0.05)",
+                  width: 28, height: 28, borderRadius: 9, background: i === 0 ? "var(--yed)" : i === 1 ? "var(--acg2)" : i === 2 ? "var(--grd)" : "var(--card2)",
                   display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 900, flexShrink: 0,
-                  color: i === 0 ? "#fbbf24" : i === 1 ? "#a78bfa" : i === 2 ? "#38bdf8" : "var(--txt3)"
+                  color: i === 0 ? "var(--ye)" : i === 1 ? "var(--ac)" : i === 2 ? "var(--gr)" : "var(--txt3)"
                 }}>
                   {i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : `#${i + 1}`}
                 </div>
                 {/* Avatar */}
-                <div style={{ width: 36, height: 36, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(91,94,244,0.2)" }}>
+                <div style={{ width: 36, height: 36, borderRadius: "50%", overflow: "hidden", flexShrink: 0, border: "2px solid rgba(194,81,45,0.2)" }}>
                   {emp.photo
                     ? <img src={emp.photo} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                    : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900, color: "#fff" }}>{emp.avatar}</div>}
+                    : <div style={{ width: "100%", height: "100%", background: "linear-gradient(135deg,#c2512d,#d46b3e)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900, color: "#fff" }}>{emp.avatar}</div>}
                 </div>
                 {/* Info */}
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -7177,7 +7389,7 @@ function AnalyticsPg({ token, dark, planInfo }) {
                 {/* Rate */}
                 <div style={{ textAlign: "right", flexShrink: 0 }}>
                   <div style={{
-                    fontSize: 18, fontWeight: 900, fontFamily: "'JetBrains Mono',monospace",
+                    fontSize: 18, fontWeight: 900, fontFamily: "'IBM Plex Mono',monospace",
                     color: emp.rate >= 90 ? "#22d4a0" : emp.rate >= 70 ? "#fbbf24" : "#f87171"
                   }}>
                     {emp.rate}%
@@ -7193,105 +7405,29 @@ function AnalyticsPg({ token, dark, planInfo }) {
   );
 }
 
-// ─── SIDEBAR NAV WITH MEASURED SMOOTH GLIDING PILL ─────────────────────────────
+// ─── SIDEBAR NAV WITH 5-LAYER WHATSAPP LIQUID GLASS VERTICAL LENS ───────────
 function SidebarNav({ tabs, pg, handleSetPg, logout, dark, user, planInfo, pendingLeaves }) {
-  const [pillPos, setPillPos] = useState({ top: 14, height: 42, opacity: 0 });
-  const tabRefs = useRef({});
-
-  useEffect(() => {
-    const el = tabRefs.current[pg];
-    if (el) {
-      setPillPos({
-        top: el.offsetTop,
-        height: el.offsetHeight,
-        opacity: 1
-      });
-    } else {
-      setPillPos(prev => ({ ...prev, opacity: 0 }));
-    }
-  }, [pg, tabs]);
-
-  useEffect(() => {
-    const handleResize = () => {
-      const el = tabRefs.current[pg];
-      if (el) {
-        setPillPos({
-          top: el.offsetTop,
-          height: el.offsetHeight,
-          opacity: 1
-        });
-      }
-    };
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, [pg]);
-
   return (
     <div className="sidebar" style={{
       position: "fixed", top: 66, left: 0, width: 230,
       height: "calc(100vh - 66px)",
-      background: dark ? "rgba(10, 13, 24, 0.88)" : "rgba(255, 255, 255, 0.92)",
-      backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
-      borderRight: `1px solid ${dark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.08)"}`,
-      boxShadow: dark ? "4px 0 24px rgba(0,0,0,0.35)" : "4px 0 24px rgba(91,94,244,0.05)",
-      display: "flex", flexDirection: "column", padding: "14px 10px",
-      zIndex: 100, overflowY: "auto", overflowX: "hidden"
+      background: "var(--bg)",
+      borderRight: `1px solid var(--bdr)`,
+      boxShadow: dark ? "6px 0 22px rgba(10,9,8,0.34)" : "6px 0 20px rgba(180,174,164,0.22)",
+      display: "flex", flexDirection: "column", padding: "14px 14px",
+      zIndex: 100, overflowY: "auto", overflowX: "visible"
     }}>
-      {/* Gliding Sidebar Pill Indicator */}
-      <div 
-        className="sb-pill" 
-        style={{ 
-          position: "absolute", left: 8, right: 8,
-          top: pillPos.top,
-          height: pillPos.height || 42,
-          borderRadius: 9999,
-          opacity: pillPos.opacity,
-          background: dark ? "linear-gradient(135deg, rgba(255,255,255,0.14) 0%, rgba(0,240,255,0.10) 100%)" : "linear-gradient(135deg, rgba(79,70,229,0.15), rgba(99,102,241,0.08))",
-          backdropFilter: "blur(16px)", WebkitBackdropFilter: "blur(16px)",
-          border: `1px solid ${dark ? "rgba(0,240,255,0.40)" : "rgba(79,70,229,0.25)"}`,
-          boxShadow: dark ? "0 4px 18px rgba(0,240,255,0.25), inset 0 1px 1px rgba(255,255,255,0.35)" : "0 4px 16px rgba(79,70,229,0.12), inset 0 1px 0 rgba(255,255,255,0.9)",
-          transition: "top 0.46s cubic-bezier(0.25, 1, 0.35, 1), height 0.38s cubic-bezier(0.25, 1, 0.35, 1), opacity 0.2s ease",
-          willChange: "top, height",
-          pointerEvents: "none", zIndex: 0
-        }} 
+      <LiquidGlassVerticalNav
+        tabs={tabs}
+        activeKey={pg}
+        onSelect={handleSetPg}
+        renderIcon={(iconName) => <Ic n={iconName} s={16} />}
+        pendingLeaves={pendingLeaves}
+        isAdmin={user?.role === "admin"}
+        dark={dark}
       />
-      {tabs.map(t => (
-        <button
-          key={t.k}
-          ref={el => { if (el) tabRefs.current[t.k] = el; }}
-          className={`sb-tab${pg === t.k ? " on" : ""}`}
-          title={t.isLocked ? t.lockMsg : t.l}
-          style={{
-            cursor: t.isLocked ? "not-allowed" : "pointer",
-            opacity: t.isLocked ? 0.65 : 1,
-            display: "flex", alignItems: "center", gap: 10,
-            padding: "10px 14px", borderRadius: 9999,
-            fontSize: 13, fontWeight: 800,
-            color: pg === t.k ? (dark ? "#00f0ff" : "var(--ac)") : "var(--txt3)",
-            border: "none", background: "none",
-            transition: "all 0.2s ease", width: "100%", textAlign: "left",
-            position: "relative", zIndex: 1
-          }}
-          onClick={(e) => {
-            if (t.isLocked) {
-              e.preventDefault();
-              e.stopPropagation();
-              return;
-            }
-            handleSetPg(t.k);
-          }}
-        >
-          <Ic n={t.i} s={16} /><span style={{ flex: 1, color: t.isLocked ? "var(--txt3)" : "inherit" }}>{t.l}</span>
-          {t.isLocked && (
-            <span style={{ fontSize: 10, background: "rgba(248,113,113,0.15)", color: "#f87171", border: "1px solid rgba(248,113,113,0.3)", padding: "1px 5px", borderRadius: 4, fontWeight: 800 }}>Pro</span>
-          )}
-          {user.role === "admin" && t.k === "admin-leaves" && pendingLeaves > 0 && (
-            <span style={{ minWidth: 18, height: 18, borderRadius: 99, background: "linear-gradient(135deg,#f87171,#dc2626)", color: "#fff", fontSize: 9, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 5px", border: "2px solid var(--card)", boxShadow: "0 0 8px rgba(248,113,113,0.5)" }}>{pendingLeaves}</span>
-          )}
-        </button>
-      ))}
 
-      <button className="sb-tab" onClick={logout} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 9999, fontSize: 13, fontWeight: 800, color: "var(--txt3)", border: "none", background: "none", cursor: "pointer", marginTop: 4, position: "relative", zIndex: 1 }}>
+      <button className="sb-tab" onClick={logout} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 9999, fontSize: 13, fontWeight: 800, color: "var(--txt3)", border: "none", background: "none", cursor: "pointer", marginTop: 6, position: "relative", zIndex: 1 }}>
         <Ic n="out" s={16} /><span>Sign Out</span>
       </button>
 
@@ -7299,30 +7435,28 @@ function SidebarNav({ tabs, pg, handleSetPg, logout, dark, user, planInfo, pendi
       <div style={{ marginTop: "auto", paddingTop: 14 }}>
         {user.role === "admin" ? (
           <div style={{
-            background: dark
-              ? "linear-gradient(135deg, rgba(123, 97, 255, 0.2) 0%, rgba(77, 166, 255, 0.12) 100%)"
-              : "linear-gradient(135deg, rgba(91, 94, 244, 0.1) 0%, rgba(129, 140, 248, 0.06) 100%)",
-            border: `1px solid ${dark ? "rgba(123, 97, 255, 0.35)" : "rgba(91, 94, 244, 0.25)"}`,
-            borderRadius: 18, padding: "14px 14px 12px", textAlign: "left", position: "relative", overflow: "hidden",
-            boxShadow: dark ? "0 8px 24px rgba(123, 97, 255, 0.18)" : "0 4px 18px rgba(91, 94, 244, 0.08)", marginBottom: 10,
+            background: "var(--card)",
+            border: "1px solid var(--acg)",
+            borderRadius: 20, padding: "14px 14px 12px", textAlign: "left", position: "relative", overflow: "hidden",
+            boxShadow: "var(--sh-sm)", marginBottom: 10,
             pointerEvents: "none"
           }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span style={{ fontSize: 16 }}>{planInfo?.planType === "enterprise" ? "🏢" : planInfo?.planType === "starter" ? "⚡" : "👑"}</span>
                 <div style={{
-                  fontSize: 12.5, fontWeight: 900,
-                  color: dark ? "#ffffff" : "#1e1b4b"
+                  fontSize: 12.5, fontWeight: 700, fontFamily: "var(--font-display)",
+                  color: "var(--txt)"
                 }}>
                   {planInfo?.planName ? `${planInfo.planName} Plan` : "Pro Plan"}
                 </div>
               </div>
               <span style={{
                 fontSize: 9, fontWeight: 800,
-                color: dark ? "#00e5a8" : "#059669",
-                background: dark ? "rgba(0,229,168,0.15)" : "rgba(16,185,129,0.12)",
-                border: `1px solid ${dark ? "rgba(0,229,168,0.3)" : "rgba(16,185,129,0.25)"}`,
-                padding: "2px 7px", borderRadius: 6
+                color: "var(--gr)",
+                background: "var(--grd)",
+                border: "1px solid var(--grb)",
+                padding: "2px 7px", borderRadius: 99
               }}>
                 Active ✓
               </span>
@@ -7330,13 +7464,13 @@ function SidebarNav({ tabs, pg, handleSetPg, logout, dark, user, planInfo, pendi
 
             <div style={{
               fontSize: 10.5,
-              color: dark ? "rgba(255,255,255,0.85)" : "#334155",
+              color: "var(--txt2)",
               lineHeight: 1.5, marginTop: 4, fontWeight: 600
             }}>
-              <div>👥 <b style={{ color: dark ? "#ffffff" : "#0f172a", fontWeight: 900 }}>{planInfo?.employeeCount ?? 0}</b> / {planInfo?.employeeLimit === -1 || !planInfo?.employeeLimit ? "Unlimited" : planInfo.employeeLimit} Employees</div>
+              <div>👥 <b style={{ color: "var(--txt)", fontWeight: 800 }}>{planInfo?.employeeCount ?? 0}</b> / {planInfo?.employeeLimit === -1 || !planInfo?.employeeLimit ? "Unlimited" : planInfo.employeeLimit} Employees</div>
               <div style={{
                 marginTop: 3, fontSize: 9.5,
-                color: dark ? "rgba(255,255,255,0.65)" : "#64748b",
+                color: "var(--txt3)",
                 display: "flex", alignItems: "center", gap: 4, fontWeight: 700
               }}>
                 🗓️ {planInfo?.expiryDate ? `Expires: ${new Date(planInfo.expiryDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : "Subscription Active"}
@@ -7345,16 +7479,15 @@ function SidebarNav({ tabs, pg, handleSetPg, logout, dark, user, planInfo, pendi
           </div>
         ) : (
           <div style={{
-            borderRadius: 18, padding: "14px 14px 12px",
-            background: dark ? "linear-gradient(135deg, rgba(20, 24, 42, 0.85), rgba(15, 18, 33, 0.95))" : "#ffffff",
-            backdropFilter: "blur(20px)",
-            border: `1px solid ${dark ? "rgba(123, 97, 255, 0.25)" : "rgba(226,232,240,0.9)"}`,
-            boxShadow: dark ? "0 8px 24px rgba(0,0,0,0.35)" : "0 4px 16px rgba(148,163,184,0.12)",
+            borderRadius: 20, padding: "14px 14px 12px",
+            background: "var(--card)",
+            border: "1px solid var(--bdr)",
+            boxShadow: "var(--sh-sm)",
             position: "relative", overflow: "hidden", marginBottom: 10
           }}>
             <div style={{
-              position: "absolute", inset: 0, opacity: dark ? 0.25 : 0.08,
-              background: "radial-gradient(circle at 80% 20%, #ff9500 0%, #e63946 40%, transparent 80%), linear-gradient(180deg, transparent 40%, #0a0d18 100%)",
+              position: "absolute", inset: 0, opacity: dark ? 0.14 : 0.10,
+              background: "radial-gradient(circle at 85% 15%, var(--ac) 0%, transparent 60%), radial-gradient(circle at 15% 85%, var(--gr) 0%, transparent 60%)",
               pointerEvents: "none"
             }} />
             <div style={{ position: "relative", zIndex: 2 }}>
@@ -7380,10 +7513,10 @@ function SidebarNav({ tabs, pg, handleSetPg, logout, dark, user, planInfo, pendi
         }}>
           {user.photo
             ? <img src={user.photo} alt="av" style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover" }} />
-            : <div style={{ width: 32, height: 32, borderRadius: "50%", background: "linear-gradient(135deg,#5b5ef4,#818cf8)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900 }}>{user.avatar}</div>}
+            : <div style={{ width: 32, height: 32, borderRadius: "50%", background: "linear-gradient(135deg,#c2512d,#d46b3e)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 900 }}>{user.avatar}</div>}
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 12, fontWeight: 900, color: "var(--txt)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{user.name}</div>
-            <div style={{ fontSize: 9, color: "var(--txt3)", fontFamily: "'JetBrains Mono',monospace", marginTop: 1 }}>{user.role === "admin" ? "Super Admin" : user.id}</div>
+            <div style={{ fontSize: 9, color: "var(--txt3)", fontFamily: "'IBM Plex Mono',monospace", marginTop: 1 }}>{user.role === "admin" ? "Super Admin" : user.id}</div>
           </div>
           <span style={{ fontSize: 10, color: "var(--txt3)" }}>▾</span>
         </div>
@@ -7392,11 +7525,25 @@ function SidebarNav({ tabs, pg, handleSetPg, logout, dark, user, planInfo, pendi
   );
 }
 
+function readStoredPortalUser() {
+  try {
+    const t = localStorage.getItem("ams_token");
+    const raw = localStorage.getItem("ams_user");
+    if (!t || !raw || raw === "undefined" || raw === "null") return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    localStorage.removeItem("ams_token");
+    localStorage.removeItem("ams_user");
+    return null;
+  }
+}
+
 function AttendancePortal() {
   const [dark, setDark] = useState(() => { const s = localStorage.getItem("ams_dark"); return s === null ? true : s === "true"; });
-  const [user, setUser] = useState(() => JSON.parse(localStorage.getItem("ams_user") || "null"));
+  const [user, setUser] = useState(() => readStoredPortalUser());
   const [pg, setPg] = useState(() => {
-    const u = JSON.parse(localStorage.getItem("ams_user") || "null");
+    const u = readStoredPortalUser();
     return (u && u.role === "admin") ? "admin-dashboard" : "dashboard";
   });
   const [fired, setFired] = useState(false);
@@ -7432,11 +7579,26 @@ function AttendancePortal() {
     setPg(u.role === "admin" ? "admin-dashboard" : "dashboard");
   };
   const logout = useCallback(() => {
+    invalidateApiCache();
     setUser(null);
+    setPlanInfo(null);
+    setAdminEmps([]);
+    setNotifications([]);
+    setUnreadNotifsCount(0);
+    setPendingLeaves(0);
     localStorage.removeItem("ams_token");
     localStorage.removeItem("ams_user");
     setPg("dashboard");
   }, []);
+
+  useEffect(() => {
+    const onAuthExpired = () => logout();
+    window.addEventListener("ams-auth-expired", onAuthExpired);
+    if (user && !localStorage.getItem("ams_token")) {
+      logout();
+    }
+    return () => window.removeEventListener("ams-auth-expired", onAuthExpired);
+  }, [user, logout]);
   const handleSetPg = useCallback((k) => { setPg(k); if (k === "admin-leaves") setSeenLeaves(true); }, []);
 
   const handleSelectEmployee = (emp) => {
@@ -7536,10 +7698,10 @@ function AttendancePortal() {
       apiCall("/auth/my-plan", "GET", null, t).then(d => setPlanInfo(d)).catch(() => { });
       if (user.role === "admin") {
         apiCall("/leave", "GET", null, t).then(l => {
-          const count = l.filter(r => r.status === "Pending").length;
-          setPendingLeaves(count);
+          const list = Array.isArray(l) ? l : [];
+          setPendingLeaves(list.filter(r => r.status === "Pending").length);
         }).catch(() => { });
-        apiCall("/auth/employees", "GET", null, t).then(e => setAdminEmps(e)).catch(() => { });
+        apiCall("/auth/employees", "GET", null, t).then(e => setAdminEmps(Array.isArray(e) ? e : [])).catch(() => { });
       }
     }
   }, [user]);
@@ -7551,9 +7713,9 @@ function AttendancePortal() {
     "attendance": <MarkAttend user={user} token={token} />,
     "leave": <LeavePg user={user} token={token} />,
     "history": <HistPg user={user} token={token} />,
-    "admin-dashboard": <AdminHome token={token} dk={dark} planInfo={planInfo} onNavigate={handleSetPg} searchQuery={searchQuery} highlightEmpId={highlightEmpId} />,
-    "admin-employees": <AdminEmps token={token} planInfo={planInfo} highlightEmpId={highlightEmpId} />,
-    "admin-attendance": <AdminAtt token={token} initialEmpModal={selectedEmpModal} highlightEmpId={highlightEmpId} onCloseEmpModal={() => setSelectedEmpModal(null)} />,
+    "admin-dashboard": <AdminHome token={token} user={user} dk={dark} planInfo={planInfo} onNavigate={handleSetPg} searchQuery={searchQuery} highlightEmpId={highlightEmpId} />,
+    "admin-employees": <AdminEmps token={token} user={user} planInfo={planInfo} highlightEmpId={highlightEmpId} />,
+    "admin-attendance": <AdminAtt token={token} user={user} initialEmpModal={selectedEmpModal} highlightEmpId={highlightEmpId} onCloseEmpModal={() => setSelectedEmpModal(null)} />,
     "admin-analytics": <AnalyticsPg token={token} dark={dark} planInfo={planInfo} />,
     "about": <AboutPg user={user} token={token} />,
     "admin-allemployees": <AdminAllEmployees token={token} planInfo={planInfo} />,

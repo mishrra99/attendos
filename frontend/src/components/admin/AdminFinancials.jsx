@@ -22,7 +22,7 @@ import toast from 'react-hot-toast';
 import Skeleton from '../ui/Skeleton';
 import authStorage from '../../utils/authStorage';
 
-const COLORS = ['#00F0FF', '#6366F1', '#10B981', '#F59E0B', '#8B5CF6'];
+const COLORS = ['#c2512d', '#246353', '#96570e', '#285d7c', '#7b6b5d'];
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -107,7 +107,7 @@ export default function AdminFinancials() {
             <Zap size={14} />
             <span>Telemetry & Financials</span>
           </div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-theme-primary font-outfit tracking-tight">
+          <h2 className="text-2xl sm:text-3xl font-medium text-theme-primary font-outfit tracking-[-0.04em]">
             Platform Command Center
           </h2>
           <p className="text-xs sm:text-sm text-theme-secondary mt-0.5">
@@ -121,7 +121,7 @@ export default function AdminFinancials() {
           </div>
           <div>
             <p className="text-[10px] font-mono font-bold text-theme-tertiary uppercase tracking-widest">Total Settled Revenue</p>
-            <h4 className="text-xl sm:text-2xl font-extrabold text-theme-primary font-outfit">
+            <h4 className="text-xl sm:text-2xl font-medium text-theme-primary font-outfit">
               ₹{(data?.totalRevenue || 0).toLocaleString('en-IN')}
             </h4>
           </div>
@@ -138,20 +138,20 @@ export default function AdminFinancials() {
             <h4 className="text-xs font-mono font-bold text-theme-tertiary uppercase tracking-widest">
               Active Subscription Lifecycle
             </h4>
-            <span className="text-[10px] font-mono text-indigo-600 dark:text-cyan-400 font-bold px-2 py-0.5 rounded-full bg-indigo-600/10 dark:bg-cyan-500/10 border border-indigo-600/20 dark:border-cyan-500/20">
+            <span className="chip text-[10px]">
               Live Database Feed
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             {[
               { label: 'Active Paid', value: subStats.active, color: 'text-emerald-500 dark:text-emerald-400', bg: 'bg-emerald-500/10 border-emerald-500/20' },
-              { label: 'Active Trial', value: subStats.trial, color: 'text-indigo-600 dark:text-cyan-400', bg: 'bg-indigo-600/10 dark:bg-cyan-500/10 border-indigo-600/20 dark:border-cyan-500/20' },
+              { label: 'Active Trial', value: subStats.trial, color: 'text-[var(--accent-ink)]', bg: 'bg-[var(--accent-soft)] border-[var(--border)]' },
               { label: 'Expired', value: subStats.expired, color: 'text-red-500 dark:text-red-400', bg: 'bg-red-500/10 border-red-500/20' },
               { label: 'Cancelled', value: subStats.cancelled, color: 'text-slate-500 dark:text-slate-400', bg: 'bg-slate-500/10 border-slate-500/20' },
               { label: 'Trials Consumed', value: subStats.trialUsed, color: 'text-amber-500 dark:text-amber-400', bg: 'bg-amber-500/10 border-amber-500/20' },
             ].map((s, i) => (
               <div key={i} className={`rounded-2xl p-3.5 border ${s.bg} flex flex-col gap-0.5`}>
-                <span className={`text-xl sm:text-2xl font-extrabold font-outfit ${s.color}`}>{s.value ?? 0}</span>
+                <span className={`text-xl sm:text-2xl font-medium font-outfit ${s.color}`}>{s.value ?? 0}</span>
                 <span className="text-[10px] font-mono font-semibold text-theme-secondary uppercase tracking-wider">{s.label}</span>
               </div>
             ))}
@@ -165,7 +165,7 @@ export default function AdminFinancials() {
         className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6"
       >
         {[
-          { icon: <Users size={18} />, label: 'Total Organizations', value: data?.stats?.totalUsers || 0, color: 'text-indigo-600 dark:text-cyan-400', bg: 'bg-indigo-600/10 dark:bg-cyan-500/15 border-indigo-600/25 dark:border-cyan-500/30' },
+          { icon: <Users size={18} />, label: 'Total Organizations', value: data?.stats?.totalUsers || 0, color: 'text-[var(--accent-ink)]', bg: 'bg-[var(--accent-soft)] border-[var(--border)]' },
           { icon: <TrendingUp size={18} />, label: 'Active Subscriptions', value: data?.stats?.activeSubs || 0, color: 'text-emerald-500 dark:text-emerald-400', bg: 'bg-emerald-500/15 border-emerald-500/30' },
           { icon: <Activity size={18} />, label: 'Platform Status', value: data?.stats?.activeSubs > 0 ? 'Operational' : 'Idle', color: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-500/15 border-indigo-500/30' },
           { icon: <Layers size={18} />, label: 'Avg Subscription Value', value: `₹${(data?.stats?.avgOrder || 0).toLocaleString('en-IN')}`, color: 'text-purple-600 dark:text-purple-400', bg: 'bg-purple-500/15 border-purple-500/30' },
@@ -179,7 +179,7 @@ export default function AdminFinancials() {
               {stat.icon}
             </div>
             <p className="text-[10px] font-mono font-bold text-theme-tertiary uppercase tracking-widest">{stat.label}</p>
-            <h4 className="text-xl sm:text-2xl font-extrabold text-theme-primary font-outfit mt-0.5">{stat.value}</h4>
+            <h4 className="text-xl sm:text-2xl font-medium text-theme-primary font-outfit mt-0.5">{stat.value}</h4>
           </motion.div>
         ))}
       </motion.div>
@@ -206,8 +206,8 @@ export default function AdminFinancials() {
               <AreaChart data={transformedChartData}>
                 <defs>
                   <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#00F0FF" stopOpacity={0.35}/>
-                    <stop offset="95%" stopColor="#6366F1" stopOpacity={0}/>
+                    <stop offset="5%" stopColor="#c2512d" stopOpacity={0.32}/>
+                    <stop offset="95%" stopColor="#c2512d" stopOpacity={0}/>
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
@@ -220,9 +220,9 @@ export default function AdminFinancials() {
                     borderRadius: '12px',
                     fontSize: '12px' 
                   }}
-                  itemStyle={{ color: '#00F0FF', fontWeight: 'bold' }}
+                  itemStyle={{ color: '#c2512d', fontWeight: 600 }}
                 />
-                <Area type="monotone" dataKey="revenue" stroke="#00F0FF" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" />
+                <Area type="monotone" dataKey="revenue" stroke="#c2512d" strokeWidth={3} fillOpacity={1} fill="url(#colorRev)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>

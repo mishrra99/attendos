@@ -162,7 +162,7 @@ export default function AdminSettings() {
           <ShieldCheck size={14} />
           <span>System & Hardware Protocols</span>
         </div>
-        <h2 className="text-2xl sm:text-3xl font-extrabold text-theme-primary font-outfit tracking-tight">
+        <h2 className="text-2xl sm:text-3xl font-medium text-theme-primary font-outfit tracking-[-0.04em]">
           Admin System Security & Identity
         </h2>
         <p className="text-xs sm:text-sm text-theme-secondary mt-0.5">
@@ -225,7 +225,7 @@ export default function AdminSettings() {
                 <button 
                   type="submit" 
                   disabled={loading} 
-                  className="btn-primary w-full py-3 text-xs font-bold shadow-lg shadow-cyan-500/25 flex items-center justify-center gap-2"
+                  className="btn-primary w-full py-3 text-xs font-medium flex items-center justify-center gap-2"
                 >
                   <Save size={14} />
                   <span>{loading ? 'Saving Changes...' : 'Synchronize Identity'}</span>
@@ -247,7 +247,7 @@ export default function AdminSettings() {
             </p>
             <button 
               onClick={registerDevice}
-              className="w-full py-2.5 px-4 rounded-xl border border-indigo-600/30 dark:border-cyan-500/30 text-indigo-600 dark:text-cyan-300 font-bold text-xs hover:bg-indigo-600/10 dark:hover:bg-cyan-500/10 transition-all flex items-center justify-center gap-2"
+              className="btn-secondary w-full py-2.5 px-4 text-xs font-semibold flex items-center justify-center gap-2"
             >
               <Smartphone size={14} />
               <span>Register This Terminal</span>
@@ -272,7 +272,7 @@ export default function AdminSettings() {
                   value={hardwarePassword}
                   onChange={e => setHardwarePassword(e.target.value)}
                 />
-                <button type="submit" className="px-3.5 py-2 bg-indigo-600 dark:bg-cyan-500 hover:opacity-90 text-white dark:text-slate-950 rounded-xl text-xs font-bold transition-all">
+                <button type="submit" className="btn-primary px-4 py-2 text-xs font-semibold">
                   Set
                 </button>
               </div>

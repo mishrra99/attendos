@@ -183,11 +183,11 @@ export default function FaceScannerModal({
         {/* Header */}
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-indigo-600/15 dark:bg-cyan-500/20 border border-indigo-600/25 dark:border-cyan-500/40 flex items-center justify-center text-indigo-600 dark:text-cyan-400">
+            <div className="w-10 h-10 rounded-2xl nm-inset text-[var(--accent)] flex items-center justify-center">
               <Sparkles size={20} />
             </div>
             <div>
-              <h3 className="font-outfit font-bold text-lg text-theme-primary">{title}</h3>
+              <h3 className="font-outfit font-medium text-lg text-theme-primary tracking-[-0.03em]">{title}</h3>
               <p className="text-xs text-theme-secondary">{subtitle}</p>
             </div>
           </div>

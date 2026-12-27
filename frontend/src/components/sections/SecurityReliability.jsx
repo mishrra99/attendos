@@ -36,14 +36,25 @@ const securityPillars = [
 
 export default function SecurityReliability() {
   return (
-    <section className="section-padding relative overflow-hidden bg-theme-secondary/30" id="security">
+    <section className="section-padding relative overflow-hidden bg-theme-secondary/55 border-y border-theme" id="security">
+      {/* Subtle Rotating Calibration Seal Motion Graphic */}
+      <svg
+        viewBox="0 0 320 320"
+        className="hidden md:block absolute -bottom-24 -right-20 w-[300px] h-[300px] opacity-[0.1] pointer-events-none animate-spin-reverse-slow"
+        fill="none"
+        aria-hidden="true"
+      >
+        <circle cx="160" cy="160" r="146" stroke="var(--sage)" strokeWidth="1.2" strokeDasharray="4 9" />
+        <circle cx="160" cy="160" r="118" stroke="var(--ink)" strokeWidth="0.9" strokeDasharray="18 12" />
+        <circle cx="160" cy="160" r="88" stroke="var(--accent)" strokeWidth="1" />
+      </svg>
       <div className="container-narrow mx-auto relative z-10">
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-16">
-          <span className="inline-block px-4 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider mb-4 glass border border-emerald-500/30 text-emerald-400">
+          <span className="eyebrow mb-4">
             Enterprise Grade Security
           </span>
-          <h2 className="font-outfit text-3xl sm:text-4xl lg:text-5xl font-extrabold text-theme-primary mb-4 tracking-tight">
+          <h2 className="font-outfit text-3xl sm:text-4xl lg:text-[2.7rem] font-semibold text-theme-primary mb-4 tracking-[-0.035em]">
             Built for security, <span className="gradient-text">privacy & reliability</span>
           </h2>
           <p className="text-theme-secondary text-base sm:text-lg leading-relaxed">
@@ -60,15 +71,16 @@ export default function SecurityReliability() {
                 key={pillar.title}
                 initial={{ opacity: 0, y: 20 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.08, duration: 0.5 }}
-                className="glass-card p-6 rounded-2xl border border-theme flex flex-col justify-between group hover:border-emerald-400/40"
+                whileHover={{ y: -4 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{ delay: i * 0.06, duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                className="glass-card p-6 rounded-3xl flex flex-col justify-between group"
               >
                 <div>
-                  <div className="w-12 h-12 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-                    <Icon size={22} />
+                  <div className="w-12 h-12 rounded-2xl nm-inset text-[var(--sage)] flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
+                    <Icon size={21} />
                   </div>
-                  <h3 className="font-outfit text-lg font-bold text-theme-primary mb-2.5">
+                  <h3 className="font-outfit text-lg font-semibold text-theme-primary mb-2.5 tracking-[-0.025em]">
                     {pillar.title}
                   </h3>
                   <p className="text-xs sm:text-sm text-theme-secondary leading-relaxed">
@@ -76,7 +88,7 @@ export default function SecurityReliability() {
                   </p>
                 </div>
 
-                <div className="mt-5 pt-3 border-t border-theme flex items-center gap-1.5 text-[10px] font-mono text-emerald-400">
+                <div className="mt-5 pt-3 border-t border-theme flex items-center gap-1.5 text-[10px] font-mono text-[var(--sage)] font-medium">
                   <ShieldCheck size={12} />
                   <span>Enforced by AttendOS Core</span>
                 </div>

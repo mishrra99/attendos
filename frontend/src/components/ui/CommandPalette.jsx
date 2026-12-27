@@ -97,14 +97,14 @@ export default function CommandPalette() {
     <AnimatePresence>
       {isOpen && (
         <motion.div 
-          className="fixed inset-0 z-[99999] p-4 pt-[10vh] flex justify-center items-start bg-black/60 backdrop-blur-sm"
+          className="fixed inset-0 z-[99999] p-4 pt-[10vh] flex justify-center items-start bg-[#1c1b19]/45 backdrop-blur-sm"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={() => setIsOpen(false)}
         >
           <motion.div 
-            className="w-full max-w-xl glass-card overflow-hidden shadow-2xl border-white/10"
+            className="w-full max-w-xl glass-card overflow-hidden border border-theme"
             initial={{ scale: 0.95, y: -20, opacity: 0 }}
             animate={{ scale: 1, y: 0, opacity: 1 }}
             exit={{ scale: 0.95, y: -20, opacity: 0 }}
@@ -121,7 +121,7 @@ export default function CommandPalette() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-              <span className="text-xs font-bold text-slate-500 bg-theme-primary/10 px-2 py-1 rounded">ESC</span>
+              <span className="text-xs font-mono font-medium text-theme-tertiary bg-[var(--surface-2)] dark:bg-white/10 px-2 py-1 rounded-full">ESC</span>
             </div>
 
             <div className="max-h-[300px] overflow-y-auto p-2">
@@ -129,8 +129,8 @@ export default function CommandPalette() {
                 filteredCommands.map((command, i) => (
                   <div
                     key={i}
-                    className={`flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-colors ${
-                      activeIndex === i ? 'bg-indigo-500/20 text-indigo-400 border border-indigo-500/30' : 'text-theme-secondary hover:bg-white/5'
+                    className={`flex items-center gap-3 p-3 rounded-2xl cursor-pointer transition-colors ${
+                      activeIndex === i ? 'bg-[var(--accent-soft)] text-[var(--accent-ink)]' : 'text-theme-secondary hover:bg-[var(--surface-2)]'
                     }`}
                     onClick={() => handleExecute(command)}
                     onMouseEnter={() => setActiveIndex(i)}

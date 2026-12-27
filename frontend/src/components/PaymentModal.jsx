@@ -10,9 +10,9 @@ import { useSoundEffect } from '../hooks/useSoundEffect'
 
 // Plan display names (matches backend canonical names)
 const PLAN_DISPLAY = {
-  'Free Trial':  { color: '#6366f1', icon: Gift, desc: '7-Day Full Premium Access' },
+  'Free Trial':  { color: '#285d7c', icon: Gift, desc: '7-Day Full Premium Access' },
   'Starter':     { color: '#10b981', icon: Zap,  desc: 'Up to 25 Employees' },
-  'Pro':         { color: '#8b5cf6', icon: Sparkles, desc: 'Up to 200 Employees + AI' },
+  'Pro':         { color: '#c2512d', icon: Sparkles, desc: 'Up to 200 Employees + AI' },
   'Enterprise':  { color: '#f59e0b', icon: ShieldCheck, desc: 'Unlimited Scale' },
 }
 
@@ -38,7 +38,7 @@ function PlanSummary({ planName, price, billing }) {
 
         <div className="mb-6">
           <span className="text-xs uppercase tracking-wider text-theme-tertiary font-semibold">Selected Plan</span>
-          <h3 className="font-outfit text-2xl font-bold text-theme-primary mt-1">{planName}</h3>
+          <h3 className="font-outfit text-2xl font-medium text-theme-primary mt-1 tracking-[-0.03em]">{planName}</h3>
           <p className="text-sm text-theme-secondary mt-1">{displayBilling()}</p>
           <p className="text-xs mt-1" style={{ color: planInfo.color }}>{planInfo.desc}</p>
         </div>
@@ -132,7 +132,7 @@ function SuccessScreen({ credentials, planName, onClose }) {
         <ShieldCheck size={32} />
       </div>
 
-      <h2 className="font-outfit text-2xl font-bold text-theme-primary mb-2">
+      <h2 className="font-outfit text-2xl font-medium text-theme-primary mb-2 tracking-[-0.035em]">
         {isExisting ? 'Welcome Back! 🎉' : planName === 'Free Trial' ? 'Trial Activated! 🎉' : 'Subscription Active! 🎉'}
       </h2>
       <p className="text-theme-secondary text-sm mb-8 max-w-md mx-auto">
@@ -219,7 +219,7 @@ function TrialUsedScreen({ onClose }) {
       <div className="w-16 h-16 rounded-full bg-amber-500/20 flex items-center justify-center mx-auto mb-6 text-amber-500">
         <Lock size={32} />
       </div>
-      <h2 className="font-outfit text-2xl font-bold text-theme-primary mb-2">Trial Already Used</h2>
+      <h2 className="font-outfit text-2xl font-medium text-theme-primary mb-2 tracking-[-0.035em]">Trial Already Used</h2>
       <p className="text-theme-secondary text-sm mb-8 max-w-sm mx-auto">
         Each account can only claim the free trial once. Please subscribe to a paid plan to continue using AttendOS.
       </p>
@@ -384,7 +384,7 @@ export default function PaymentModal({ isOpen, onClose, planName = 'Pro', price 
           setLoading(false)
         },
         prefill: { name: '', email: '', contact: '' },
-        theme: { color: '#6366f1' },
+        theme: { color: '#c2512d' },
       }
 
       const rzp = new window.Razorpay(options)
@@ -491,7 +491,7 @@ export default function PaymentModal({ isOpen, onClose, planName = 'Pro', price 
                 <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-indigo-500/10 flex items-center justify-center mb-4 sm:mb-6 text-indigo-500">
                   <CreditCard size={40} />
                 </div>
-                <h2 className="font-outfit text-xl sm:text-2xl font-bold text-theme-primary mb-2">
+                <h2 className="font-outfit text-xl sm:text-2xl font-medium text-theme-primary mb-2 tracking-[-0.035em]">
                   {isTrialPlan ? 'Activate 7-Day Free Trial' : 'Secure Payment Portal'}
                 </h2>
                 <p className="text-theme-secondary text-sm mb-6 sm:mb-8 max-w-xs">
